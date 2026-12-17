@@ -287,6 +287,7 @@ extension CoreVirtualListView {
     /// Called at the end of `renderAttachments`, so it re-derives whenever the window, the bands or
     /// the flight itself change. Re-deriving on a rebake is not a special case: `onFlightChanged`
     /// fires for a re-emit exactly as it does for a launch.
+    /*
     func installAttachmentFlightTracks(window: Window) {
         guard let flight = activeScrollFlight, flight.trajectory.duration > 0 else {
             for attachment in window.attachments {
@@ -294,6 +295,45 @@ extension CoreVirtualListView {
             }
             return
         }
+    */
+    //mycode
+    func installAttachmentFlightTracks(window: Window) {
+         guard let flight = activeScrollFlight, flight.trajectory.duration > 0 else {
+            lastAttachmentFlightTrackKey = [] // MARK: Regram
+             for attachment in window.attachments {
+                 attachment.view.layer.removeAnimation(forKey: Self.attachmentFlightKey)
+             }
+             return
+         }
+ 
+        // MARK: Regram — renderAttachments runs on every scroll frame, and
+        // this used to re-derive each attachment's composed keyframe over the
+        // whole trajectory and reinstall the CA animation even when nothing
+        // had changed — pure main-thread cost inside the release turn and
+        // every flight tick. Skip when the flight and the attachment
+        // geometry it composes against are identical to the last install.
+        var trackKey: [Double] = [
+            flight.beginTime,
+            Double(flight.coordinateShift),
+            flight.trajectory.duration,
+            Double(window.minY),
+            Double(window.startIndex),
+            Double(window.endIndex),
+        ]
+        for attachment in window.attachments {
+            trackKey.append(Double(attachment.serial))
+            trackKey.append(Double(attachment.memberRange.lowerBound))
+            trackKey.append(Double(attachment.memberRange.upperBound))
+            trackKey.append(Double(attachment.bandTop))
+            trackKey.append(Double(attachment.bandBottom))
+            trackKey.append(Double(attachment.measuredHeight))
+        }
+        if trackKey == lastAttachmentFlightTrackKey {
+            return
+        }
+        lastAttachmentFlightTrackKey = trackKey
+
+    
 
         for attachment in window.attachments {
             let composed = attachmentMap(attachment, window: window)
