@@ -1679,7 +1679,17 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
     /// `onScroll(liveOffset)` (the list rebalances → applyShift/setEdges → noteShift/noteEdgesChanged),
     /// THEN `rebakeIfNeeded`; on a rebake, re-emit the CA animation from the spliced trajectory.
     @objc private func sampleTick(_ link: CADisplayLink) {
-        sampleTick(now: localNow())
+        //sampleTick(now: localNow())
+//mycode
+        // MARK: Regram — sample at the frame's presentation time, not the
+        // callback's execution time. When the main thread is stalled (media
+        // rows building synchronously), execution-time sampling makes this
+        // tick's offset jump by the whole stall, so rebalance owes several
+        // rows at once and the next tick is later still. Presentation-time
+        // sampling keeps each tick's displacement to one frame of travel;
+        // rebalance then prepares rows for where content is about to be
+        // shown, which is what the preload band is for.
+        sampleTick(now: host.layer.convertTime(link.targetTimestamp, from: nil))
     }
 
     /// One sampling tick of a running flight at layer-local `now` (the display link's; tests call it directly).
