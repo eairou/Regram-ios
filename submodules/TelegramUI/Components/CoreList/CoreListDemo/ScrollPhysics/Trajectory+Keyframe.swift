@@ -37,6 +37,11 @@ extension Trajectory {
         anim.keyTimes = samples.map { NSNumber(value: $0.t / duration) }
         anim.duration = duration
         anim.beginTime = beginTime
+//mycode
+// MARK: Regram — a released flight's beginTime is delayed past the
+        // commit (see `launchFlight`); fill backwards so the interval before
+        // it presents the launch offset, not the parked finalOffset.
+        anim.fillMode = .backwards
         return anim
     }
 }
