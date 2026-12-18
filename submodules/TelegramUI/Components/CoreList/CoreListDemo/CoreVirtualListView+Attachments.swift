@@ -355,6 +355,13 @@ extension CoreVirtualListView {
             animation.keyTimes = composed.keyTimes.map { NSNumber(value: $0) }
             animation.duration = flight.trajectory.duration
             animation.beginTime = flight.beginTime
+
+//mycode
+            // MARK: Regram — match the flight animation's backwards fill: its
+            // beginTime is delayed past the commit (see `launchFlight`), and
+            // the attachment must hold its launch displacement until then.
+            animation.fillMode = .backwards
+            
             animation.preferHighRefreshRate()
             attachment.view.layer.add(animation, forKey: Self.attachmentFlightKey)
         }
