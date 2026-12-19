@@ -66,7 +66,10 @@ struct ReleaseDecision {
     private var streakEndTime: TimeInterval?
     /// The sign recorded from the previous pan callback (`_scrollViewFlags` bit 11 — the VERTICAL
     /// axis; bit 10 holds the horizontal one, and the touch path's reversal test reads bit 11).
-    /// `nil` means no previous sample this gesture, so there is nothing to reverse against.
+    /// MARK: Regram — the sign persists ACROSS gestures, like the flags bit it mirrors: clearing it
+    /// in `beginGesture` made the first sample of a reverse flick undetectable as a reversal, so
+    /// alternating up/down flicks never broke the streak and the multiplier compounded in both
+    /// directions. `nil` only before the first sample ever.
     private var lastSignY: FloatingPointSign?
 
     init() {}
@@ -77,7 +80,7 @@ struct ReleaseDecision {
     mutating func beginGesture() {
         latest = .zero
         previous = .zero
-        lastSignY = nil
+        // MARK: Regram — `lastSignY` is deliberately NOT cleared (see its declaration).
     }
 
     /// `-[UIScrollView _beginTrackingWithEvent:]` — touch-down, which is a different moment from
