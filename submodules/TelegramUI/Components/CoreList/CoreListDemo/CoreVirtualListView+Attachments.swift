@@ -289,11 +289,39 @@ extension CoreVirtualListView {
     /// fires for a re-emit exactly as it does for a launch.
     func installAttachmentFlightTracks(window: Window) {
         guard let flight = activeScrollFlight, flight.trajectory.duration > 0 else {
+            lastAttachmentFlightTrackKey = [] // MARK: Regram
             for attachment in window.attachments {
                 attachment.view.layer.removeAnimation(forKey: Self.attachmentFlightKey)
             }
             return
         }
+
+        // MARK: Regram — renderAttachments runs on every scroll frame, and
+        // this used to re-derive each attachment's composed keyframe over the
+        // whole trajectory and reinstall the CA animation even when nothing
+        // had changed — pure main-thread cost inside the release turn and
+        // every flight tick. Skip when the flight and the attachment
+        // geometry it composes against are identical to the last install.
+        var trackKey: [Double] = [
+            flight.beginTime,
+            Double(flight.coordinateShift),
+            flight.trajectory.duration,
+            Double(window.minY),
+            Double(window.startIndex),
+            Double(window.endIndex),
+        ]
+        for attachment in window.attachments {
+            trackKey.append(Double(attachment.serial))
+            trackKey.append(Double(attachment.memberRange.lowerBound))
+            trackKey.append(Double(attachment.memberRange.upperBound))
+            trackKey.append(Double(attachment.bandTop))
+            trackKey.append(Double(attachment.bandBottom))
+            trackKey.append(Double(attachment.measuredHeight))
+        }
+        if trackKey == lastAttachmentFlightTrackKey {
+            return
+        }
+        lastAttachmentFlightTrackKey = trackKey
 
         for attachment in window.attachments {
             let composed = attachmentMap(attachment, window: window)
@@ -315,6 +343,10 @@ extension CoreVirtualListView {
             animation.keyTimes = composed.keyTimes.map { NSNumber(value: $0) }
             animation.duration = flight.trajectory.duration
             animation.beginTime = flight.beginTime
+            // MARK: Regram — match the flight animation's backwards fill: its
+            // beginTime is delayed past the commit (see `launchFlight`), and
+            // the attachment must hold its launch displacement until then.
+            animation.fillMode = .backwards
             animation.preferHighRefreshRate()
             attachment.view.layer.add(animation, forKey: Self.attachmentFlightKey)
         }

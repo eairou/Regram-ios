@@ -1619,7 +1619,25 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
         // that is a flight (with its stop arrival), not a settle.
         guard core.isDecelerating || core.lastStepStoppedOnEdge else { settleWithoutFlight(at: core.offset); return }
         core.reseedDeceleration(offset: releaseState.offset, velocity: releaseState.velocity, vScale: releaseState.vScale)
-        let now = localNow()
+        // MARK: Regram — delay the flight's start by the commit-to-display
+        // depth the launch math under-counts. The alignment argument above
+        // assumes D = 1 (CLAUDE.md: "inferred D ≈ 1 (unmeasured)"), so the
+        // first presented frame shows the path at phase D×F and the content
+        // steps (D−1)×frameTravel at the lift — on a 60Hz device a typical
+        // flick jumps 17–50pt the moment the finger leaves, every time,
+        // regardless of position (dragging, being model-write driven, only
+        // lags by D and never steps, which is why the jump is release-only).
+        // Starting the flight one frame later makes the first presented
+        // phase exactly one frame of travel, matching the drag cadence:
+        // …release−vF, release, release+vF. `startTime` and the animation's
+        // `beginTime` stay the same instant (the single-clock invariant
+        // holds; liveOffset/isComplete/beginTick all shift with it), and
+        // the animations fill backwards so the parked model value cannot
+        // flash before the delayed begin. If a device's D really is 1 this
+        // trades the step for a one-frame hold — measure with the scroll
+        // trace's OPENING moved= ratio and set `launchDelayFrames` to 0
+        // there.
+        let now = localNow() + Double(Self.displayFrameMs * Self.launchDelayFrames) / 1000.0
         let f = KeyframeFlight(core: core, startTime: now)
         guard f.trajectory.samples.count >= 2, f.trajectory.duration > 0 else {
             // Degenerate (unreachable in practice — Trajectory.build always appends ≥1 post-t0 sample).
@@ -1679,7 +1697,15 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
     /// `onScroll(liveOffset)` (the list rebalances → applyShift/setEdges → noteShift/noteEdgesChanged),
     /// THEN `rebakeIfNeeded`; on a rebake, re-emit the CA animation from the spliced trajectory.
     @objc private func sampleTick(_ link: CADisplayLink) {
-        sampleTick(now: localNow())
+        // MARK: Regram — sample at the frame's presentation time, not the
+        // callback's execution time. When the main thread is stalled (media
+        // rows building synchronously), execution-time sampling makes this
+        // tick's offset jump by the whole stall, so rebalance owes several
+        // rows at once and the next tick is later still. Presentation-time
+        // sampling keeps each tick's displacement to one frame of travel;
+        // rebalance then prepares rows for where content is about to be
+        // shown, which is what the preload band is for.
+        sampleTick(now: host.layer.convertTime(link.targetTimestamp, from: nil))
     }
 
     /// One sampling tick of a running flight at layer-local `now` (the display link's; tests call it directly).
@@ -1953,6 +1979,12 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
     /// frame; half of one is kept because it is what shipped and every `FlightLaunchPreconditionTests`
     /// fixture is stated at that size.
     static var releaseHandOffFrames: CGFloat = 0.5
+
+    // MARK: Regram — frames of commit-to-display depth beyond the D = 1 the
+    // launch alignment assumes, compensated by delaying a released flight's
+    // start (see `launchFlight`). 1 on the 60Hz device this was diagnosed
+    // on; set to 0 if scroll-trace OPENING measurements show D = 1.
+    static var launchDelayFrames: CGFloat = 1.0
 
     /// A FIXED max-refresh range for ProMotion, or nil on ≤60Hz (incl. Simulator) or when pinning is
     /// disabled — in which case the animation keeps `preferHighRefreshRate()`'s adaptive range and the

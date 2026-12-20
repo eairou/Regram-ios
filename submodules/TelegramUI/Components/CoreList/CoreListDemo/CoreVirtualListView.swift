@@ -1249,6 +1249,10 @@ public final class CoreVirtualListView: UIView {
     /// Set by an attachment's `onContentDidChange`. A flag rather than a set: a pass re-measures
     /// every loaded attachment anyway.
     var attachmentsAreDirty = false
+    // MARK: Regram — fingerprint of the last installed attachment flight
+    // tracks, so renderAttachments does not rebuild and reinstall identical
+    // CA keyframe animations on every scroll frame of a flight.
+    var lastAttachmentFlightTrackKey: [Double] = []
     /// The item array the CURRENT `activeWindow` was built against. `resolveAttachments` maps a prior
     /// run's collection indices back to identities through this, because `_items` has already been
     /// replaced by the time a pass resolves attachments.
@@ -3472,9 +3476,19 @@ public final class CoreVirtualListView: UIView {
     private func handleUserScroll(_ currentY: CGFloat) {
         let timestamp = CACurrentMediaTime()
         var delta = currentY - previousOffset
+        // MARK: Regram — never clamp during a baked flight. The clamp was
+        // assumed unreachable at realistic flick speeds, but a main-thread
+        // stall (synchronously building media rows) stretches the sampling
+        // interval until one tick legitimately spans more than a viewport.
+        // setOffset then catches and kills the flight, so the list stops
+        // dead mid-fling. During a flight the render server owns the motion;
+        // report the clamped delta but let the offset stand and rebalance
+        // catch up.
         if abs(delta) > logicalSize.height {
             delta = logicalSize.height * (delta > 0 ? 1 : -1)
-            engine.setOffset(previousOffset + delta)
+            if activeScrollFlight == nil {
+                engine.setOffset(previousOffset + delta)
+            }
         }
         previousOffset = engine.offset
         onUserScrollDelta?(delta, timestamp)
@@ -3531,12 +3545,33 @@ public final class CoreVirtualListView: UIView {
             changed = true
         }
 
+        // MARK: Regram — budget preload-band row construction per call. Each
+        // prepend/append synchronously builds a full row (media rows are the
+        // expensive ones), and these loops were unbounded: one late tick owed
+        // several rows, built them all in one frame, and made the next tick
+        // later still. Rows needed to cover the VIEWPORT are always built
+        // immediately; rows that only fill the preload band are built within
+        // a small time budget, the rest on the next runloop turn (the band
+        // exists precisely to absorb that delay). Every continuation builds
+        // at least one row, so progress is guaranteed.
+        let preloadDeadline = CACurrentMediaTime() + 0.004
+        var preloadDeferred = false
+        var preloadBuiltAny = false
+
         while let first = window.items.first,
               projectedFrame(first.frame,
                              contentBaseY: absoluteBase,
                              viewportOffset: scrollY).minY > band.lowerBound,
               window.startIndex > 0 {
+            let coversViewport = projectedFrame(first.frame,
+                                                contentBaseY: absoluteBase,
+                                                viewportOffset: scrollY).minY > 0
+            if !coversViewport && preloadBuiltAny && CACurrentMediaTime() > preloadDeadline {
+                preloadDeferred = true
+                break
+            }
             prependItem(to: &window, width: width, sourceWindow: nil)
+            preloadBuiltAny = true
             changed = true
         }
 
@@ -3545,8 +3580,22 @@ public final class CoreVirtualListView: UIView {
                              contentBaseY: absoluteBase,
                              viewportOffset: scrollY).maxY < band.upperBound,
               window.endIndex < _items.count - 1 {
+            let coversViewport = projectedFrame(last.frame,
+                                                contentBaseY: absoluteBase,
+                                                viewportOffset: scrollY).maxY < logicalSize.height
+            if !coversViewport && preloadBuiltAny && CACurrentMediaTime() > preloadDeadline {
+                preloadDeferred = true
+                break
+            }
             appendItem(to: &window, width: width, sourceWindow: nil)
+            preloadBuiltAny = true
             changed = true
+        }
+
+        if preloadDeferred {
+            scheduler.schedule { [weak self] in
+                self?.rebalanceActiveWindow()
+            }
         }
 
         guard changed else { return }

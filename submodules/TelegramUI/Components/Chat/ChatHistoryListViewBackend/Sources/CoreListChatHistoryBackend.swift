@@ -126,8 +126,70 @@ final class CoreListChatHistoryBackend: ASDisplayNode, ChatHistoryListViewBacken
     private var entries: [CoreListEntryItem] = []
     private var currentSize: CGSize = .zero
     private var currentInsets: UIEdgeInsets = .zero
-    
+
     private var nextStableVersion: Int = 1
+
+    // MARK: Regram — LRU cache of row host views by stableId. CoreList has no
+    // reuse pool: a row leaving the loaded window was destroyed, and scrolling
+    // back synchronously rebuilt its whole bubble/media node tree inside the
+    // scroll callback — the single-frame stall at specific message positions,
+    // worst with albums/long captions on slower devices. Reusing the host
+    // (validated against stableVersion/neighbors/insets in `rgHostView`) makes
+    // a returning row cost a height lookup instead of a full build. The cap
+    // bounds retained media nodes; evicting a host that is currently on screen
+    // only drops the cache reference, never the view itself.
+    fileprivate var rgHostCache: [UInt64: CoreListNodeHostView] = [:]
+    fileprivate var rgHostCacheOrder: [UInt64] = []
+    fileprivate let rgHostCacheLimit = 24
+
+    fileprivate func rgHostView(stableId: UInt64,
+                                stableVersion: Int,
+                                listItem: ListViewItem,
+                                neighbors: ListViewItemNeighbors,
+                                leftInset: CGFloat,
+                                rightInset: CGFloat) -> CoreListNodeHostView {
+        if let cached = self.rgHostCache[stableId], cached.superview == nil {
+            // Refresh LRU position.
+            if let index = self.rgHostCacheOrder.firstIndex(of: stableId) {
+                self.rgHostCacheOrder.remove(at: index)
+                self.rgHostCacheOrder.append(stableId)
+            }
+            // The rebalance path never calls `apply(to:)`, so a reused host
+            // must self-validate: anything that changed since it was built
+            // re-binds through setListItem (dirty → updateNode relayout,
+            // still far cheaper than a fresh node tree).
+            if !cached.rgMatches(stableVersion: stableVersion, neighbors: neighbors, leftInset: leftInset, rightInset: rightInset) {
+                cached.setListItem(listItem,
+                                   stableId: stableId,
+                                   stableVersion: stableVersion,
+                                   neighbors: neighbors,
+                                   leftInset: leftInset,
+                                   rightInset: rightInset,
+                                   transition: .immediate)
+            }
+            return cached
+        }
+        let host = CoreListNodeHostView(stableId: stableId,
+                                        stableVersion: stableVersion,
+                                        listItem: listItem,
+                                        neighbors: neighbors,
+                                        leftInset: leftInset,
+                                        rightInset: rightInset,
+                                        rotated: self.rotated,
+                                        backend: self)
+        if self.rgHostCache[stableId] == nil {
+            self.rgHostCacheOrder.append(stableId)
+        } else if let index = self.rgHostCacheOrder.firstIndex(of: stableId) {
+            self.rgHostCacheOrder.remove(at: index)
+            self.rgHostCacheOrder.append(stableId)
+        }
+        self.rgHostCache[stableId] = host
+        while self.rgHostCacheOrder.count > self.rgHostCacheLimit {
+            let evicted = self.rgHostCacheOrder.removeFirst()
+            self.rgHostCache.removeValue(forKey: evicted)
+        }
+        return host
+    }
 
     // `ListViewDeleteAndInsertOptions.PreferSynchronousResourceLoading` for the pass that is running
     // right now, read by the two host views at the moment they build a node
@@ -2203,13 +2265,24 @@ private final class CoreListEntryItem: CoreListItem {
     }
 
     func view() -> UIView & CoreListItemView {
+        // MARK: Regram — reuse a cached host for this row when the backend
+        // has one; see `rgHostView`. Without a backend (tests) build fresh.
+        if let backend = self.backend {
+            return backend.rgHostView(stableId: self.stableId,
+                                      stableVersion: self.stableVersion,
+                                      listItem: self.listItem,
+                                      neighbors: self.neighbors,
+                                      leftInset: self.leftInset,
+                                      rightInset: self.rightInset)
+        }
         return CoreListNodeHostView(stableId: self.stableId,
+                                    stableVersion: self.stableVersion,
                                     listItem: self.listItem,
                                     neighbors: self.neighbors,
                                     leftInset: self.leftInset,
                                     rightInset: self.rightInset,
-                                    rotated: self.backend?.rotated ?? true,
-                                    backend: self.backend)
+                                    rotated: true,
+                                    backend: nil)
     }
 
     // Content equality: the engine matches rows by `identity` (= stableId); this additionally compares
@@ -2238,6 +2311,7 @@ private final class CoreListEntryItem: CoreListItem {
     func apply(to view: UIView & CoreListItemView, transition: CoreListTransition) {
         (view as? CoreListNodeHostView)?.setListItem(self.listItem,
                                                      stableId: self.stableId,
+                                                     stableVersion: self.stableVersion,
                                                      neighbors: self.neighbors,
                                                      leftInset: self.leftInset,
                                                      rightInset: self.rightInset,
@@ -2249,6 +2323,9 @@ private final class CoreListEntryItem: CoreListItem {
 private final class CoreListNodeHostView: UIView, CoreListItemView {
     /// The entry this view shows, by the backend's key: what tells the backend which views are a pass's arrivals.
     fileprivate private(set) var stableId: UInt64
+    // MARK: Regram — content version this host was built for, so the backend's
+    // host cache can tell a reusable row from a stale one.
+    private var stableVersion: Int
     private var listItem: ListViewItem
     private var neighbors: ListViewItemNeighbors
     fileprivate private(set) var itemNode: ListViewItemNode?
@@ -2274,8 +2351,9 @@ private final class CoreListNodeHostView: UIView, CoreListItemView {
     private var leftInset: CGFloat
     private var rightInset: CGFloat
 
-    init(stableId: UInt64, listItem: ListViewItem, neighbors: ListViewItemNeighbors, leftInset: CGFloat, rightInset: CGFloat, rotated: Bool, backend: CoreListChatHistoryBackend?) {
+    init(stableId: UInt64, stableVersion: Int, listItem: ListViewItem, neighbors: ListViewItemNeighbors, leftInset: CGFloat, rightInset: CGFloat, rotated: Bool, backend: CoreListChatHistoryBackend?) {
         self.stableId = stableId
+        self.stableVersion = stableVersion
         self.listItem = listItem
         self.neighbors = neighbors
         self.leftInset = leftInset
@@ -2318,17 +2396,29 @@ private final class CoreListNodeHostView: UIView, CoreListItemView {
 
     func setListItem(_ item: ListViewItem,
                      stableId: UInt64,
+                     stableVersion: Int,
                      neighbors: ListViewItemNeighbors,
                      leftInset: CGFloat,
                      rightInset: CGFloat,
                      transition: CoreListTransition) {
         self.stableId = stableId
+        self.stableVersion = stableVersion
         self.listItem = item
         self.neighbors = neighbors
         self.leftInset = leftInset
         self.rightInset = rightInset
         self.pendingTransition = transition
         self.contentDirty = true
+    }
+
+    // MARK: Regram — whether this host already shows exactly the content the
+    // cache lookup is asking for; mirrors `CoreListEntryItem.isEqual(to:)`.
+    func rgMatches(stableVersion: Int, neighbors: ListViewItemNeighbors, leftInset: CGFloat, rightInset: CGFloat) -> Bool {
+        return self.stableVersion == stableVersion
+            && self.neighbors == neighbors
+            && self.leftInset == leftInset
+            && self.rightInset == rightInset
+            && self.itemNode != nil
     }
 
     /// The most recent binding from CoreList, held for the same reason `visibleRect` is: the solve can
