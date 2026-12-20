@@ -3664,7 +3664,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         saveScreen.cancelled = { disposable.dispose() }
     }
 
-    private func contextMenuMainItems(isSettings: Bool, dismiss: @escaping () -> Void) -> Signal<(items: [ContextMenuItem], topItems: [ContextMenuItem]), NoError> {
+    private func contextMenuMainItems(isSettings: Bool, rgQualityOnly: Bool = false, dismiss: @escaping () -> Void) -> Signal<(items: [ContextMenuItem], topItems: [ContextMenuItem]), NoError> {
         guard let videoNode = self.videoNode, let item = self.item else {
             return .single(([], []))
         }
@@ -3683,6 +3683,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             
             if isSettings {
                 let sliderValuePromise = ValuePromise<Double?>(nil)
+                if !rgQualityOnly { // MARK: Regram — quality page has no speed slider
                 topItems.append(.custom(SliderContextItem(title: strongSelf.presentationData.strings.Gallery_VideoSettings_SpeedControlTitle, minValue: 0.2, maxValue: 2.5, value: status.baseRate, valueChanged: { [weak self] newValue, _ in
                     guard let strongSelf = self, let videoNode = strongSelf.videoNode else {
                         return
@@ -3694,11 +3695,12 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     }
                     sliderValuePromise.set(newValue)
                 }), true))
+                }
                 
                 // MARK: Regram — in original mode there is no HLS quality state; derive the
                 // tier list from the content so the menu can switch back.
                 let rgHLSContent = item.content as? HLSVideoContent
-                let rgAvailableQualities = videoQualityState?.available ?? rgHLSContent.map { Array($0.qualityFileSizes.keys).sorted() } ?? []
+                let rgAvailableQualities = videoQualityState?.available ?? rgHLSContent.map { Array($0.qualityFileSizes.keys).sorted(by: >) } ?? []
                 if !rgAvailableQualities.isEmpty {
                 } else {
                     items.append(.custom(SectionTitleContextItem(text: strongSelf.presentationData.strings.Gallery_VideoSettings_SpeedSectionTitle), false))
@@ -3854,6 +3856,37 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                         }
                         controller?.pushItems(items: settingsItems)
                     })))
+                    // MARK: Regram — independent playback-quality entry in the More menu,
+                    // separate from Save to Gallery (which downloads). Switching quality
+                    // here only changes playback; it never downloads/saves anything.
+                    do {
+                        let rgHLSContent = item.content as? HLSVideoContent
+                        let rgHasQualities = !(videoQualityState?.available.isEmpty ?? true) || !(rgHLSContent?.qualityFileSizes.isEmpty ?? true)
+                        if rgHasQualities {
+                            let rgQualitySubtitle: String
+                            if strongSelf.rgIsOriginalPlayback {
+                                rgQualitySubtitle = "Settings.DefaultVideoQuality.original".i18n(strongSelf.presentationData.strings.rgLanguageCode)
+                            } else if let videoQualityState, case let .quality(quality) = videoQualityState.preferred {
+                                rgQualitySubtitle = "\(quality)p"
+                            } else if let videoQualityState, videoQualityState.current != 0 {
+                                rgQualitySubtitle = "\(strongSelf.presentationData.strings.Gallery_VideoSettings_QualityAuto) · \(videoQualityState.current)p"
+                            } else {
+                                rgQualitySubtitle = strongSelf.presentationData.strings.Gallery_VideoSettings_QualityAuto
+                            }
+                            items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_VideoSettings_QualitySectionTitle, textLayout: .secondLineWithValue(rgQualitySubtitle), icon: { theme in
+                                generateTintedImage(image: UIImage(systemName: "slider.horizontal.3"), color: theme.contextMenu.primaryColor)
+                            }, action: { [weak self] controller, _ in
+                                guard let self else { return }
+                                let qualityItems = self.contextMenuMainItems(isSettings: true, rgQualityOnly: true, dismiss: dismiss) |> map { value -> ContextController.Items in
+                                    let back = ContextMenuItem.action(ContextMenuActionItem(text: self.presentationData.strings.Common_Back, icon: { theme in
+                                        generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Back"), color: theme.contextMenu.primaryColor)
+                                    }, iconPosition: .left, action: { controller, _ in controller?.popItems() }))
+                                    return ContextController.Items(content: .list([back] + value.items))
+                                }
+                                controller?.pushItems(items: qualityItems)
+                            })))
+                        }
+                    }
                     if UIDevice.current.userInterfaceIdiom != .pad {
                         items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_VoiceOver_Fullscreen, icon: { theme in
                             generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Expand"), color: theme.contextMenu.primaryColor)

@@ -154,6 +154,10 @@ public final class UniversalVideoNode: ASDisplayNode {
         return self._isNativePictureInPictureActive.get()
     }
     
+    // MARK: Regram — quality state follows the attached content node. Subscribers that
+    // arrive before attach (e.g. the gallery scrubber size label) must not be handed a
+    // dead .single(nil); the promise re-points on every content node change.
+    private let _videoQualityState = Promise<(current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?>()
     private let _ready = Promise<Void>()
     public var ready: Signal<Void, NoError> {
         return self._ready.get()
@@ -279,6 +283,7 @@ public final class UniversalVideoNode: ASDisplayNode {
             if let (contentNode, initiatedCreation) = contentNode {
                 contentNode.layer.removeAllAnimations()
                 self._ready.set(contentNode.ready)
+                self._videoQualityState.set(contentNode.videoQualityStateSignal()) // MARK: Regram
                 // MARK: Regram
                 self.rgDisplayReadyPromise.set(contentNode.rgDisplayReady)
                 self.rgApplyGlobalVideoQuality()
@@ -479,13 +484,8 @@ public final class UniversalVideoNode: ASDisplayNode {
     }
     
     public func videoQualityStateSignal() -> Signal<(current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?, NoError> {
-        var result: Signal<(current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?, NoError>?
-        self.manager.withUniversalVideoContent(id: self.content.id, { contentNode in
-            if let contentNode {
-                result = contentNode.videoQualityStateSignal()
-            }
-        })
-        return result ?? .single(nil)
+        // MARK: Regram — see _videoQualityState: early subscribers follow attach/swap.
+        return self._videoQualityState.get()
     }
     
     public func continuePlayingWithoutSound(actionAtEnd: MediaPlayerPlayOnceWithSoundActionAtEnd = .loopDisablingSound) {

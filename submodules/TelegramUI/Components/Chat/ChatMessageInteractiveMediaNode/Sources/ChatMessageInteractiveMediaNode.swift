@@ -1799,7 +1799,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         }
                                         // MARK: Regram — thumbnail follows automaticDownload: preload HLS prefix when allowed,
                                         // otherwise the non-HLS cache-only thumbnail path (no original-file fetch).
-                                        return mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: videoReference, hlsFiles: hlsFiles, onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: automaticDownload != .none, preferredHLSQualityFileId: preferredHLSQualityFileId, allowHLSPreload: automaticDownload != .none)
+                                        return mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: videoReference, hlsFiles: hlsFiles, onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: NativeVideoContent.isHLSVideo(file: originalFile) ? automaticDownload != .none : true, preferredHLSQualityFileId: preferredHLSQualityFileId, allowHLSPreload: automaticDownload != .none)
                                     }
                                     updateBlurredImageSignal = { synchronousLoad, _ in
                                         return chatSecretMessageVideo(account: context.account, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), synchronousLoad: true)
@@ -3173,21 +3173,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     }
             }
         }
-        // MARK: Regram — every video tile in an album keeps its own duration. Compact downloads
-        // otherwise replace it with a percentage, and remote HLS tiles may have no badge at all.
-        if case .unconstrained = sizeCalculation, !isSecretMedia,
-           let file = self.media?._asMedia() as? TelegramMediaFile, file.isVideo, !file.isAnimated, !file.isVideoSticker,
-           let duration = file.duration, duration.isFinite, duration >= 0.0 {
-            let durationString = stringForDuration(Int32(clamping: Int64(min(duration, Double(Int32.max)))), position: nil)
-            switch badgeContent {
-            case let .mediaDownload(background, foreground, _, size, muted, active):
-                badgeContent = .mediaDownload(backgroundColor: background, foregroundColor: foreground, duration: durationString, size: size, muted: muted, active: active)
-            case let .text(inset, background, foreground, _, icon):
-                badgeContent = .text(inset: inset, backgroundColor: background, foregroundColor: foreground, text: NSAttributedString(string: durationString), iconName: icon)
-            case nil:
-                badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: durationString), iconName: nil)
-            }
-        }
         if isPreview, let file = self.media?._asMedia() as? TelegramMediaFile {
             if let duration = file.duration, !file.isVideoSticker {
                 let durationString = file.isAnimated ? gifTitle : stringForDuration(Int32(duration), position: nil)
@@ -3225,24 +3210,19 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 if case let .Fetching(_, progress) = self.fetchStatus, let size = file.size, size > 0, size != .max {
                     progressString = "\(dataSizeString(Int64(Double(size) * Double(progress)), forceDecimal: true, formatting: formatting)) / \(dataSizeString(size, forceDecimal: true, formatting: formatting))"
                 }
-                switch badgeContent {
-                case let .mediaDownload(background, foreground, duration, size, muted, active):
-                    // Keep an existing downloaded/total string; replace a bare percent or nil.
-                    let resolvedSize = progressString ?? size.flatMap { $0.contains("/") ? $0 : sizeString } ?? sizeString
-                    badgeContent = .mediaDownload(backgroundColor: background, foregroundColor: foreground, duration: duration, size: resolvedSize, muted: muted, active: active)
-                case let .text(inset, background, foreground, text, icon):
-                    if let progressString, let durationString {
-                        badgeContent = .text(inset: inset, backgroundColor: background, foregroundColor: foreground, text: NSAttributedString(string: "\(durationString)•\(progressString)"), iconName: icon)
-                    } else if let sizeString, !text.string.contains(sizeString) {
-                        badgeContent = .text(inset: inset, backgroundColor: background, foregroundColor: foreground, text: NSAttributedString(string: "\(text.string)•\(sizeString)"), iconName: icon)
-                    }
-                case nil:
-                    let parts = [durationString, progressString ?? sizeString].compactMap { $0 }
-                    if !parts.isEmpty {
-                        badgeContent = .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: "•")), iconName: nil)
-                        if mediaDownloadState == nil, case .Remote = self.fetchStatus {
-                            mediaDownloadState = .compactRemote
-                        }
+                // MARK: Regram — one badge shape for every HLS state: compact download
+                // arrow + duration + size (downloaded/total while fetching). No wide
+                // .mediaDownload badge for HLS.
+                let parts = [durationString, progressString ?? sizeString].compactMap { $0 }
+                if !parts.isEmpty {
+                    badgeContent = .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: "•")), iconName: nil)
+                    switch self.fetchStatus {
+                    case let .Fetching(_, progress):
+                        mediaDownloadState = .compactFetching(progress: progress)
+                    case .Remote, .Paused, .Local:
+                        mediaDownloadState = .compactRemote
+                    case nil:
+                        mediaDownloadState = .compactRemote
                     }
                 }
             }
@@ -3359,7 +3339,11 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 animated = false
             }
             if isPreview {
-                mediaDownloadState = nil
+                // MARK: Regram — HLS badges keep the compact arrow form in preview too.
+                if case .text = badgeContent, mediaDownloadState != nil {
+                } else {
+                    mediaDownloadState = nil
+                }
                 if case let .mediaDownload(backgroundColor, foregroundColor, duration, size ,_ , _) = badgeContent {
                     // MARK: Regram — preview keeps the size half of the badge.
                     badgeContent = .text(inset: 0.0, backgroundColor: backgroundColor, foregroundColor: foregroundColor, text: NSAttributedString(string: size.map { "\(duration)•\($0)" } ?? duration), iconName: nil)
