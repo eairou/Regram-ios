@@ -966,6 +966,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
     private(set) var item: UniversalVideoGalleryItem?
     private var playbackRate: Double?
     private var videoQuality: UniversalVideoContentVideoQuality = .auto
+    // MARK: Regram — HLS original-file playback state + scrubber size subscription.
+    private var rgIsOriginalPlayback = false
+    private let rgHLSFileSizeDisposable = MetaDisposable()
     private let playbackRatePromise = ValuePromise<Double>()
     private let videoQualityPromise = ValuePromise<UniversalVideoContentVideoQuality>()
     
@@ -1233,6 +1236,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         self.scrubbingFrameDisposable?.dispose()
         self.hideControlsDisposable?.dispose()
         self.automaticPictureInPictureDisposable?.dispose()
+        self.rgHLSFileSizeDisposable.dispose() // MARK: Regram
     }
 
     // MARK: Regram — also cancel a pending ownership autoplay and preserve the ordinary video's position.
@@ -1370,6 +1374,64 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 
         if dismiss {
             self.dismiss()
+        }
+    }
+
+    // MARK: Regram — scrubber shows the complete file size of the quality actually playing
+    // (original file size in original mode). One subscription; re-armed after a content swap.
+    private func rgUpdateHLSFileSizeSubscription(videoNode: UniversalVideoNode, scrubberView: ChatVideoGalleryItemScrubberView, content: HLSVideoContent?) {
+        guard let content else {
+            self.rgHLSFileSizeDisposable.set(nil)
+            return
+        }
+        let fileSizesByQuality = content.qualityFileSizes
+        let originalFileSize = content.fileReference.media.size
+        let formatting = DataSizeStringFormatting(strings: self.presentationData.strings, decimalSeparator: self.presentationData.dateTimeFormat.decimalSeparator)
+        let update: (Int?) -> Void = { [weak self, weak scrubberView] currentQuality in
+            guard let self, let scrubberView else {
+                return
+            }
+            if self.rgIsOriginalPlayback {
+                scrubberView.setInfoText(originalFileSize.flatMap { $0 > 0 ? dataSizeString($0, forceDecimal: true, formatting: formatting) : nil })
+            } else if let currentQuality, let size = fileSizesByQuality[currentQuality] {
+                scrubberView.setInfoText(dataSizeString(size, forceDecimal: true, formatting: formatting))
+            } else {
+                scrubberView.setInfoText(nil)
+            }
+        }
+        update(videoNode.videoQualityState()?.current)
+        self.rgHLSFileSizeDisposable.set((videoNode.videoQualityStateSignal()
+        |> deliverOnMainQueue).start(next: { state in
+            update(state?.current)
+        }))
+    }
+
+    // MARK: Regram — switch between adaptive HLS and original-file playback in place,
+    // preserving position and play state. Takes effect immediately.
+    private func rgSwitchOriginalPlayback(_ original: Bool, quality: UniversalVideoContentVideoQuality?) {
+        guard let item = self.item, let content = item.content as? HLSVideoContent, let videoNode = self.videoNode else {
+            return
+        }
+        if self.rgIsOriginalPlayback == original {
+            if let quality {
+                videoNode.setVideoQuality(quality)
+                self.videoQualityPromise.set(quality)
+            }
+            return
+        }
+        let timestamp = self.playerStatusValue?.timestamp ?? 0.0
+        let wasPlaying = self.isPlaying
+        self.rgIsOriginalPlayback = original
+        videoNode.rgReplaceContent(content.withForceOriginal(original, startTimestamp: timestamp > 0.0 ? timestamp : nil))
+        if let quality {
+            videoNode.setVideoQuality(quality)
+            self.videoQualityPromise.set(quality)
+        }
+        if let scrubberView = self.scrubberView {
+            self.rgUpdateHLSFileSizeSubscription(videoNode: videoNode, scrubberView: scrubberView, content: content)
+        }
+        if wasPlaying {
+            videoNode.play()
         }
     }
 
@@ -1609,6 +1671,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             })
             
             scrubberView.setBufferingStatusSignal(videoNode.bufferingStatus)
+            // MARK: Regram
+            self.rgIsOriginalPlayback = (item.content as? HLSVideoContent)?.forceOriginal ?? false
+            self.rgUpdateHLSFileSizeSubscription(videoNode: videoNode, scrubberView: scrubberView, content: item.content as? HLSVideoContent)
             
             self.requiresDownload = true
             var mediaFileStatus: Signal<MediaResourceStatus?, NoError> = .single(nil)
@@ -3630,7 +3695,11 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     sliderValuePromise.set(newValue)
                 }), true))
                 
-                if let videoQualityState, !videoQualityState.available.isEmpty {
+                // MARK: Regram — in original mode there is no HLS quality state; derive the
+                // tier list from the content so the menu can switch back.
+                let rgHLSContent = item.content as? HLSVideoContent
+                let rgAvailableQualities = videoQualityState?.available ?? rgHLSContent.map { Array($0.qualityFileSizes.keys).sorted() } ?? []
+                if !rgAvailableQualities.isEmpty {
                 } else {
                     items.append(.custom(SectionTitleContextItem(text: strongSelf.presentationData.strings.Gallery_VideoSettings_SpeedSectionTitle), false))
                     for (text, _, rate) in strongSelf.speedList(strings: strongSelf.presentationData.strings) {
@@ -3657,14 +3726,14 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     }
                 }
                 
-                if let videoQualityState, !videoQualityState.available.isEmpty {
+                if !rgAvailableQualities.isEmpty {
                     items.append(.custom(SectionTitleContextItem(text: strongSelf.presentationData.strings.Gallery_VideoSettings_QualitySectionTitle), false))
                     
                     do {
-                        let isSelected = videoQualityState.preferred == .auto
+                        let isSelected = !strongSelf.rgIsOriginalPlayback && videoQualityState?.preferred == .auto // MARK: Regram
                         let qualityText: String = strongSelf.presentationData.strings.Gallery_VideoSettings_QualityAuto
                         let textLayout: ContextMenuActionItemTextLayout
-                        if videoQualityState.current != 0 {
+                        if let videoQualityState, videoQualityState.current != 0 {
                             textLayout = .secondLineWithValue("\(videoQualityState.current)p")
                         } else {
                             textLayout = .singleLine
@@ -3681,14 +3750,19 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                             guard let strongSelf, let videoNode = strongSelf.videoNode else {
                                 return
                             }
-                            videoNode.setVideoQuality(.auto)
-                            strongSelf.videoQualityPromise.set(.auto)
+                            // MARK: Regram — leaving original mode swaps the content back.
+                            if strongSelf.rgIsOriginalPlayback {
+                                strongSelf.rgSwitchOriginalPlayback(false, quality: .auto)
+                            } else {
+                                videoNode.setVideoQuality(.auto)
+                                strongSelf.videoQualityPromise.set(.auto)
+                            }
                         })))
                     }
                     
-                    if videoQualityState.available.count > 1 {
-                        for quality in videoQualityState.available {
-                            let isSelected = videoQualityState.preferred == .quality(quality)
+                    if rgAvailableQualities.count > 1 {
+                        for quality in rgAvailableQualities {
+                            let isSelected = !strongSelf.rgIsOriginalPlayback && videoQualityState?.preferred == .quality(quality) // MARK: Regram
                             let qualityTitle: String
                             if quality <= 360 {
                                 qualityTitle = strongSelf.presentationData.strings.Gallery_VideoSettings_QualityLow
@@ -3735,14 +3809,33 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                                 guard let self, let videoNode = self.videoNode else {
                                     return
                                 }
-                                videoNode.setVideoQuality(.quality(quality))
-                                self.videoQualityPromise.set(.quality(quality))
+                                // MARK: Regram — leaving original mode swaps the content back.
+                                if self.rgIsOriginalPlayback {
+                                    self.rgSwitchOriginalPlayback(false, quality: .quality(quality))
+                                } else {
+                                    videoNode.setVideoQuality(.quality(quality))
+                                    self.videoQualityPromise.set(.quality(quality))
+                                }
                                 
                                 /*if let controller = strongSelf.galleryController() as? GalleryController {
                                  controller.updateSharedPlaybackRate(rate)
                                  }*/
                             })))
                         }
+                    }
+                    // MARK: Regram — original-file playback, effective immediately.
+                    if let rgHLSContent {
+                        let originalSizeText = rgHLSContent.fileReference.media.size.flatMap { $0 > 0 ? dataSizeString($0, forceDecimal: true, formatting: DataSizeStringFormatting(presentationData: strongSelf.presentationData)) : nil }
+                        items.append(.action(ContextMenuActionItem(text: "Settings.DefaultVideoQuality.original".i18n(strongSelf.presentationData.strings.rgLanguageCode), textLayout: originalSizeText.map { .secondLineWithValue($0) } ?? .singleLine, icon: { _ in
+                            if strongSelf.rgIsOriginalPlayback {
+                                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: .white)
+                            } else {
+                                return UIImage()
+                            }
+                        }, action: { [weak strongSelf] _, f in
+                            f(.default)
+                            strongSelf?.rgSwitchOriginalPlayback(true, quality: nil)
+                        })))
                     }
                 }
             } else {

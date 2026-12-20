@@ -114,7 +114,7 @@ public final class UniversalVideoNode: ASDisplayNode {
     private let postbox: Postbox
     private let audioSession: ManagedAudioSession
     private let manager: UniversalVideoManager
-    private let content: UniversalVideoContent
+    private var content: UniversalVideoContent // MARK: Regram — replaceable for in-player quality switching
     private let priority: UniversalVideoPriority
     public let decoration: UniversalVideoDecoration
     private let autoplay: Bool
@@ -419,6 +419,11 @@ public final class UniversalVideoNode: ASDisplayNode {
             return
         }
         let preference = RGVideoQualityPreference(rawValue: RGSimpleSettings.shared.defaultVideoQuality) ?? .automatic
+        // MARK: Regram — original is not an HLS tier; the gallery swaps the content instead.
+        // Inline nodes keep adaptive playback, so do not force a tier here either.
+        if preference == .original {
+            return
+        }
         if preference == .automatic {
             if forceAutomatic { node.setVideoQuality(.auto) }
             return
@@ -433,6 +438,36 @@ public final class UniversalVideoNode: ASDisplayNode {
         }))
     }
     
+    // MARK: Regram — swap the underlying content in place (e.g. HLS <-> original file)
+    // without rebuilding the surrounding player UI. Status/buffering promises are re-pointed
+    // at the new content; the caller restores position/play state.
+    public func rgReplaceContent(_ newContent: UniversalVideoContent) {
+        if newContent.id == self.content.id {
+            return
+        }
+        let wasAttached = self.canAttachContent
+        if wasAttached {
+            self.canAttachContent = false
+        }
+        if let playbackCompletedIndex = self.playbackCompletedIndex {
+            self.manager.removePlaybackCompleted(id: self.content.id, index: playbackCompletedIndex)
+            self.playbackCompletedIndex = nil
+        }
+        self.rgManualVideoQuality = nil
+        self.rgGlobalQualityDisposable.set(nil)
+        self.content = newContent
+        self.playbackCompletedIndex = self.manager.addPlaybackCompleted(id: self.content.id, { [weak self] in
+            self?.playbackCompleted?()
+        })
+        self._status.set(self.manager.statusSignal(content: self.content))
+        self._bufferingStatus.set(self.manager.bufferingStatusSignal(content: self.content))
+        self._isNativePictureInPictureActive.set(self.manager.isNativePictureInPictureActiveSignal(content: self.content))
+        self.decoration.setStatus(self.status)
+        if wasAttached {
+            self.canAttachContent = true
+        }
+    }
+
     public func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
         var result: (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?
         self.manager.withUniversalVideoContent(id: self.content.id, { contentNode in

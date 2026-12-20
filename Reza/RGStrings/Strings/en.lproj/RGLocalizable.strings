@@ -364,6 +364,7 @@ Matching is case-insensitive.";
 "Settings.DefaultVideoQuality.automatic" = "Automatic";
 "Settings.DefaultVideoQuality.highest" = "Highest available";
 "Settings.DefaultVideoQuality.lowest" = "Lowest available";
+"Settings.DefaultVideoQuality.original" = "Original";
 
 // MARK: Regram — Telegram 13 appearance controls.
 "Settings.Tabs.Width" = "Tab Bar Width";

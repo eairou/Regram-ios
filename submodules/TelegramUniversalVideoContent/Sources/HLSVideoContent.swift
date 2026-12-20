@@ -218,9 +218,34 @@ public final class HLSVideoContent: UniversalVideoContent {
     let continuePlayingWithoutSoundOnLostAudioSession: Bool
     let placeholderColor: UIColor
     let storeAfterDownload: (() -> Void)?
+    // MARK: Regram — fullscreen original-file playback. Set only by the gallery caller;
+    // inline autoplay keeps adaptive HLS. Distinct content id so the manager does not
+    // hand back the adaptive player for the original variant (or vice versa).
+    public let forceOriginal: Bool
+
+    // MARK: Regram — complete file size per HLS quality tier (real transcode file sizes,
+    // filtered by the same codec configuration the player uses).
+    public var qualityFileSizes: [Int: Int64] {
+        guard let qualitySet = HLSQualitySet(baseFile: self.fileReference, codecConfiguration: self.codecConfiguration) else {
+            return [:]
+        }
+        var result: [Int: Int64] = [:]
+        for (quality, file) in qualitySet.qualityFiles {
+            if let size = file.media.size, size > 0 {
+                result[quality] = size
+            }
+        }
+        return result
+    }
+
+    // MARK: Regram — same content with the original flag flipped, resuming at a timestamp.
+    public func withForceOriginal(_ forceOriginal: Bool, startTimestamp: Double?) -> HLSVideoContent {
+        return HLSVideoContent(id: self.nativeId, userLocation: self.userLocation, fileReference: self.fileReference, streamVideo: self.streamVideo, loopVideo: self.loopVideo, enableSound: self.enableSound, baseRate: self.baseRate, fetchAutomatically: self.fetchAutomatically, onlyFullSizeThumbnail: self.onlyFullSizeThumbnail, useLargeThumbnail: self.useLargeThumbnail, autoFetchFullSizeThumbnail: self.autoFetchFullSizeThumbnail, captureProtected: self.captureProtected, codecConfiguration: self.codecConfiguration, startTimestamp: startTimestamp, continuePlayingWithoutSoundOnLostAudioSession: self.continuePlayingWithoutSoundOnLostAudioSession, placeholderColor: self.placeholderColor, storeAfterDownload: self.storeAfterDownload, forceOriginal: forceOriginal)
+    }
     
-    public init(id: NativeVideoContentId, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, streamVideo: Bool = false, loopVideo: Bool = false, enableSound: Bool = true, baseRate: Double = 1.0, fetchAutomatically: Bool = true, onlyFullSizeThumbnail: Bool = false, useLargeThumbnail: Bool = false, autoFetchFullSizeThumbnail: Bool = false, captureProtected: Bool = false, codecConfiguration: HLSCodecConfiguration, startTimestamp: Double? = nil, continuePlayingWithoutSoundOnLostAudioSession: Bool = false, placeholderColor: UIColor = .white, storeAfterDownload: (() -> Void)? = nil) {
-        self.id = id
+    public init(id: NativeVideoContentId, userLocation: MediaResourceUserLocation, fileReference: FileMediaReference, streamVideo: Bool = false, loopVideo: Bool = false, enableSound: Bool = true, baseRate: Double = 1.0, fetchAutomatically: Bool = true, onlyFullSizeThumbnail: Bool = false, useLargeThumbnail: Bool = false, autoFetchFullSizeThumbnail: Bool = false, captureProtected: Bool = false, codecConfiguration: HLSCodecConfiguration, startTimestamp: Double? = nil, continuePlayingWithoutSoundOnLostAudioSession: Bool = false, placeholderColor: UIColor = .white, storeAfterDownload: (() -> Void)? = nil, forceOriginal: Bool = false) { // MARK: Regram
+        self.forceOriginal = forceOriginal
+        self.id = forceOriginal ? AnyHashable("rg-original-\(id)") : AnyHashable(id)
         self.userLocation = userLocation
         self.nativeId = id
         self.fileReference = fileReference
@@ -243,8 +268,9 @@ public final class HLSVideoContent: UniversalVideoContent {
     }
     
     public func makeContentNode(context: AccountContext, postbox: Postbox, audioSession: ManagedAudioSession) -> UniversalVideoContentNode & ASDisplayNode {
-        guard let qualities = HLSVideoNativeContentNode.qualityFiles(file: self.fileReference, codecConfiguration: self.codecConfiguration) else {
-            // Nothing to play adaptively: play the base file rather than nothing.
+        // MARK: Regram — original playback and the no-adaptive-qualities fallback both play
+        // the base file through NativeVideoContent.
+        guard !self.forceOriginal, let qualities = HLSVideoNativeContentNode.qualityFiles(file: self.fileReference, codecConfiguration: self.codecConfiguration) else {
             return NativeVideoContent(id: self.nativeId, userLocation: self.userLocation, fileReference: self.fileReference, streamVideo: .conservative, loopVideo: self.loopVideo, enableSound: self.enableSound, baseRate: self.baseRate, fetchAutomatically: self.fetchAutomatically, onlyFullSizeThumbnail: self.onlyFullSizeThumbnail, useLargeThumbnail: self.useLargeThumbnail, autoFetchFullSizeThumbnail: self.autoFetchFullSizeThumbnail, startTimestamp: self.startTimestamp, continuePlayingWithoutSoundOnLostAudioSession: self.continuePlayingWithoutSoundOnLostAudioSession, placeholderColor: self.placeholderColor, captureProtected: self.captureProtected, storeAfterDownload: self.storeAfterDownload).makeContentNode(context: context, postbox: postbox, audioSession: audioSession)
         }
         let thumbnailVideoReference = HLSVideoContent.minimizedHLSQuality(file: self.fileReference, codecConfiguration: self.codecConfiguration)?.file ?? self.fileReference

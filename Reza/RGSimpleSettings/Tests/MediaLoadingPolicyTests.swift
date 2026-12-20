@@ -132,6 +132,7 @@ private enum MediaLoadingPolicyTests {
         expect(RGVideoQualityPreference.highest.selectedQuality(available: [720, 360, 1080, 720]) == 1080, "Highest preference must use the largest available quality")
         expect(RGVideoQualityPreference.lowest.selectedQuality(available: [720, 360, 1080]) == 360, "Lowest preference must use the smallest available quality")
         expect(RGVideoQualityPreference.lowest.selectedQuality(available: [0, -1, 720, 720]) == nil, "Single/invalid quality sets must retain automatic behavior")
+        expect(RGVideoQualityPreference.original.selectedQuality(available: [1080, 360, 720]) == nil, "Original must not map to an HLS quality tier") // MARK: Regram
         expect(RGNotificationPolicy.shouldSuppress(markedControl: true, hasText: true, hasAttachments: true, hasSender: true), "Marked read/delete notifications must remain suppressed after polling adds media")
         expect(!RGNotificationPolicy.shouldSuppress(markedControl: false, hasText: false, hasAttachments: true, hasSender: false), "A real attachment-only notification must not be mistaken for empty")
         expect(!RGNotificationPolicy.shouldSuppress(markedControl: false, hasText: true, hasAttachments: false, hasSender: false), "Privacy placeholders and ordinary messages must retain their alert")
