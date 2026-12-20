@@ -564,10 +564,12 @@ private func chatMessageVideoDatas(postbox: Postbox, userLocation: MediaResource
             }
 
             // MARK: Regram — auto-download off: no HLS preload. Fall back to the non-HLS
-            // thumbnail path in cache-only mode (server thumbnail / existing cache only;
-            // never fetch the original file's prefix to extract a frame).
+            // thumbnail path exactly as a non-HLS video: fetch the server thumbnail
+            // representation when there is no cache. Only the original file's first-frame
+            // extraction stays fetch-free (rgCacheOnlyThumbnail), so no original prefix
+            // is downloaded just to make a thumbnail.
             if !allowHLSPreload {
-                return chatMessageVideoDatas(postbox: postbox, userLocation: userLocation, customUserContentType: customUserContentType, fileReference: fileReference, hlsFiles: [], previewSourceFileReference: previewSourceFileReference, alternativeFileAndRange: alternativeFileAndRange, thumbnailSize: thumbnailSize, onlyFullSize: onlyFullSize, useLargeThumbnail: useLargeThumbnail, synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: false, forceThumbnail: forceThumbnail, preferredHLSQualityFileId: preferredHLSQualityFileId, allowHLSPreload: false, rgCacheOnlyThumbnail: true)
+                return chatMessageVideoDatas(postbox: postbox, userLocation: userLocation, customUserContentType: customUserContentType, fileReference: fileReference, hlsFiles: [], previewSourceFileReference: previewSourceFileReference, alternativeFileAndRange: alternativeFileAndRange, thumbnailSize: thumbnailSize, onlyFullSize: onlyFullSize, useLargeThumbnail: useLargeThumbnail, synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: true, forceThumbnail: forceThumbnail, preferredHLSQualityFileId: preferredHLSQualityFileId, allowHLSPreload: false, rgCacheOnlyThumbnail: true)
             }
 
             let previewPrefixes: Signal<[(FileMediaReference, Range<Int64>)?], NoError> = combineLatest(hlsFiles.map { hlsFile in
@@ -731,16 +733,6 @@ private func chatMessageVideoDatas(postbox: Postbox, userLocation: MediaResource
                         
                         return ActionDisposable {
                             fetchedDisposable.dispose()
-                            thumbnailDisposable.dispose()
-                        }
-                    }
-                } else if rgCacheOnlyThumbnail {
-                    // MARK: Regram — cache-only: use the server thumbnail only if already on disk.
-                    thumbnail = Signal { subscriber in
-                        let thumbnailDisposable = postbox.mediaBox.resourceData(thumbnailResource, attemptSynchronously: synchronousLoad).start(next: { next in
-                            subscriber.putNext(next.size == 0 ? nil : try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []))
-                        }, error: subscriber.putError, completed: subscriber.putCompletion)
-                        return ActionDisposable {
                             thumbnailDisposable.dispose()
                         }
                     }
