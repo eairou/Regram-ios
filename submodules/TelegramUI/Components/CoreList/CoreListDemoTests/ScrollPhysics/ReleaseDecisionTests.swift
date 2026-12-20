@@ -266,6 +266,17 @@ extension ReleaseDecisionTests {
         XCTAssertEqual(d.multiplier, 1.0, accuracy: 1e-9)
     }
 
+    // MARK: Regram — alternating-direction flicks must never build the streak: the reversal is
+    // detected against the PREVIOUS gesture's sign (bit 11 persists across gestures).
+    func test_alternatingDirectionFlicksNeverBuildTheStreak() {
+        var d = ReleaseDecision()
+        for i in 0..<8 {
+            flick(&d, v: i % 2 == 0 ? 3.0 : -3.0, distance: 300, at: TimeInterval(i) * 0.4)
+            XCTAssertLessThanOrEqual(d.streakCount, 1)
+            XCTAssertEqual(d.multiplier, 1.0, accuracy: 1e-9)
+        }
+    }
+
     func test_slowingBelowThirteenHundredthsMidDragBreaksTheStreak() {
         var d = ReleaseDecision()
         for i in 0..<4 { flick(&d, v: 3.0, distance: 300, at: TimeInterval(i) * 0.4) }
