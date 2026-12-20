@@ -309,6 +309,12 @@ extension CoreVirtualListView {
             Double(window.minY),
             Double(window.startIndex),
             Double(window.endIndex),
+            // MARK: Regram — the composed track also depends on the map's anchor/contentBase
+            // inputs; without these a rebase or inset change kept a stale track.
+            Double(containerOriginY),
+            Double(viewportInsets.top),
+            Double(viewportInsets.bottom),
+            Double(logicalSize.height),
         ]
         for attachment in window.attachments {
             trackKey.append(Double(attachment.serial))
@@ -317,6 +323,8 @@ extension CoreVirtualListView {
             trackKey.append(Double(attachment.bandTop))
             trackKey.append(Double(attachment.bandBottom))
             trackKey.append(Double(attachment.measuredHeight))
+            trackKey.append(attachment.startsCollectionRun ? 1 : 0)
+            trackKey.append(attachment.endsCollectionRun ? 1 : 0)
         }
         if trackKey == lastAttachmentFlightTrackKey {
             return
@@ -434,7 +442,32 @@ extension CoreVirtualListView {
             // deliver on, because the flight sampler calls `onScroll` per frame
             // (PhysicsScrollEngine.swift:297) and `handleUserScroll` calls this method
             // unconditionally.
-            attachment.view.stickDistanceUpdated(map.stickDistance(atOffset: engine.offset))
+            // MARK: Regram — during a flight this model write is presented commit-to-display
+            // depth (D=2, the same depth `launchDelayFrames` compensates) after the sampled
+            // offset it is computed from, while the pill itself rides the CA track. Delivering
+            // the distance at `engine.offset` therefore lags the presented pill by about a
+            // frame of travel, which is invisible inside a stick segment but steps at the
+            // handoff breakpoint (separator/background-alpha jump). Evaluate at the offset the
+            // flight will have reached when this write presents: advance one frame (D−1, the
+            // `launchDelayFrames` quantity) along the trajectory. Clamp to the attachment
+            // height: the factor saturates there, and a window-clipped band (extended above)
+            // would otherwise report a sentinel-sized distance.
+            let stickOffset: CGFloat
+            if let flight = activeScrollFlight {
+                let frameDuration = 1.0 / Double(max(UIScreen.main.maximumFramesPerSecond, 60))
+                let layerNow = layer.convertTime(CACurrentMediaTime(), from: nil)
+                let elapsed = layerNow - flight.beginTime
+                // Outside the flight's own timeline (a fixture flight, or a stale publish) the
+                // trajectory cannot say where presentation will be; fall back to the live offset.
+                stickOffset = (0...flight.trajectory.duration).contains(elapsed)
+                    ? flight.trajectory.offset(at: elapsed + frameDuration) + flight.coordinateShift
+                    : engine.offset
+            } else {
+                stickOffset = engine.offset
+            }
+            let stickDistance = min(map.stickDistance(atOffset: stickOffset),
+                                    attachment.measuredHeight)
+            attachment.view.stickDistanceUpdated(stickDistance)
             // Seed HERE rather than in the animation transaction, because attachments are also
             // created by `rebuildFromScratch` and `rebalanceActiveWindow`, neither of which runs that
             // transaction. Seeding only there left the model with no width/height for those owners,
@@ -522,8 +555,24 @@ extension CoreVirtualListView {
                 yield = (partners: partners, gap: declared.gap)
             }
         }
-        return AttachmentOffsetMap(bandTop: attachment.bandTop - reserveTop,
-                                   bandBottom: attachment.bandBottom + reserveBottom,
+        // MARK: Regram — a run clipped by the loaded window has no real band edge on the clipped
+        // side: `bandTop`/`bandBottom` there are just the farthest LOADED member. Baking that
+        // truncated edge into a flight track makes the attachment park/push-out at the wrong
+        // offset, and when the window later loads the true members the corrected track reinstalls
+        // as a visible step — the avatar/date handoff jump during flights (dragging re-solves per
+        // frame against the live offset, where the truncated edge is outside the preload band and
+        // never binds). Extend a clipped side far beyond any flight travel so it cannot bind;
+        // when the true edge loads it is far from the viewport and `y` is continuous across the
+        // change. The sentinel matches the open-edge convention elsewhere (10,000,000pt is the
+        // chat sentinel; 1,000,000 is ample and keeps stickDistance finite — it is clamped at
+        // delivery in `renderAttachments`).
+        let clippedExtension: CGFloat = 1_000_000
+        return AttachmentOffsetMap(bandTop: attachment.startsCollectionRun
+                                       ? attachment.bandTop - reserveTop
+                                       : attachment.bandTop - clippedExtension,
+                                   bandBottom: attachment.endsCollectionRun
+                                       ? attachment.bandBottom + reserveBottom
+                                       : attachment.bandBottom + clippedExtension,
                                    height: attachment.measuredHeight,
                                    anchor: anchor,
                                    contentBase: containerOriginY - window.minY,
