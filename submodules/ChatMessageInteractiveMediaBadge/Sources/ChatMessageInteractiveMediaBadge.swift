@@ -16,6 +16,11 @@ public enum ChatMessageInteractiveMediaDownloadState: Equatable {
     case fetching(progress: Float?)
     case compactRemote
     case compactFetching(progress: Float)
+    //mycode 已下载对号（白色）；HLS 用下面绿色的一组。旧 case 签名不改，其他调用方不用动
+    case compactLocal
+    case compactRemoteHLS
+    case compactFetchingHLS(progress: Float)
+    case compactLocalHLS
 }
 
 public enum ChatMessageInteractiveMediaBadgeContent: Equatable {
@@ -343,10 +348,30 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                         isCompact = true
                         originY = -1.0 - UIScreenPixel
                     case let .compactFetching(progress):
-                        //mycode 显示真实进度（HLS 原始文件下载）；原有调用方传 0.0，保持转圈动画
+                        //mycode 显示真实进度（原始文件下载）；原有调用方传 0.0，保持转圈动画
                         state = .progress(color: .white, lineWidth: nil, value: CGFloat(progress), cancelEnabled: true, animateRotation: true)
                         isCompact = true
                         originY = -1.0
+                    case .compactLocal:
+                        //mycode 已下载白色对号，位置与箭头对齐
+                        state = .check(.white)
+                        isCompact = true
+                        originY = -1.0 - UIScreenPixel
+                    case .compactRemoteHLS:
+                        //mycode HLS 箭头绿色
+                        state = .download(.systemGreen)
+                        isCompact = true
+                        originY = -1.0 - UIScreenPixel
+                    case let .compactFetchingHLS(progress):
+                        //mycode HLS 进度环绿色，显示真实进度
+                        state = .progress(color: .systemGreen, lineWidth: nil, value: CGFloat(progress), cancelEnabled: true, animateRotation: true)
+                        isCompact = true
+                        originY = -1.0
+                    case .compactLocalHLS:
+                        //mycode HLS 已下载绿色对号
+                        state = .check(.systemGreen)
+                        isCompact = true
+                        originY = -1.0 - UIScreenPixel
                 }
                 let mediaStatusFrame: CGRect
                 if isCompact {
