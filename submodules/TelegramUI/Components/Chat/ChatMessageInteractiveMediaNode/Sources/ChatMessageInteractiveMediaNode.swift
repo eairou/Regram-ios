@@ -487,6 +487,11 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     private var actualFetchStatus: EngineMediaResourceStatus?
     private let fetchDisposable = MetaDisposable()
     private let coverFetchDisposable = MetaDisposable()
+    // MARK: Regram — HLS badge: the original file's status and manual download are
+    // tracked apart from the preload that fetchStatus/fetchDisposable represent.
+    private var rgHLSOriginalFetchStatus: EngineMediaResourceStatus?
+    private let rgHLSOriginalStatusDisposable = MetaDisposable()
+    private let rgHLSOriginalDownloadDisposable = MetaDisposable()
     
     private let videoNodeReadyDisposable = MetaDisposable()
     // MARK: Regram — page-scoped admission and gallery/first-frame handoff.
@@ -724,6 +729,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         self.playerStatusDisposable.dispose()
         self.fetchDisposable.dispose()
         self.coverFetchDisposable.dispose()
+        // MARK: Regram
+        self.rgHLSOriginalStatusDisposable.dispose()
+        self.rgHLSOriginalDownloadDisposable.dispose()
         self.secretTimer?.invalidate()
         self.hlsInlinePlaybackRangeDisposable?.dispose()
     }
@@ -1322,6 +1330,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     var updateImageSignal: ((Bool, Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError>)?
                     var updateBlurredImageSignal: ((Bool, Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError>)?
                     var updatedStatusSignal: Signal<(EngineMediaResourceStatus, EngineMediaResourceStatus?), NoError>?
+                    // MARK: Regram — HLS original-file status for the badge.
+                    var rgUpdatedHLSOriginalStatusSignal: Signal<EngineMediaResourceStatus, NoError>?
                     var updatedFetchControls: FetchControls?
                     
                     var mediaUpdated = false
@@ -1506,6 +1516,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         }
                                     }
                                     
+                                    // MARK: Regram — see rgOriginalFile in the main media path.
+                                    let rgOriginalFile = file
                                     var uploading = false
                                     if file.resource is VideoLibraryMediaResource {
                                         uploading = true
@@ -1567,14 +1579,27 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     
                                     updatedFetchControls = FetchControls(fetch: { manual in
                                         if let strongSelf = self {
-                                            if file.isAnimated {
+                                            // MARK: Regram — manual HLS fetch downloads the
+                                            // original file; automatic keeps old behavior.
+                                            if manual, NativeVideoContent.isHLSVideo(file: rgOriginalFile), !message.flags.isSending {
+                                                strongSelf.rgHLSOriginalDownloadDisposable.set(messageMediaFileInteractiveFetched(context: context, message: message, file: rgOriginalFile, userInitiated: true, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                            } else if file.isAnimated {
                                                 strongSelf.fetchDisposable.set(context.engine.resources.fetch(reference: AnyMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource), userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes)).startStrict())
+                                            } else if NativeVideoContent.isHLSVideo(file: rgOriginalFile) {
+                                                // Automatic fetch: keep the preload, as in the main path.
+                                                return
                                             } else {
                                                 strongSelf.fetchDisposable.set(messageMediaFileInteractiveFetched(context: context, message: message, file: file, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
                                             }
                                         }
                                     }, cancel: {
-                                        if file.isAnimated {
+                                        // MARK: Regram — cancel original and minimized alike.
+                                        if NativeVideoContent.isHLSVideo(file: rgOriginalFile) {
+                                            messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: rgOriginalFile)
+                                            if file.fileId != rgOriginalFile.fileId {
+                                                messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
+                                            }
+                                        } else if file.isAnimated {
                                             context.engine.resources.cancelInteractiveResourceFetch(id: EngineMediaResource.Id(file.resource.id))
                                         } else {
                                             messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
@@ -1690,6 +1715,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             }
                         }
                         if var file = effectiveFile {
+                            // MARK: Regram — file may be swapped for the minimized HLS
+                            // quality below; manual badge downloads use the original.
+                            let rgOriginalFile = file
                             var uploading = false
                             if file.resource is VideoLibraryMediaResource {
                                 uploading = true
@@ -1802,6 +1830,14 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             
                             updatedFetchControls = FetchControls(fetch: { manual in
                                 if let strongSelf = self {
+                                    // MARK: Regram — manual fetch of an HLS video (badge
+                                    // tap) downloads the original file on its own
+                                    // disposable, leaving the preload untouched.
+                                    // Automatic fetches keep the preload behavior below.
+                                    if manual, NativeVideoContent.isHLSVideo(file: rgOriginalFile), !message.flags.isSending {
+                                        strongSelf.rgHLSOriginalDownloadDisposable.set(messageMediaFileInteractiveFetched(context: context, message: message, file: rgOriginalFile, userInitiated: true, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                        return
+                                    }
                                     let disposableSet = DisposableSet()
                                     if file.isAnimated {
                                         disposableSet.add(context.engine.resources.fetch(reference: AnyMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource), userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes)).startStrict())
@@ -1817,7 +1853,15 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     strongSelf.fetchDisposable.set(disposableSet)
                                 }
                             }, cancel: {
-                                if file.isAnimated {
+                                // MARK: Regram — cancelling an HLS fetch cancels the
+                                // original-file download and, if file was swapped for
+                                // the minimized quality, that preload fetch too.
+                                if NativeVideoContent.isHLSVideo(file: rgOriginalFile) {
+                                    messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: rgOriginalFile)
+                                    if file.fileId != rgOriginalFile.fileId {
+                                        messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
+                                    }
+                                } else if file.isAnimated {
                                     context.engine.resources.cancelInteractiveResourceFetch(id: EngineMediaResource.Id(file.resource.id))
                                 } else {
                                     messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
@@ -1875,7 +1919,14 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 }
                             }
                         } else if let file = media as? TelegramMediaFile {
-                            if NativeVideoContent.isHLSVideo(file: file), let minimizedQuality = HLSVideoContent.minimizedHLSQuality(file: .standalone(media: file), codecConfiguration: HLSCodecConfiguration(context: context)) {
+                            // MARK: Regram — HLS badge: track the original file's status
+                            // (adjustForVideoThumbnail: false, so a cached thumbnail never
+                            // reads as downloaded) and merge it over the preload status
+                            // below: original Fetching/Paused/Local win, Remote falls back
+                            // to preload so play/inline logic keeps its old meaning.
+                            if NativeVideoContent.isHLSVideo(file: file), !message.flags.isSending, let minimizedQuality = HLSVideoContent.minimizedHLSQuality(file: .standalone(media: file), codecConfiguration: HLSCodecConfiguration(context: context)) {
+                                let rgOriginalStatusSignal = messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: false)
+                                rgUpdatedHLSOriginalStatusSignal = rgOriginalStatusSignal |> distinctUntilChanged
                                 let postbox = context.account.postbox
                                 
                                 let playlistStatusSignal = context.engine.resources.status(resource: EngineMediaResource(minimizedQuality.playlist.media.resource))
@@ -1891,7 +1942,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 }
                                 |> distinctUntilChanged
                                 
-                                updatedStatusSignal = playlistStatusSignal
+                                let rgPreloadStatusSignal = playlistStatusSignal
                                 |> mapToSignal { playlistStatus -> Signal<(EngineMediaResourceStatus, EngineMediaResourceStatus?), NoError> in
                                     switch playlistStatus {
                                     case .Fetching, .Paused:
@@ -1937,6 +1988,29 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                             }
                                         }
                                     }
+                                }
+                                // MARK: Regram — merged status (see above).
+                                updatedStatusSignal = combineLatest(rgPreloadStatusSignal, rgOriginalStatusSignal)
+                                |> map { preloadStatus, originalStatus -> EngineMediaResourceStatus in
+                                    switch originalStatus {
+                                        case .Fetching, .Paused, .Local:
+                                            return originalStatus
+                                        case .Remote:
+                                            return preloadStatus.0
+                                    }
+                                }
+                                |> distinctUntilChanged
+                                |> map { status -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
+                                    return (status, nil)
+                                }
+                            } else if NativeVideoContent.isHLSVideo(file: file), !message.flags.isSending {
+                                // MARK: Regram — HLS without a preload quality: the
+                                // original file's status is the only status.
+                                let rgOriginalStatusSignal = messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: false)
+                                rgUpdatedHLSOriginalStatusSignal = rgOriginalStatusSignal |> distinctUntilChanged
+                                updatedStatusSignal = rgOriginalStatusSignal
+                                |> map { status -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
+                                    return (status, nil)
                                 }
                             } else {
                                 updatedStatusSignal = combineLatest(messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: true), context.account.pendingMessageManager.pendingMessageStatus(message.id) |> map { $0.0 })
@@ -2518,6 +2592,24 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         }
                                     }
                                 }))
+                                // MARK: Regram — HLS badge original-file status; cleared
+                                // when the media stops being an HLS video.
+                                if let rgUpdatedHLSOriginalStatusSignal = rgUpdatedHLSOriginalStatusSignal {
+                                    // Node reuse: never show the previous media's status.
+                                    strongSelf.rgHLSOriginalFetchStatus = nil
+                                    strongSelf.rgHLSOriginalStatusDisposable.set((rgUpdatedHLSOriginalStatusSignal
+                                    |> deliverOnMainQueue).startStrict(next: { [weak strongSelf] status in
+                                        displayLinkDispatcher.dispatch {
+                                            if let strongSelf = strongSelf, strongSelf.rgHLSOriginalFetchStatus != status {
+                                                strongSelf.rgHLSOriginalFetchStatus = status
+                                                strongSelf.updateStatus(animated: synchronousLoads)
+                                            }
+                                        }
+                                    }))
+                                } else {
+                                    strongSelf.rgHLSOriginalStatusDisposable.set(nil)
+                                    strongSelf.rgHLSOriginalFetchStatus = nil
+                                }
                             }
                             
                             if let updatedVideoNodeReadySignal = updatedVideoNodeReadySignal {
@@ -2875,6 +2967,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         var backgroundColor = messageTheme.mediaOverlayControlColors.fillColor
         var badgeContent: ChatMessageInteractiveMediaBadgeContent?
         var mediaDownloadState: ChatMessageInteractiveMediaDownloadState?
+        // MARK: Regram — HLS badge post-processing below needs the player position.
+        var rgHLSPlayerPosition: Int32?
+        var rgHLSPlayerDuration: Int32 = 0
+        var rgHLSBadgeApplied = false
         
         if isSecretMedia {
             backgroundColor = messageTheme.mediaDateAndStatusFillColor
@@ -2965,6 +3061,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             /*if let file = self.media as? TelegramMediaFile, NativeVideoContent.isHLSVideo(file: file) {
                 fetchStatus = .Local
             }*/
+            // MARK: Regram
+            rgHLSPlayerPosition = playerPosition
+            rgHLSPlayerDuration = playerDuration
                         
             let formatting = DataSizeStringFormatting(strings: strings, decimalSeparator: decimalSeparator)
             
@@ -3145,21 +3244,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     }
             }
         }
-        // MARK: Regram — every video tile in an album keeps its own duration. Compact downloads
-        // otherwise replace it with a percentage, and remote HLS tiles may have no badge at all.
-        if case .unconstrained = sizeCalculation, !isSecretMedia,
-           let file = self.media?._asMedia() as? TelegramMediaFile, file.isVideo, !file.isAnimated, !file.isVideoSticker,
-           let duration = file.duration, duration.isFinite, duration >= 0.0 {
-            let durationString = stringForDuration(Int32(clamping: Int64(min(duration, Double(Int32.max)))), position: nil)
-            switch badgeContent {
-            case let .mediaDownload(background, foreground, _, size, muted, active):
-                badgeContent = .mediaDownload(backgroundColor: background, foregroundColor: foreground, duration: durationString, size: size, muted: muted, active: active)
-            case let .text(inset, background, foreground, _, icon):
-                badgeContent = .text(inset: inset, backgroundColor: background, foregroundColor: foreground, text: NSAttributedString(string: durationString), iconName: icon)
-            case nil:
-                badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: durationString), iconName: nil)
-            }
-        }
         if isPreview, let file = self.media?._asMedia() as? TelegramMediaFile {
             if let duration = file.duration, !file.isVideoSticker {
                 let durationString = file.isAnimated ? gifTitle : stringForDuration(Int32(duration), position: nil)
@@ -3167,7 +3251,69 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             }
             state = .play(messageTheme.mediaOverlayControlColors.foregroundColor)
         }
-        
+
+        // MARK: Regram — HLS badge: every HLS video gets the same badge in every
+        // position (wide, compact, album tile, preview), driven by the original
+        // file's status rather than the preload status above. Remote/Paused:
+        // compact download arrow + original duration•original size. Fetching the
+        // original: progress ring + duration•downloaded/total. Downloaded: no
+        // arrow, duration•size. Missing duration/size metadata shows only the
+        // item that exists. Non-HLS media never enters here.
+        if !isSecretMedia, !message.flags.contains(.Unsent) {
+            var rgMedia = self.media?._asMedia()
+            var rgExtendedMedia: TelegramExtendedMedia?
+            if let invoice = rgMedia as? TelegramMediaInvoice, let selectedMedia = invoice.extendedMedia {
+                rgExtendedMedia = selectedMedia
+            } else if let paidContent = rgMedia as? TelegramMediaPaidContent {
+                let selectedMediaIndex = self.mediaIndex ?? 0
+                if selectedMediaIndex < paidContent.extendedMedia.count {
+                    rgExtendedMedia = paidContent.extendedMedia[selectedMediaIndex]
+                }
+            }
+            if let rgExtendedMedia, case let .full(fullMedia) = rgExtendedMedia {
+                rgMedia = fullMedia
+            }
+            if let storyMedia = rgMedia as? TelegramMediaStory, let storyItem = message.associatedStories[storyMedia.storyId]?.get(Stories.StoredItem.self) {
+                if case let .item(item) = storyItem, let mediaValue = selectStoryMedia(item: item, preferredHighQuality: self.preferredStoryHighQuality)?._asMedia() {
+                    rgMedia = mediaValue
+                }
+            }
+            if let file = rgMedia as? TelegramMediaFile, file.isVideo, !file.isAnimated, !file.isVideoSticker, NativeVideoContent.isHLSVideo(file: file) {
+                // Until the original status arrives the stock badge stands; a
+                // preview has no status signal and reads as Remote.
+                let rgStatus = self.rgHLSOriginalFetchStatus ?? (isPreview ? EngineMediaResourceStatus.Remote(progress: 0.0) : nil)
+                if let rgStatus {
+                    let formatting = DataSizeStringFormatting(strings: strings, decimalSeparator: decimalSeparator)
+                    var parts: [String] = []
+                    if let duration = file.duration, duration.isFinite, duration >= 0.0 {
+                        parts.append(stringForDuration(rgHLSPlayerDuration > 0 ? rgHLSPlayerDuration : Int32(clamping: Int64(min(duration, Double(Int32.max)))), position: rgHLSPlayerPosition))
+                    }
+                    let fileSize: Int64? = file.size.flatMap { $0 > 0 && $0 != .max ? $0 : nil }
+                    switch rgStatus {
+                        case .Local:
+                            if let fileSize {
+                                parts.append(dataSizeString(fileSize, formatting: formatting))
+                            }
+                            mediaDownloadState = nil
+                            badgeContent = parts.isEmpty ? nil : .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: "•")), iconName: nil)
+                        case .Remote, .Paused:
+                            if let fileSize {
+                                parts.append(dataSizeString(fileSize, formatting: formatting))
+                            }
+                            mediaDownloadState = .compactRemote
+                            badgeContent = .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: "•")), iconName: nil)
+                        case let .Fetching(_, progress):
+                            if let fileSize {
+                                let downloaded = Int64(Double(fileSize) * Double(min(max(progress, 0.0), 1.0)))
+                                parts.append("\(dataSizeString(downloaded, forceDecimal: true, formatting: formatting))/\(dataSizeString(fileSize, forceDecimal: true, formatting: formatting))")
+                            }
+                            mediaDownloadState = .compactFetching(progress: max(progress, 0.027))
+                            badgeContent = .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: "•")), iconName: nil)
+                    }
+                    rgHLSBadgeApplied = true
+                }
+            }
+        }
 
         if isSecretMedia {
             let remainingTime: Int32?
@@ -3263,7 +3409,30 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 
                 badgeNode.frame = CGRect(origin: CGPoint(x: inset, y: 6.0), size: CGSize(width: radialStatusSize, height: radialStatusSize))
                 badgeNode.pressed = { [weak self] in
-                    guard let strongSelf = self, let fetchStatus = strongSelf.fetchStatus else {
+                    guard let strongSelf = self else {
+                        return
+                    }
+                    // MARK: Regram — an HLS badge acts on the original file even
+                    // when the merged status reads Local from a finished preload:
+                    // Remote/Paused starts/resumes the original download (manual
+                    // fetch), Fetching cancels it.
+                    if let rgStatus = strongSelf.rgHLSOriginalFetchStatus {
+                        switch rgStatus {
+                            case .Remote, .Paused:
+                                if let fetch = strongSelf.fetchControls.with({ return $0?.fetch }) {
+                                    fetch(true)
+                                }
+                                return
+                            case .Fetching:
+                                if let cancel = strongSelf.fetchControls.with({ return $0?.cancel }) {
+                                    cancel()
+                                }
+                                return
+                            case .Local:
+                                break
+                        }
+                    }
+                    guard let fetchStatus = strongSelf.fetchStatus else {
                         return
                     }
                     switch fetchStatus {
@@ -3278,7 +3447,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 
                 animated = false
             }
-            if isPreview {
+            // MARK: Regram — the unified HLS badge keeps its arrow and size in preview.
+            if isPreview, !rgHLSBadgeApplied {
                 mediaDownloadState = nil
                 if case let .mediaDownload(backgroundColor, foregroundColor, duration, _ ,_ , _) = badgeContent {
                     badgeContent = .text(inset: 0.0, backgroundColor: backgroundColor, foregroundColor: foregroundColor, text: NSAttributedString(string: duration), iconName: nil)

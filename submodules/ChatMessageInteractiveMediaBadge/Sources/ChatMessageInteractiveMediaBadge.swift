@@ -342,8 +342,10 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                         state = .download(.white)
                         isCompact = true
                         originY = -1.0 - UIScreenPixel
-                    case .compactFetching:
-                        state = .progress(color: .white, lineWidth: nil, value: 0.0, cancelEnabled: true, animateRotation: true)
+                    case let .compactFetching(progress):
+                        // MARK: Regram — show the real progress (HLS original-file
+                        // download); existing callers pass 0.0 and keep the spinner.
+                        state = .progress(color: .white, lineWidth: nil, value: CGFloat(progress), cancelEnabled: true, animateRotation: true)
                         isCompact = true
                         originY = -1.0
                 }
