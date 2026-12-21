@@ -487,6 +487,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     private var actualFetchStatus: EngineMediaResourceStatus?
     private let fetchDisposable = MetaDisposable()
     private let coverFetchDisposable = MetaDisposable()
+    //mycode 禁用 HLS 预加载和内联播放（用不到，省流量和性能，想看点开全屏）。
+    //原始文件状态是 HLS 唯一的状态，这里镜像一份给徽标用，避免节点复用串媒体
+    private var rgHLSOriginalFetchStatus: EngineMediaResourceStatus?
+    private let rgHLSOriginalDownloadDisposable = MetaDisposable()
     
     private let videoNodeReadyDisposable = MetaDisposable()
     // MARK: Regram — page-scoped admission and gallery/first-frame handoff.
@@ -724,6 +728,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         self.playerStatusDisposable.dispose()
         self.fetchDisposable.dispose()
         self.coverFetchDisposable.dispose()
+        //mycode
+        self.rgHLSOriginalDownloadDisposable.dispose()
         self.secretTimer?.invalidate()
         self.hlsInlinePlaybackRangeDisposable?.dispose()
     }
@@ -2875,6 +2881,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         var backgroundColor = messageTheme.mediaOverlayControlColors.fillColor
         var badgeContent: ChatMessageInteractiveMediaBadgeContent?
         var mediaDownloadState: ChatMessageInteractiveMediaDownloadState?
+        //mycode 下面的 HLS 徽标后处理需要播放位置
+        var rgHLSPlayerPosition: Int32?
+        var rgHLSPlayerDuration: Int32 = 0
+        var rgHLSBadgeApplied = false
         
         if isSecretMedia {
             backgroundColor = messageTheme.mediaDateAndStatusFillColor
@@ -2965,6 +2975,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             /*if let file = self.media as? TelegramMediaFile, NativeVideoContent.isHLSVideo(file: file) {
                 fetchStatus = .Local
             }*/
+            //mycode
+            rgHLSPlayerPosition = playerPosition
+            rgHLSPlayerDuration = playerDuration
                         
             let formatting = DataSizeStringFormatting(strings: strings, decimalSeparator: decimalSeparator)
             
@@ -3145,21 +3158,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     }
             }
         }
-        // MARK: Regram — every video tile in an album keeps its own duration. Compact downloads
-        // otherwise replace it with a percentage, and remote HLS tiles may have no badge at all.
-        if case .unconstrained = sizeCalculation, !isSecretMedia,
-           let file = self.media?._asMedia() as? TelegramMediaFile, file.isVideo, !file.isAnimated, !file.isVideoSticker,
-           let duration = file.duration, duration.isFinite, duration >= 0.0 {
-            let durationString = stringForDuration(Int32(clamping: Int64(min(duration, Double(Int32.max)))), position: nil)
-            switch badgeContent {
-            case let .mediaDownload(background, foreground, _, size, muted, active):
-                badgeContent = .mediaDownload(backgroundColor: background, foregroundColor: foreground, duration: durationString, size: size, muted: muted, active: active)
-            case let .text(inset, background, foreground, _, icon):
-                badgeContent = .text(inset: inset, backgroundColor: background, foregroundColor: foreground, text: NSAttributedString(string: durationString), iconName: icon)
-            case nil:
-                badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: durationString), iconName: nil)
-            }
-        }
         if isPreview, let file = self.media?._asMedia() as? TelegramMediaFile {
             if let duration = file.duration, !file.isVideoSticker {
                 let durationString = file.isAnimated ? gifTitle : stringForDuration(Int32(duration), position: nil)
@@ -3167,7 +3165,66 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             }
             state = .play(messageTheme.mediaOverlayControlColors.foregroundColor)
         }
-        
+
+        //mycode HLS 徽标：所有 HLS 视频在所有位置（宽布局、紧凑、相册格子、preview）
+        //同一种徽标，由原始文件状态驱动（HLS 唯一状态，预加载已禁用）。
+        //Remote/Paused：紧凑下载箭头 + 原始时长•原始大小。下载原始文件中：
+        //进度环 + 时长•已下载/总量。已下载：去箭头，时长•大小。
+        //缺时长/大小元数据时只显示已有项。非 HLS 媒体不进这里
+        if !isSecretMedia, !message.flags.contains(.Unsent) {
+            var rgMedia = self.media?._asMedia()
+            var rgExtendedMedia: TelegramExtendedMedia?
+            if let invoice = rgMedia as? TelegramMediaInvoice, let selectedMedia = invoice.extendedMedia {
+                rgExtendedMedia = selectedMedia
+            } else if let paidContent = rgMedia as? TelegramMediaPaidContent {
+                let selectedMediaIndex = self.mediaIndex ?? 0
+                if selectedMediaIndex < paidContent.extendedMedia.count {
+                    rgExtendedMedia = paidContent.extendedMedia[selectedMediaIndex]
+                }
+            }
+            if let rgExtendedMedia, case let .full(fullMedia) = rgExtendedMedia {
+                rgMedia = fullMedia
+            }
+            if let storyMedia = rgMedia as? TelegramMediaStory, let storyItem = message.associatedStories[storyMedia.storyId]?.get(Stories.StoredItem.self) {
+                if case let .item(item) = storyItem, let mediaValue = selectStoryMedia(item: item, preferredHighQuality: self.preferredStoryHighQuality)?._asMedia() {
+                    rgMedia = mediaValue
+                }
+            }
+            if let file = rgMedia as? TelegramMediaFile, file.isVideo, !file.isAnimated, !file.isVideoSticker, NativeVideoContent.isHLSVideo(file: file) {
+                //mycode 原始状态到达前先显示原徽标；preview 没有状态信号，按 Remote 显示
+                let rgStatus = self.rgHLSOriginalFetchStatus ?? (isPreview ? EngineMediaResourceStatus.Remote(progress: 0.0) : nil)
+                if let rgStatus {
+                    let formatting = DataSizeStringFormatting(strings: strings, decimalSeparator: decimalSeparator)
+                    var parts: [String] = []
+                    if let duration = file.duration, duration.isFinite, duration >= 0.0 {
+                        parts.append(stringForDuration(rgHLSPlayerDuration > 0 ? rgHLSPlayerDuration : Int32(clamping: Int64(min(duration, Double(Int32.max)))), position: rgHLSPlayerPosition))
+                    }
+                    let fileSize: Int64? = file.size.flatMap { $0 > 0 && $0 != .max ? $0 : nil }
+                    switch rgStatus {
+                        case .Local:
+                            if let fileSize {
+                                parts.append(dataSizeString(fileSize, formatting: formatting))
+                            }
+                            mediaDownloadState = nil
+                            badgeContent = parts.isEmpty ? nil : .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: "•")), iconName: nil)
+                        case .Remote, .Paused:
+                            if let fileSize {
+                                parts.append(dataSizeString(fileSize, formatting: formatting))
+                            }
+                            mediaDownloadState = .compactRemote
+                            badgeContent = .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: "•")), iconName: nil)
+                        case let .Fetching(_, progress):
+                            if let fileSize {
+                                let downloaded = Int64(Double(fileSize) * Double(min(max(progress, 0.0), 1.0)))
+                                parts.append("\(dataSizeString(downloaded, forceDecimal: true, formatting: formatting))/\(dataSizeString(fileSize, forceDecimal: true, formatting: formatting))")
+                            }
+                            mediaDownloadState = .compactFetching(progress: max(progress, 0.027))
+                            badgeContent = .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: "•")), iconName: nil)
+                    }
+                    rgHLSBadgeApplied = true
+                }
+            }
+        }
 
         if isSecretMedia {
             let remainingTime: Int32?
@@ -3263,7 +3320,28 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 
                 badgeNode.frame = CGRect(origin: CGPoint(x: inset, y: 6.0), size: CGSize(width: radialStatusSize, height: radialStatusSize))
                 badgeNode.pressed = { [weak self] in
-                    guard let strongSelf = self, let fetchStatus = strongSelf.fetchStatus else {
+                    guard let strongSelf = self else {
+                        return
+                    }
+                    //mycode HLS 徽标作用于原始文件：Remote/Paused 开始/继续下载原始文件
+                    //（手动 fetch），Fetching 取消下载
+                    if let rgStatus = strongSelf.rgHLSOriginalFetchStatus {
+                        switch rgStatus {
+                            case .Remote, .Paused:
+                                if let fetch = strongSelf.fetchControls.with({ return $0?.fetch }) {
+                                    fetch(true)
+                                }
+                                return
+                            case .Fetching:
+                                if let cancel = strongSelf.fetchControls.with({ return $0?.cancel }) {
+                                    cancel()
+                                }
+                                return
+                            case .Local:
+                                break
+                        }
+                    }
+                    guard let fetchStatus = strongSelf.fetchStatus else {
                         return
                     }
                     switch fetchStatus {
@@ -3278,7 +3356,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 
                 animated = false
             }
-            if isPreview {
+            //mycode 统一 HLS 徽标在 preview 里保留箭头和大小
+            if isPreview, !rgHLSBadgeApplied {
                 mediaDownloadState = nil
                 if case let .mediaDownload(backgroundColor, foregroundColor, duration, _ ,_ , _) = badgeContent {
                     badgeContent = .text(inset: 0.0, backgroundColor: backgroundColor, foregroundColor: foregroundColor, text: NSAttributedString(string: duration), iconName: nil)
