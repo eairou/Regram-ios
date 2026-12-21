@@ -1263,10 +1263,11 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 var resultWidth: CGFloat
                 
                 var automaticPlayback = automaticPlayback
-                if let file = media as? TelegramMediaFile, NativeVideoContent.isHLSVideo(file: file) {
-                    if automaticDownload != .full {
-                        automaticPlayback = false
-                    }
+                //mycode 所有视频（HLS 和非 HLS）都不内联自动播放：列表只显示缩略图和徽标，
+                //点开播放器看。animated/gif 和 video sticker 保持自动播放。
+                //isInlinePlayableVideo 还覆盖故事/扩展媒体里解包出的视频文件
+                if isInlinePlayableVideo, !((media as? TelegramMediaFile)?.isAnimated ?? false), !((media as? TelegramMediaFile)?.isVideoSticker ?? false) {
+                    automaticPlayback = false
                 }
                 
                 isInlinePlayableVideo = isInlinePlayableVideo && automaticPlayback
