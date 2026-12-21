@@ -1262,8 +1262,12 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 var resultWidth: CGFloat
                 
                 var automaticPlayback = automaticPlayback
-                // MARK: Regram — no HLS inline autoplay (see rgHLSOriginalFetchStatus).
-                if let file = media as? TelegramMediaFile, NativeVideoContent.isHLSVideo(file: file) {
+                // MARK: Regram — no inline autoplay for any video (HLS or not):
+                // the list shows thumbnail + badge only, tap opens the player.
+                // Animated/gif and video stickers keep their autoplay.
+                // isInlinePlayableVideo also covers story/extended-media files
+                // that are not the direct media file here.
+                if isInlinePlayableVideo, !((media as? TelegramMediaFile)?.isAnimated ?? false), !((media as? TelegramMediaFile)?.isVideoSticker ?? false) {
                     automaticPlayback = false
                 }
                 
@@ -1523,7 +1527,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         uploading = true
                                     }
                                     
-                                    if file.isVideo && !file.isVideoSticker && !isSecretMedia && automaticPlayback && !uploading && !NativeVideoContent.isHLSVideo(file: file) { // MARK: Regram — no HLS inline autoplay
+                                    if file.isVideo && !file.isVideoSticker && !isSecretMedia && automaticPlayback && !uploading && !NativeVideoContent.isHLSVideo(file: file) { // MARK: Regram — automaticPlayback is already false for videos; kept as a guard
                                         loadHLSRangeVideoFile = file
                                         
                                         var passFile = true
@@ -1724,7 +1728,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 uploading = true
                             }
                             
-                            if file.isVideo && !file.isVideoSticker && !isSecretMedia && automaticPlayback && !uploading && !NativeVideoContent.isHLSVideo(file: file) { // MARK: Regram — no HLS inline autoplay
+                            if file.isVideo && !file.isVideoSticker && !isSecretMedia && automaticPlayback && !uploading && !NativeVideoContent.isHLSVideo(file: file) { // MARK: Regram — automaticPlayback is already false for videos; kept as a guard
                                 loadHLSRangeVideoFile = file
                                 
                                 var passFile = true
