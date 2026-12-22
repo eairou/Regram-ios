@@ -1404,14 +1404,10 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         page.update(geometry: ProfileWidgetPage.Geometry(size: layout.size, deviceSafeArea: device, rowCenterY: self.widgetPageRowCenterY(layout: layout), buttonSideInsets: UIEdgeInsets(top: 0.0, left: buttonSides.left, bottom: 0.0, right: buttonSides.right)))
     }
 
-    /// The bar's button row, as the profile's page finds it: the back button's centre, or where the bar puts its row
-    /// before it lays out (`ProfileScreenComponent`'s `rowCenterY`).
+    /// mycode：与资料页同一锚点，只用公式算，不读返回按钮实测框（未布局时会被误读，见
+    /// `profileRowCenterFallback`）。
     private func widgetPageRowCenterY(layout: ContainerViewLayout) -> CGFloat {
         let navigationHeight = self.navigationLayout(layout: layout).navigationFrame.maxY
-        let statusBar = layout.statusBarHeight ?? 0.0
-        if let navigationBar = self.navigationBar, let backButtonFrame = navigationBar.backButtonFrame(in: navigationBar.view), backButtonFrame.height > 0.0, backButtonFrame.midY > statusBar, backButtonFrame.midY < navigationHeight {
-            return backButtonFrame.midY
-        }
         return profileRowCenterFallback(navigationHeight: navigationHeight, barHeight: profileBarHeight(presentedInGlassModal: self._presentedInModal && self._hasGlassStyle))
     }
 
