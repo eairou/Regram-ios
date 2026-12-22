@@ -240,6 +240,8 @@ final class ProfilePhotoView: UIView {
         if self.underlayView.isHidden == shows {
             self.underlayView.isHidden = !shows
         }
+        // mycode：列表图到达或换页后，借出的压暗副本按新亮度刷新。
+        self.refreshLentDimming()
     }
 
     /// The round avatar's current photo, unrounded, from the cache the chat's avatar already filled.
@@ -265,6 +267,8 @@ final class ProfilePhotoView: UIView {
             }
             self.underlayView.image = image
             self.collapseOverlayView.image = image
+            // mycode：替身小图到达后，借出的压暗副本按它的亮度刷新。
+            self.refreshLentDimming()
         })
     }
 
@@ -341,6 +345,10 @@ final class ProfilePhotoView: UIView {
         }
         let dimming = ProfileTopDimmingView(frame: CGRect(x: 0.0, y: 0.0, width: width, height: ProfileTopDimmingView.height))
         dimming.isUserInteractionEnabled = false
+        // mycode：副本与页面自己那份用同一亮度判定——照片顶部偏亮时不压暗（按钮改深色），偏暗才压暗。
+        // 原来副本无条件淡入，白图转场中多一层灰影、归还移除时突然消失。渲染器的飞行进度乘在模型
+        // 透明度上，设 0 就全程不显示，归还时也无跳变。
+        dimming.alpha = self.lentDimmingAlpha()
         self.photoContentView.addSubview(dimming)
         CATransaction.commit()
         self.lentTail = LentTail(mask: mask, fade: fadeCopy, fadeFallback: fadeFallback, dimming: dimming, controls: controls)
@@ -354,6 +362,32 @@ final class ProfilePhotoView: UIView {
             tailLayers.append(controls.layer)
         }
         return (tailLayers, [shape], ProfilePhotoMetrics.reflectionHeight)
+    }
+
+    /// mycode：借出的压暗副本该有的透明度，与页面那份的判定一致（`ProfilePageCore+Pass`）：顶部偏亮
+    /// 不压暗，偏暗才压暗。照片还没加载时亮度采样替身小图（同一张头像），见 `currentPageTopLightness`。
+    private func lentDimmingAlpha() -> CGFloat {
+        let lightness = self.currentPageTopLightness()
+        return lightness.underKeys || lightness.underStatusBar ? 0.0 : 1.0
+    }
+
+    /// mycode：借出时照片未加载、亮度按暗默认的，图到达后刷新副本，避免未缓存的白图闪一层灰影。
+    /// 转场的不透明度动画可能已按旧模型值烘焙，改模型值盖不过它，所以偏亮时直接隐藏副本；
+    /// 借出时按暗默认（模型值 1）烘焙的，偏亮隐藏正好盖住它。反过来借出时已判偏亮、图到后
+    /// 改判偏暗的极少（替身与原图同一张），取消隐藏后烘焙值仍为 0，要等归还页面那份才显示。
+    private func refreshLentDimming() {
+        guard let lent = self.lentTail else {
+            return
+        }
+        let alpha = self.lentDimmingAlpha()
+        guard lent.dimming.alpha != alpha || lent.dimming.isHidden != (alpha <= 0.0) else {
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        lent.dimming.alpha = alpha
+        lent.dimming.isHidden = alpha <= 0.0
+        CATransaction.commit()
     }
 
     /// The fade landed: the lent square's mask takes it.
@@ -452,7 +486,10 @@ extension ProfilePhotoView {
     }
 
     func currentPageTopLightness() -> TopLightness {
-        guard let image = self.currentPageContents() else {
+        // mycode：列表图还没加载时采样替身小图（同一张头像的未裁圆版本），免得白图先按暗处理、
+        // 压暗层和深色按钮判定都晚一拍。只限第一页：替身是第一张头像，翻到后面页时不能拿它冒充。
+        let standIn = (self.listContainer?.currentIndex ?? 0) == 0 ? self.underlayView.image?.cgImage : nil
+        guard let image = self.currentPageContents() ?? standIn else {
             return TopLightness(underKeys: false, underStatusBar: false, bottomRed: 0.5, bottomGreen: 0.5, bottomBlue: 0.5)
         }
         if let cached = self.topLightness, cached.image === image {
