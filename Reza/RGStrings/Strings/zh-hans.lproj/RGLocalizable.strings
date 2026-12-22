@@ -330,6 +330,8 @@
 "Settings.DefaultVideoQuality.highest" = "最高可用画质";
 "Settings.DefaultVideoQuality.lowest" = "最低可用画质";
 "Settings.DefaultVideoQuality.original" = "原画";
+"Storage.DeselectAll" = "取消全选";
+"Storage.SelectAll" = "全选";
 
 // MARK: Regram — Telegram 13 appearance controls.
 "Settings.Tabs.Width" = "底栏宽度";
