@@ -1480,6 +1480,7 @@ Matching is case-insensitive.";
 "AdSamples.ScopeNotice" = "Choose whether this correction applies only to this message, to matching snippets/buttons in this chat, or globally across all chats. Editing or deleting this record revokes it immediately.";
 "AdSamples.PerChat.Recording" = "Record ReSieve Samples";
 "AdSamples.PerChat.RecordingNotice" = "Exempt This Chat disables keyword filtering, ReSieve filtering, and sample recording here at once. Turning off sample recording keeps ReSieve filtering active without saving pending records for this chat.";
+"AdSamples.PerChat.GlobalDisabled" = "ReSieve is turned off in Message Filters, so this chat's ReSieve setting is not in effect.";
 
 "MessageFilter.ClearAll" = "Clear All Rules";
 "MessageFilter.ClearAllConfirm" = "Delete all %@ keyword and regex filter rules? This cannot be undone.";

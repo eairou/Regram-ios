@@ -1473,6 +1473,7 @@
 "AdSamples.ScopeNotice" = "选择此纠错仅作用于当前消息、作用于当前会话的相同片段/按钮，或全局作用于所有会话的相同片段/按钮。修改范围或删除此记录会立即撤销。";
 "AdSamples.PerChat.Recording" = "记录 ReSieve 样本";
 "AdSamples.PerChat.RecordingNotice" = "开启“完全豁免此会话”会同时关闭本会话的关键词过滤、ReSieve 过滤与样本记录。仅关闭“记录 ReSieve 样本”时，ReSieve 仍正常过滤但不再保存本会话的待确认记录。";
+"AdSamples.PerChat.GlobalDisabled" = "已在消息过滤器中关闭 ReSieve，本会话的 ReSieve 设置暂不生效。";
 
 "MessageFilter.ClearAll" = "清空全部规则";
 "MessageFilter.ClearAllConfirm" = "确定要清空全部 %@ 条关键词与正则规则吗？此操作无法撤销。";
