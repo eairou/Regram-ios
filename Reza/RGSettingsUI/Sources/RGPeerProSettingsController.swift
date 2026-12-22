@@ -357,7 +357,8 @@ public func rgPeerProSettingsController(context: AccountContext, peer: EnginePee
                 //mycode 总开关关时单聊 ReSieve 开关置灰不可拨，单聊值不改写，重开总开关后单独设置还在
                 let globalAdEnabled = RGAdFilterSession.get(context).isEnabled
                 entries.append(.adFilter("AdSamples.PerChat.Title".i18n(lang), adEnabled, globalAdEnabled))
-                entries.append(.adRecording("AdSamples.PerChat.Recording".i18n(lang), recordingEnabled, adEnabled))
+                //mycode 样本收集是过滤的下游，总开关关时同样置灰不可拨，值不改写
+                entries.append(.adRecording("AdSamples.PerChat.Recording".i18n(lang), recordingEnabled, adEnabled && globalAdEnabled))
                 entries.append(.adRecords("AdSamples.PerChat.Records".i18n(lang)))
                 let filtersFooter = globalAdEnabled ? "AdSamples.PerChat.RecordingNotice".i18n(lang) : "AdSamples.PerChat.GlobalDisabled".i18n(lang) + "\n" + "AdSamples.PerChat.RecordingNotice".i18n(lang)
                 entries.append(.filtersFooter(filtersFooter))
