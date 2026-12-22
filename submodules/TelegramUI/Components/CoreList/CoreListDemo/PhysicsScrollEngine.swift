@@ -825,7 +825,8 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
                                     clamped: clamped, stopping: stopping)
         trailer.endChainedDrag(velocity: 0.0, glides: false)
         if let path, path.samples.count >= 2, path.duration > 0 {
-            let now = localNow()
+            //mycode 链式松手与单引擎松手同理：飞行起始延迟一帧补偿 commit-to-display 深度差（见 launchFlight 的 launchDelayFrames），派生的 trailerNow 与 crossingTime 随 now 一起平移
+            let now = localNow() + Double(Self.displayFrameMs * Self.launchDelayFrames) / 1000.0
             let trailerNow = trailer.host.layer.convertTime(now, from: host.layer)
             // Both halves carry this release's repeated-flick multiplier, so a re-bake of either keeps its speed.
             let vScale = core.decelerationVelocityScale
@@ -1024,8 +1025,9 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
                                 trailerMin: trailerEdges.min)
     }
 
-    private func launchLinked(_ plan: LinkedLaunchPlan) {
-        let now = localNow()
+    //mycode isRelease 区分来源：松手路径延迟一帧补偿 commit-to-display 深度差（见 launchFlight），程序化减速没有拖动节拍要对齐，不延迟
+    private func launchLinked(_ plan: LinkedLaunchPlan, isRelease: Bool = false) {
+        let now = localNow() + (isRelease ? Double(Self.displayFrameMs * Self.launchDelayFrames) / 1000.0 : 0.0)
         let pair = LinkedFlightPair(leader: self, trailer: plan.trailer, boundary: plan.boundary,
                                     trailerMin: plan.trailerMin, crossingTime: now + plan.parts.crossing)
         let leaderPart = plan.parts.leader
@@ -1585,7 +1587,7 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
         // A release toward a linked trailer bakes the pair, before the hand-off probe (which would stop on the
         // boundary, the leader's stopping edge).
         if let plan = linkedLaunchPlan() {
-            launchLinked(plan)
+            launchLinked(plan, isRelease: true)
             return
         }
         // The release hand-off runs as a SETTLE PROBE, and its displacement is rewound before the bake.
