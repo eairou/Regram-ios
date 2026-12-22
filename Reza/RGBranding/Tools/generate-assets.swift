@@ -1,4 +1,4 @@
-// Export the four cat icons and the peeking tabby. Pass --legacy to regenerate the archived vector designs.
+// mycode：只保留四套矢量图标与探头橘猫标记；--legacy 重新生成保留的矢量设计
 // Run from the repository root: swift Reza/RGBranding/Tools/generate-assets.swift
 import Foundation
 import AppKit
@@ -15,17 +15,7 @@ enum Design: String, CaseIterable {
     case azure = "RGAzure"
     case iris = "RGIris"
     case mint = "RGMint"
-    case gathering = "RGGathering"
-    case amber = "RGAmber"
-    case nebula = "RGNebula"
-    case jade = "RGJade"
 
-    var isGathering: Bool {
-        switch self {
-        case .gathering, .amber, .nebula, .jade: return true
-        default: return false
-        }
-    }
 }
 
 enum Appearance: String, CaseIterable {
@@ -40,10 +30,6 @@ enum Appearance: String, CaseIterable {
         case .azure: return "15385B"
         case .iris: return "38304C"
         case .mint: return "183D36"
-        case .gathering: return "1B1B19"
-        case .amber: return "A96A24"
-        case .nebula: return "6A5ACD"
-        case .jade: return "1C8874"
         }
     }
     func badge(_ design: Design) -> String { background(design) }
@@ -53,9 +39,6 @@ enum Appearance: String, CaseIterable {
         case .azure: return "268BEB"
         case .iris: return "8D6ADE"
         case .mint: return "29A58A"
-        case .amber: return "A96A24"
-        case .nebula: return "6A5ACD"
-        case .jade: return "1C8874"
         default: return foreground(design)
         }
     }
@@ -128,14 +111,6 @@ func layers(_ design: Design, _ appearance: Appearance, background: String) -> [
             Layer(path: traced("conversation-front"), fill: appearance.accent(design)),
             Layer(path: traced("conversation-overlap"), fill: appearance.overlap(design))
         ]
-    case .gathering, .amber, .nebula, .jade:
-        if appearance == .dark && design != .gathering {
-            // Keep the approved bottom contour as a color accent; the other shapes and lettering stay cream.
-            return (geometry["gathering-mark"] as! [[[Double]]]).indices.map { index in
-                Layer(path: traced("gathering-mark", contourIndex: index), fill: index == 3 ? appearance.accent(design) : appearance.foreground(design))
-            }
-        }
-        return [Layer(path: traced("gathering-mark"), fill: appearance.foreground(design))]
     }
 }
 
@@ -197,7 +172,7 @@ func badge(_ design: Design, _ appearance: Appearance, path: URL, scale: Int) th
         drawMark(design, appearance, background: appearance.badge(design), context: context)
         context.restoreGState()
         // Preserve the approved original lettering too; no substituted font or casing.
-        let wordmark = traced(design.isGathering ? "gathering-wordmark" : "conversation-wordmark")
+        let wordmark = traced("conversation-wordmark")
         let bounds = wordmark.boundingBoxOfPath
         let ratio = 68 / bounds.width
         context.translateBy(x: 35, y: (28 - bounds.height * ratio) / 2)
@@ -267,91 +242,16 @@ if CommandLine.arguments.contains("--legacy") {
         }
     }
 
-    // Raster alternatives retain their original artwork. Only Classic derives a gray-paper dark rendition.
-    for iconName in ["RGClassic", "RGXChat", "RGTelegram"] {
-        let source = branding.appendingPathComponent("Artwork/\(iconName)-original.png")
-        let image = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(source as CFURL, nil)!, 0, nil)!
-        for (catalog, size) in [("AppIcons.xcassets/\(iconName).appiconset", 1024), ("Images.xcassets/\(iconName)Preview.imageset", 256)] {
-            var images: [[String: Any]] = []
-            for appearance in Appearance.allCases {
-                let name = "\(iconName)-\(appearance.rawValue).png"
-                var entry: [String: Any] = ["filename": name, "idiom": "universal"]
-                if size == 1024 { entry["platform"] = "ios"; entry["size"] = "1024x1024" }
-                if appearance == .dark { entry["appearances"] = appearance.catalogAppearances }
-                images.append(entry)
-                try raster(to: branding.appendingPathComponent(catalog + "/" + name), size: CGSize(width: size, height: size)) { context in
-                    context.translateBy(x: 0, y: CGFloat(size)); context.scaleBy(x: 1, y: -1)
-                    let rect = CGRect(x: 0, y: 0, width: size, height: size)
-                    context.setFillColor(color("FFFFFF")); context.fill(rect)
-                    context.draw(image, in: rect)
-                    if iconName == "RGClassic" && appearance == .dark {
-                        context.setBlendMode(.multiply)
-                        context.setFillColor(color("E5E5EA")); context.fill(rect)
-                    }
-                }
-            }
-            try writeJSON(["images": images, "info": info], to: branding.appendingPathComponent(catalog + "/Contents.json"))
-        }
-    }
 
 }
 
-// The 17 cat icons (with explicit light and dark variants) join the existing icon catalogs.
-let primaryCat = "RGCatFluffyMint"
-let cats = [
-    primaryCat,
-    "RGCatFluffySky",
-    "RGCatFluffyNight",
-    "RGCatSitOrange",
-    "RGCatSitSilver",
-    "RGCatSitBlack",
-    "RGCatSitCalico",
-    "RGCatSitMidnight",
-    "RGCatLoafCalico",
-    "RGCatLoafSiamese",
-    "RGCatLoafWhite",
-    "RGCatLoafOrange",
-    "RGCatLoafBlack",
-    "RGCatOrange",
-    "RGCatCalico",
-    "RGCatSiamese",
-    "RGCatTuxedo"
-]
-// actool embeds multiple device renditions. Rounding each 8-bit component by at most
-// three levels keeps the nearly uniform backgrounds compact across those renditions.
-let iconColorLevels = (0...255).map { UInt8(min(255, (($0 + 3) / 6) * 6)) }
-for iconName in cats {
-    for (catalog, size) in [("AppIcons.xcassets/\(iconName).appiconset", 1024), ("Images.xcassets/\(iconName)Preview.imageset", 256)] {
-        var images: [[String: Any]] = []
-        for appearance in Appearance.allCases {
-            let source = branding.appendingPathComponent("Artwork/\(iconName)-\(appearance.rawValue).png")
-            let image = CGImageSourceCreateImageAtIndex(CGImageSourceCreateWithURL(source as CFURL, nil)!, 0, nil)!
-            let name = "\(iconName)-\(appearance.rawValue).png"
-            var entry: [String: Any] = ["filename": name, "idiom": "universal"]
-            if size == 1024 { entry["platform"] = "ios"; entry["size"] = "1024x1024" }
-            if appearance == .dark { entry["appearances"] = appearance.catalogAppearances }
-            images.append(entry)
-            try raster(to: branding.appendingPathComponent(catalog + "/" + name), size: CGSize(width: size, height: size)) { context in
-                context.translateBy(x: 0, y: CGFloat(size)); context.scaleBy(x: 1, y: -1)
-                let rect = CGRect(x: 0, y: 0, width: size, height: size)
-                context.setFillColor(color(appearance == .dark ? "000000" : "FFFFFF")); context.fill(rect)
-                context.draw(image, in: rect)
-                context.flush()
-                let bytes = UnsafeMutableBufferPointer(start: context.data!.assumingMemoryBound(to: UInt8.self), count: context.bytesPerRow * context.height)
-                for offset in bytes.indices {
-                    bytes[offset] = iconColorLevels[Int(bytes[offset])]
-                }
-            }
-        }
-        try writeJSON(["images": images, "info": info], to: branding.appendingPathComponent(catalog + "/Contents.json"))
-    }
-}
-
+// mycode：默认图标为絮语，产品图与手表图标跟随它
+let primaryIcon = "RGConversation"
 func primaryArtwork(_ appearance: Appearance, preview: Bool = false) throws -> Data {
     if preview {
-        return try Data(contentsOf: branding.appendingPathComponent("Images.xcassets/\(primaryCat)Preview.imageset/\(primaryCat)-\(appearance.rawValue).png"))
+        return try Data(contentsOf: branding.appendingPathComponent("Images.xcassets/\(primaryIcon)Preview.imageset/\(primaryIcon)-\(appearance.rawValue).png"))
     }
-    return try Data(contentsOf: branding.appendingPathComponent("AppIcons.xcassets/\(primaryCat).appiconset/\(primaryCat)-\(appearance.rawValue).png"))
+    return try Data(contentsOf: branding.appendingPathComponent("AppIcons.xcassets/\(primaryIcon).appiconset/\(primaryIcon)-\(appearance.rawValue).png"))
 }
 
 let badgeFolder = root.appendingPathComponent("Reza/RGAppBadgeAssets/Images.xcassets/RGRezaBadge.imageset")
@@ -394,4 +294,4 @@ for folder in ["Reza/RGSettingsUI/Images.xcassets/RezaSettings.imageset", "Reza/
 for folder in ["Telegram/Watch/App/Assets.xcassets/AppIcon.appiconset", "Telegram/WatchApp/tgwatch Watch App/Assets.xcassets/AppIcon.appiconset"] {
     try primaryArtwork(.light).write(to: root.appendingPathComponent(folder + "/Reza.png"))
 }
-print("Exported Reza cat icons, matching product artwork and screenshot badges.")
+print("Exported Reza app icons, matching product artwork and screenshot badges.")

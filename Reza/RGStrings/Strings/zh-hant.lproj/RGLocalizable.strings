@@ -1230,34 +1230,10 @@
 "AppBadge.Preview" = "預覽";
 "AppBadge.Choose" = "選擇樣式";
 
-"AppIcon.Name.fluffyGingerMint" = "大圍脖橘白（淺綠）";
-"AppIcon.Name.fluffyGingerSky" = "大圍脖橘白（淺藍）";
-"AppIcon.Name.fluffyGingerNight" = "大圍脖橘白（夜藍）";
-"AppIcon.Name.sitOrange" = "橘貓（坐姿）";
-"AppIcon.Name.sitSilver" = "銀漸層（坐姿）";
-"AppIcon.Name.sitBlack" = "黑貓（坐姿）";
-"AppIcon.Name.sitCalico" = "三花貓（坐姿）";
-"AppIcon.Name.sitMidnight" = "夜藍白貓";
-"AppIcon.Name.loafCalico" = "三花貓（趴姿）";
-"AppIcon.Name.loafSiamese" = "暹羅貓（趴姿）";
-"AppIcon.Name.loafWhite" = "異瞳白貓";
-"AppIcon.Name.loafOrange" = "橘貓（趴姿）";
-"AppIcon.Name.loafBlack" = "黑貓（趴姿）";
-"AppIcon.Name.orangeTabby" = "橘貓";
-"AppIcon.Name.calico" = "三花貓";
-"AppIcon.Name.siamese" = "暹羅貓";
-"AppIcon.Name.tuxedo" = "黑白貓";
 "AppIcon.Name.conversation" = "絮語";
-"AppIcon.Name.gathering" = "合流";
 "AppIcon.Name.azure" = "晴空";
 "AppIcon.Name.iris" = "鳶尾";
 "AppIcon.Name.mint" = "薄荷";
-"AppIcon.Name.amber" = "琥珀";
-"AppIcon.Name.nebula" = "星河";
-"AppIcon.Name.xchat" = "XChat";
-"AppIcon.Name.telegram" = "Telegram 原版";
-"AppIcon.Name.jade" = "青嵐";
-"AppIcon.Name.classic" = "Regram 經典";
 
 "AppBadge.Name.reza" = "探頭橘貓";
 "AppBadge.Name.zhiqiu" = "知秋";

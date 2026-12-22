@@ -1,7 +1,7 @@
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="Reza/RGBranding/AppIcons.xcassets/RGCatFluffyMint.appiconset/RGCatFluffyMint-dark.png" />
-    <img src="Reza/RGBranding/AppIcons.xcassets/RGCatFluffyMint.appiconset/RGCatFluffyMint-light.png" alt="Reza" width="112" />
+    <source media="(prefers-color-scheme: dark)" srcset="Reza/RGBranding/AppIcons.xcassets/RGConversation.appiconset/RGConversation-dark.png" />
+    <img src="Reza/RGBranding/AppIcons.xcassets/RGConversation.appiconset/RGConversation-light.png" alt="Reza" width="112" />
   </picture>
 
   <h1>Reza</h1>
@@ -41,7 +41,7 @@
 | **ReSieve 1.6.0 On-Device Filtering** | On-device semantic ad classifier plus keyword/regex rules across channels, groups, pinned posts, ChatList v2, and feeds. Messages stay on your device, with per-chat review and correction. |
 | **Privacy & Anti-Revoke** | Global and per-chat anti-revoke (with optional bot exclusion), local revoked archive and customizable markers, local edit history, ghost controls, per-group member hiding, and member alerts. |
 | **AI Translation, Summary & STT** | Telegram, Apple, Google, Yandex, TranSmart, and custom LLM (OpenAI / Anthropic) translation; dedicated message summarization; 13.5 `tinyasr`, Apple, and OpenAI-compatible speech transcription. |
-| **Telegram 13.5 Native UI & Customization** | Full parity with ChatList v2, Profile v2, and Settings v2; 28 light/dark app icons (including 17 cat icons, Fluffy Mint Cat by default), streamlined tab-bar controls, separate Latin/CJK fonts, and rich-text editing. |
+| **Telegram 13.5 Native UI & Customization** | Full parity with ChatList v2, Profile v2, and Settings v2; 4 light/dark app icons (Whisper by default), streamlined tab-bar controls, separate Latin/CJK fonts, and rich-text editing. |
 | **Network Policy & Diagnostics** | Built-in HTTPS DNS, System DNS, or custom DoH plus five IPv4/IPv6 modes, DC1–DC5 latency testing, and standalone A/AAAA DNS diagnostics. |
 | **In-App Updates & Backups** | Direct GitHub Releases updater with version, size, and SHA-256 verification; background downloads, Live Activity progress, local certificate signing (LCSign) or TrollStore handoff, and categorized JSON backups. |
 
@@ -85,7 +85,7 @@ Latest public release: **[Reza 13.5 (b34673)](https://github.com/RegramDev/Regra
 
 ### Media, Appearance & Network
 - **Media Tools**: Send local audio files (MP3/M4A/OGG/Opus, up to 60 minutes) as voice messages with native preview; fix link previews for X/Twitter, Instagram, TikTok, Reddit, Bluesky, and Pixiv; save static/animated stickers as PNG/GIF or back up sticker packs as ZIP; single-message screenshots, media metadata, HD/large photo controls, per-video album duration badges, and refined video controls.
-- **Appearance & Input**: 28 light/dark app icons; streamlined tab bar with Contacts/Calls toggles, hidden-tab-bar Settings/account-switcher access, and automatic or 50%–100% width; independent Latin and CJK font selection with TTF/OTF/TTC import; three-way Pangu spacing, Return-to-Send, full rich-text composer/renderer, and local "Show Off" appearance/gifts preview.
+- **Appearance & Input**: 4 light/dark app icons; streamlined tab bar with Contacts/Calls toggles, hidden-tab-bar Settings/account-switcher access, and automatic or 50%–100% width; independent Latin and CJK font selection with TTF/OTF/TTC import; three-way Pangu spacing, Return-to-Send, full rich-text composer/renderer, and local "Show Off" appearance/gifts preview.
 - **Network & Diagnostics**: Built-in HTTPS DNS, System DNS, or custom DoH plus five IPv4/IPv6 policies (automatically falling back to `MtProtoKit` when custom policies are active), DC1–DC5 latency testing, and standalone A/AAAA DNS diagnostics.
 - **Accounts & Backups**: Color QR login, unlimited local accounts, 5-second auto-lock, categorized JSON settings backup/restore, and full local data reset.
 
@@ -108,7 +108,7 @@ All settings live in **Settings → Reza Pro**, with global search on the Pro ho
 | **Translation & Speech** | Translation providers, custom LLM, web translation, STT providers |
 | **Privacy & Filters** | Keyword/regex rules, ReSieve, hidden users, anti-revoke, archive, ghost mode |
 | **Media & Links** | Link preview fixes, photos, stickers, voice import, camera & playback |
-| **Appearance & Interface** | Fonts, 28 app icons, tab-bar layout, screenshot markers, profile options |
+| **Appearance & Interface** | Fonts, 4 app icons, tab-bar layout, screenshot markers, profile options |
 | **Notifications & Alerts** | Experimental notification recovery, content filters, pin/mention/reply alerts |
 | **Network & Transport** | DNS / DoH / IP policy, transport options, calls, DC1–DC5 & DNS diagnostics |
 | **Show Off** | Local Premium, Stars/TON & local collectible gifts, phone display, ratings |

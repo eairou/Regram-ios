@@ -42,20 +42,20 @@ private final class Fixture {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         defaults.set("keep", forKey: "unrelated-setting")
-        let existing = Fixture(defaults, system: "RGCatCalico")
-        precondition(existing.coordinator.currentIconName == "RGCatCalico")
-        precondition(Fixture(defaults).coordinator.currentIconName == "RGCatCalico", "A valid observed alternate survives a cold nil getter")
+        let existing = Fixture(defaults, system: "RGIris")
+        precondition(existing.coordinator.currentIconName == "RGIris")
+        precondition(Fixture(defaults).coordinator.currentIconName == "RGIris", "A valid observed alternate survives a cold nil getter")
         defaults.removeObject(forKey: RGAppIconSelectionStore.key)
         let first = Fixture(defaults)
-        first.coordinator.request("RGCatCalico") { precondition($0) }
+        first.coordinator.request("RGIris") { precondition($0) }
         first.finish(0, true)
         let restarted = Fixture(defaults)
-        precondition(restarted.coordinator.currentIconName == "RGCatCalico")
+        precondition(restarted.coordinator.currentIconName == "RGIris")
         restarted.coordinator.resume(); restarted.clock.advance(2)
-        precondition(restarted.coordinator.currentIconName == "RGCatCalico")
-        restarted.system = "RGCatCalico"; restarted.coordinator.resume()
+        precondition(restarted.coordinator.currentIconName == "RGIris")
+        restarted.system = "RGIris"; restarted.coordinator.resume()
         let confirmedRestart = Fixture(defaults)
-        precondition(confirmedRestart.coordinator.currentIconName == "RGCatCalico")
+        precondition(confirmedRestart.coordinator.currentIconName == "RGIris")
         let prior = defaults.dictionary(forKey: RGAppIconSelectionStore.key)! as NSDictionary
         confirmedRestart.coordinator.request(nil) { precondition(!$0) }
         confirmedRestart.finish(0, false)
@@ -63,22 +63,22 @@ private final class Fixture {
         confirmedRestart.coordinator.request(nil) { precondition($0) }
         confirmedRestart.finish(1, true)
         precondition(defaults.dictionary(forKey: RGAppIconSelectionStore.key)?["primary"] as? Bool == true)
-        let primaryRestart = Fixture(defaults, system: "RGCatCalico")
+        let primaryRestart = Fixture(defaults, system: "RGIris")
         precondition(primaryRestart.coordinator.currentIconName == nil, "Keep an acknowledged primary while UIKit still reports the old alternate")
         primaryRestart.system = nil; primaryRestart.coordinator.resume()
 
         let missingCallback = Fixture(defaults)
         var result: Bool?
-        missingCallback.coordinator.request("RGCatCalico") { result = $0 }
-        missingCallback.system = "RGCatCalico"; missingCallback.clock.advance(15)
-        precondition(result == true && Fixture(defaults).coordinator.currentIconName == "RGCatCalico")
-        let resetWithoutCallback = Fixture(defaults, system: "RGCatCalico")
+        missingCallback.coordinator.request("RGIris") { result = $0 }
+        missingCallback.system = "RGIris"; missingCallback.clock.advance(15)
+        precondition(result == true && Fixture(defaults).coordinator.currentIconName == "RGIris")
+        let resetWithoutCallback = Fixture(defaults, system: "RGIris")
         resetWithoutCallback.coordinator.request(nil) { precondition($0) }
         resetWithoutCallback.system = nil; resetWithoutCallback.clock.advance(15)
-        precondition(Fixture(defaults, system: "RGCatCalico").coordinator.currentIconName == nil)
+        precondition(Fixture(defaults, system: "RGIris").coordinator.currentIconName == nil)
 
         let timeout = Fixture(defaults)
-        timeout.coordinator.request("RGCatCalico") { precondition(!$0) }
+        timeout.coordinator.request("RGIris") { precondition(!$0) }
         timeout.clock.advance(15)
         timeout.coordinator.request(nil, forceApply: true) { precondition($0) }
         timeout.finish(0, true)
@@ -94,18 +94,18 @@ private final class Fixture {
             precondition(retired.requests.count == 1)
             retired.finish(0, true)
             precondition(defaults.dictionary(forKey: RGAppIconSelectionStore.key)?["primary"] as? Bool == true)
-            retired.coordinator.request("RGCatCalico") { precondition($0) }
+            retired.coordinator.request("RGIris") { precondition($0) }
             precondition(!retired.selection.needsRetiredIconReset(systemName: name), "A foreground migration cannot interrupt a new request")
             retired.finish(1, true)
             precondition(!retired.selection.needsRetiredIconReset(systemName: name), "A stale retired getter cannot undo an acknowledged new icon")
-            precondition(retired.selection.resolvedName(systemName: name) == "RGCatCalico")
+            precondition(retired.selection.resolvedName(systemName: name) == "RGIris")
         }
         for name in ["", "Components/AppBadge", "SkyAppBadge", "unknown"] {
             precondition(RGAppBadgeNames.canonicalName(name) == RGAppBadgeNames.defaultName)
         }
         precondition(RGAppBadgeNames.canonicalName(RGAppBadgeNames.alternateName) == RGAppBadgeNames.alternateName)
         for name in RGAppBadgeNames.allNames { precondition(RGAppBadgeNames.canonicalName(name) == name) }
-        for name in ["RGAzure", "RGGathering", "RGClassic", "RGXChat", "RGTelegram"] {
+        for name in ["RGIris", "RGAzure", "RGMint"] {
             defaults.set(["version": 1, "primary": false, "name": name, "pending": false], forKey: RGAppIconSelectionStore.key)
             let restored = Fixture(defaults, system: name)
             precondition(restored.coordinator.currentIconName == name && !restored.selection.needsRetiredIconReset(systemName: name))
@@ -114,8 +114,8 @@ private final class Fixture {
             precondition(RGAppIconNames.canonicalName(name) == name && !RGAppIconNames.isRetiredSystemName(name))
             precondition(RGAppIconNames.previewName(name) == name + "Preview")
         }
-        precondition(RGAppIconNames.primaryName == "RGCatFluffyMint" && Array(RGAppIconNames.allNames.prefix(4)) == ["RGCatFluffyMint", "RGCatFluffySky", "RGCatFluffyNight", "RGCatSitOrange"] && RGAppIconNames.allNames.count == 28)
-        precondition(RGAppIconNames.canonicalName("RGCatOrange") == "RGCatOrange" && RGAppIconNames.canonicalName("RGClassic") == "RGClassic" && RGAppIconNames.previewName(nil) == "RGCatFluffyMintPreview")
+        precondition(RGAppIconNames.primaryName == "RGConversation" && RGAppIconNames.allNames == ["RGConversation", "RGIris", "RGAzure", "RGMint"])
+        precondition(RGAppIconNames.canonicalName("RGCatOrange") == nil && RGAppIconNames.canonicalName("RGClassic") == nil && RGAppIconNames.canonicalName("RGXChat") == nil && RGAppIconNames.canonicalName("RGTelegram") == nil && RGAppIconNames.previewName(nil) == "RGConversationPreview")
         precondition(defaults.string(forKey: "unrelated-setting") == "keep")
         print("Icon persistence passed: cold starts, stale getters, primary reset, failure/timeout/late callbacks, retired icon migration, acknowledged-selection protection and badge fallback.")
     }

@@ -39,11 +39,11 @@ struct TextAlertAction {enum Kind {case defaultAction};init(type:Kind,title:Stri
 func textAlertController(context:Context,title:String,text:String,actions:[TextAlertAction])->String {text}
 final class UI {
  let application=RawApplication();let coordinator:RGAppIconSwitchCoordinator;let context:Context
- var selected="RGCatFluffyMint";var alerts=0
+ var selected="RGConversation";var alerts=0
  init(){let raw=application;coordinator=RGAppIconSwitchCoordinator(current:{raw.alternateIconName},apply:{raw.requests.append(($0,$1))},changed:{},schedule:{_,_ in})
  context=Context(sharedContext:Shared(applicationBindings:Bindings(coordinator,makeGetter(iconSwitcher:coordinator,application:raw))))}
- func choose(_ name:String?) {let icon=Icon(name:name ?? "RGCatFluffyMint",isDefault:name==nil);let context=self.context
- let refreshAppIcon={self.selected=context.sharedContext.applicationBindings.getAlternateIconName() ?? "RGCatFluffyMint"}
+ func choose(_ name:String?) {let icon=Icon(name:name ?? "RGConversation",isDefault:name==nil);let context=self.context
+ let refreshAppIcon={self.selected=context.sharedContext.applicationBindings.getAlternateIconName() ?? "RGConversation"}
  let presentControllerImpl:((String,Any?)->Void)?={_,_ in self.alerts+=1}
  _ = presentControllerImpl // Keep the alert adapter available to detect any reintroduced popup.
 '''+apply+'''
@@ -51,15 +51,15 @@ final class UI {
  }
 }
 @main enum Checks {static func main(){
- let ui=UI();ui.choose("RGCatCalico");ui.application.finish(0,true)
- precondition(ui.application.desktopIcon=="RGCatCalico" && ui.application.alternateIconName==nil)
- precondition(ui.selected=="RGCatCalico" && ui.alerts==0,"A successful change with a stale UIKit getter must select the new icon without an application alert")
+ let ui=UI();ui.choose("RGIris");ui.application.finish(0,true)
+ precondition(ui.application.desktopIcon=="RGIris" && ui.application.alternateIconName==nil)
+ precondition(ui.selected=="RGIris" && ui.alerts==0,"A successful change with a stale UIKit getter must select the new icon without an application alert")
  ui.coordinator.resume()
- precondition(ui.context.sharedContext.applicationBindings.getAlternateIconName()=="RGCatCalico")
+ precondition(ui.context.sharedContext.applicationBindings.getAlternateIconName()=="RGIris")
  ui.choose(nil);ui.application.finish(1,false)
- precondition(ui.alerts==0 && ui.selected=="RGCatCalico","A rejected change must quietly retain the current selection")
+ precondition(ui.alerts==0 && ui.selected=="RGIris","A rejected change must quietly retain the current selection")
  ui.choose(nil);ui.application.finish(2,true)
- precondition(ui.alerts==0 && ui.selected=="RGCatFluffyMint","Restoring the primary icon must also complete quietly")
+ precondition(ui.alerts==0 && ui.selected=="RGConversation","Restoring the primary icon must also complete quietly")
  print("Production icon getter and Appearance completion: delayed UIKit state selects the acknowledged icon; success and failure show no application alert; failed changes retain the prior selection.")
 }}
 '''
