@@ -118,7 +118,7 @@ theorem freshFrom_startPlain (s : State H) : FreshFrom s.nextToken s.startPlain 
   split
   · split
     · exact freshFrom_runPoll s
-    · exact freshFrom_timerForHead s 0
+    · exact freshFrom_timerForHead s _
     · exact freshFrom_timerForHead s _
     · exact freshFrom_runBatch s _ _
     · exact freshFrom_effectForHead s _ _ (tokenOf_dispatch s _)
@@ -596,7 +596,7 @@ theorem wf_startPlain (s : State H) (h : WF s) : WF s.startPlain.state := by
   split
   · split
     · exact wf_runPoll s h
-    · exact wf_timerForHead s 0 h
+    · exact wf_timerForHead s _ h
     · exact wf_timerForHead s _ h
     · exact wf_runBatch s _ _ h
     · exact wf_effectForHead s _ _ h

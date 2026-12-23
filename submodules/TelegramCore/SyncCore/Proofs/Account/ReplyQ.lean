@@ -124,7 +124,7 @@ theorem cq_startPlain (s : State H) (h : RQ Q s) : CQ Q s.startPlain := by
   split
   · split
     · exact cq_runPoll s h
-    · exact cq_timerForHead s 0 h
+    · exact cq_timerForHead s _ h
     · exact cq_timerForHead s _ h
     · exact cq_runBatch s _ _ h
     · exact cq_effectForHead s _ _ (fun _ hP => by cases hP) (fun _ _ he => by cases he) h
