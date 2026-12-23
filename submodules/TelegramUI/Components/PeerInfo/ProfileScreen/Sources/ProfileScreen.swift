@@ -44,6 +44,33 @@ private var profileGiftsDebugDidChangeOnFling = false
 public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScreen {
     // mycode 诊断用存活计数。
     fileprivate static let rgAliveCount = Atomic<Int32>(value: 0)
+    // mycode 弱引用注册表：只登记不保活，每次开新页时报告仍存活的旧页 peer 与存活时长，
+    // 用来判别 deinit 没跑的是哪类页面（user/group/channel/bot、是否从聊天打开）。
+    fileprivate final class RGWeakBox {
+        weak var screen: ProfileScreen?
+        let peerId: EnginePeer.Id
+        let isOpenedFromChat: Bool
+        let createdAt: Double
+        init(screen: ProfileScreen, peerId: EnginePeer.Id, isOpenedFromChat: Bool, createdAt: Double) {
+            self.screen = screen
+            self.peerId = peerId
+            self.isOpenedFromChat = isOpenedFromChat
+            self.createdAt = createdAt
+        }
+    }
+    fileprivate static let rgWeakRegistryLock = NSLock()
+    fileprivate static var rgWeakRegistry: [RGWeakBox] = []
+    fileprivate static func rgRegisterAndReport(screen: ProfileScreen) {
+        let now = CFAbsoluteTimeGetCurrent()
+        ProfileScreen.rgWeakRegistryLock.lock()
+        ProfileScreen.rgWeakRegistry.removeAll { $0.screen == nil }
+        let survivors = ProfileScreen.rgWeakRegistry.map { box in
+            "peer=\(box.peerId) fromChat=\(box.isOpenedFromChat) age=\(Int(now - box.createdAt))s"
+        }
+        ProfileScreen.rgWeakRegistry.append(RGWeakBox(screen: screen, peerId: screen.peerId, isOpenedFromChat: screen.isOpenedFromChat, createdAt: now))
+        ProfileScreen.rgWeakRegistryLock.unlock()
+        NSLog("RG-PROFILE survivors=%d %@", survivors.count, survivors.joined(separator: "; "))
+    }
     private let context: AccountContext
     public let peerId: EnginePeer.Id
     public let chatLocation: ChatLocation
@@ -312,6 +339,8 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         )
 
         actionEnvironment.controller = self
+        // mycode 弱引用登记并报告旧页存活情况。
+        ProfileScreen.rgRegisterAndReport(screen: self)
 
         selection.updated = { [weak self] transition in
             self?.pageView?.relayout(transition: transition)
