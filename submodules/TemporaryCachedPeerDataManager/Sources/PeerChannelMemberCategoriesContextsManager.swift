@@ -124,7 +124,7 @@ private final class PeerChannelMemberCategoriesContextsManagerImpl {
                     current.subscribers.remove(index)
                     if current.subscribers.isEmpty {
                         if current.emptyTimer == nil {
-                            let timer = SwiftSignalKit.Timer(timeout: 60.0, repeat: false, completion: { [weak context] in
+                            let timer = SwiftSignalKit.Timer(timeout: 15.0 /* mycode 空闲保留 60 秒缩到 15 秒，减少连开资料页叠加 */, repeat: false, completion: { [weak context] in
                                 if let current = strongSelf.onlineContexts[peerId], let context = context, current === context {
                                     if current.subscribers.isEmpty {
                                         strongSelf.onlineContexts.removeValue(forKey: peerId)
@@ -253,7 +253,7 @@ private final class PeerChannelMemberCategoriesContextsManagerImpl {
                     current.subscribers.remove(index)
                     if current.subscribers.isEmpty {
                         if current.emptyTimer == nil {
-                            let timer = SwiftSignalKit.Timer(timeout: 60.0, repeat: false, completion: { [weak context] in
+                            let timer = SwiftSignalKit.Timer(timeout: 15.0 /* mycode 空闲保留 60 秒缩到 15 秒，减少连开资料页叠加 */, repeat: false, completion: { [weak context] in
                                 if let current = strongSelf.profileDataPhotoPreloadContexts[peerId], let context = context, current === context {
                                     if current.subscribers.isEmpty {
                                         strongSelf.profileDataPhotoPreloadContexts.removeValue(forKey: peerId)

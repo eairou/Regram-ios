@@ -1343,6 +1343,8 @@ public func peerInfoScreenData(
                                             notify()
                                         })
                                     })
+                                    // mycode 新建的定时刷新管理器必须写回持有，否则局部变量释放后定时器立刻被停，在线文案不刷新。
+                                    manager.updateManager = updateManager
                                 }
                                 updateManager.with { updateManager in
                                     updateManager.reset(presence: EnginePeer.Presence(presence))
@@ -1354,7 +1356,13 @@ public func peerInfoScreenData(
                         notify()
                     }
                 })
-                return disposable
+                // mycode 订阅结束时清空定时刷新管理器，避免写回后形成保留环。
+                return ActionDisposable {
+                    disposable.dispose()
+                    manager.with { manager in
+                        manager.updateManager = nil
+                    }
+                }
             }
             |> distinctUntilChanged
             
