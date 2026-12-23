@@ -56,6 +56,7 @@ func rgBuildProfileRezaSections(
 
     // mycode 弱持有 controller：tapActions 存进资料页 component View 的字典，View 在
     // screen 的 view 层级里，闭包再强捕获 controller 就成环，关页后 screen 永不释放。
+    // mycode 补一行注释触发新构建，验证上面的弱引用修复。
     // mycode 用闭包捕获列表弱持有 controller，不用 weak var，避免从不赋值被编译器报错。
     let copyToPasteboard: (String) -> Void = { [weak controller] text in
         UIPasteboard.general.string = text
