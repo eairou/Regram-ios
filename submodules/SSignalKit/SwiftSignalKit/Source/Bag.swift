@@ -75,6 +75,11 @@ public final class Bag<T> {
     public var isEmpty: Bool {
         return self.items.isEmpty
     }
+
+    // mycode 诊断用：订阅注册表计数，看开关页面后回不回基线。
+    public var count: Int {
+        return self.items.count
+    }
     
     public var first: (Index, T)? {
         if !self.items.isEmpty {

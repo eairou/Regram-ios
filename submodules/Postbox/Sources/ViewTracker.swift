@@ -266,7 +266,14 @@ final class ViewTracker {
         }
     }
     
+    // mycode 诊断计数：每 200 次事务打一行各注册表大小，开关资料页后不回基线即订阅泄漏。
+    private var rgDiagnosticCounter = 0
+
     func updateViews(postbox: PostboxImpl, currentTransaction: Transaction, transaction: PostboxTransaction) {
+        self.rgDiagnosticCounter += 1
+        if self.rgDiagnosticCounter % 200 == 0 {
+            postboxLog("RG-VIEWS combined=\(self.combinedViews.count) history=\(self.messageHistoryViews.count) chatList=\(self.chatListViews.count) peer=\(self.peerViews.count) message=\(self.messageViews.count) multiplePeers=\(self.multiplePeersViews.count)")
+        }
         var updateTrackedHoles = false
         
         if let currentUpdatedState = transaction.currentUpdatedState {

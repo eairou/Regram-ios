@@ -42,6 +42,8 @@ private var profileGiftsDebugDidChangeOnFling = false
 #endif
 
 public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScreen {
+    // mycode 诊断用存活计数。
+    fileprivate static let rgAliveCount = Atomic<Int32>(value: 0)
     private let context: AccountContext
     public let peerId: EnginePeer.Id
     public let chatLocation: ChatLocation
@@ -191,6 +193,9 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     }
 
     init(context: AccountContext, peerId: EnginePeer.Id, entry: ProfileEntry, avatarInitiallyExpanded: Bool, isOpenedFromChat: Bool, initialData: ProfileScreenInitialData) {
+        // mycode 诊断：资料页存活计数，退出后不回落即页面被留住。
+        let alive = ProfileScreen.rgAliveCount.modify { $0 + 1 }
+        NSLog("RG-PROFILE alive=%d", alive)
         let initialPresentationData = initialData.presentationData
         let chatLocation = initialData.chatLocation
         let chatLocationContextHolder = initialData.chatLocationContextHolder
@@ -796,6 +801,9 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     }
 
     deinit {
+        // mycode 诊断：与 init 计数配对。
+        let alive = ProfileScreen.rgAliveCount.modify { $0 - 1 }
+        NSLog("RG-PROFILE alive=%d", alive)
         self.orbitGiftsDisposable?.dispose()
         self.forumTopicExceptionsDisposable?.dispose()
         self.personalChannelsDisposable?.dispose()
