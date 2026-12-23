@@ -17,6 +17,12 @@ public final class LatestWinsCoalescer<Value> {
         self.deliver = deliver
     }
 
+    //mycode 作废已排的 flush 定时器并放开排程标记：只递增代数不够，旧定时器醒来作废时若不放开标记，窗口内新入槽的 pending 会误以为已有定时器、不再排新的，突发停止后最后一帧永不投递
+    private func invalidateScheduledFlush() {
+        self.generation += 1
+        self.flushScheduled = false
+    }
+
     private static func now() -> UInt64 {
         return DispatchTime.now().uptimeNanoseconds
     }
@@ -26,7 +32,7 @@ public final class LatestWinsCoalescer<Value> {
         assert(Thread.isMainThread)
         let now = Self.now()
         if immediate || self.lastDeliveredAt == nil || Double(now - self.lastDeliveredAt!) / 1_000_000_000.0 >= self.window {
-            self.generation += 1
+            self.invalidateScheduledFlush()
             self.pending = nil
             self.pendingDroppedCount = 0
             self.lastDeliveredAt = now
@@ -47,8 +53,12 @@ public final class LatestWinsCoalescer<Value> {
                 guard let self else {
                     return
                 }
+                //mycode 代数对不上说明这颗定时器已被作废，flushScheduled 可能已属于更新的定时器，不能清
+                guard generation == self.generation else {
+                    return
+                }
                 self.flushScheduled = false
-                guard generation == self.generation, let pending = self.pending else {
+                guard let pending = self.pending else {
                     return
                 }
                 let dropped = self.pendingDroppedCount
@@ -63,7 +73,7 @@ public final class LatestWinsCoalescer<Value> {
     //mycode pending 立即投递（如 gif 分页换订阅前，避免旧帧在新首帧前 flush 造成尺寸先缩后长）
     public func flush() {
         assert(Thread.isMainThread)
-        self.generation += 1
+        self.invalidateScheduledFlush()
         guard let pending = self.pending else {
             return
         }
@@ -83,7 +93,7 @@ public final class LatestWinsCoalescer<Value> {
             }
             return
         }
-        self.generation += 1
+        self.invalidateScheduledFlush()
         self.pending = nil
         self.pendingDroppedCount = 0
     }
@@ -91,7 +101,7 @@ public final class LatestWinsCoalescer<Value> {
     //mycode 外部已绕过合并器投递（如资料页 force/animated 直达）：清 pending 并刷新窗口起点，pending 的需求已被这次投递吸收
     public func noteExternalDelivery() {
         assert(Thread.isMainThread)
-        self.generation += 1
+        self.invalidateScheduledFlush()
         self.pending = nil
         self.pendingDroppedCount = 0
         self.lastDeliveredAt = Self.now()
