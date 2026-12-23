@@ -15,7 +15,7 @@ namespace SyncCore.Account
 inductive Op (H : Type) where
   /-- A poll; the events its chain has gathered. -/
   | fetchDifference (events : Array H)
-  /-- Absorbs pushes until its 0 ms timer fires; their sources with them. -/
+  /-- Absorbs pushes until its 40 ms timer fires; their sources with them. -/
   | batchUpdates (groups : Array (UpdateGroup H)) (sources : Array H)
   | gapWait
   | processBatch (groups : Array (UpdateGroup H)) (sources : Array H)
@@ -281,7 +281,8 @@ def State.startPlain (s : State H) : Stepped H :=
   | { op, running := none } :: _ =>
     match op with
     | .fetchDifference _ => s.runPoll
-    | .batchUpdates .. => s.timerForHead 0
+    -- mycode 窗口由 0 拉长到 40ms，与旧 Swift 路径一致：突发多包并成一批，最大新增延迟 40ms
+    | .batchUpdates .. => s.timerForHead 40
     | .gapWait => s.timerForHead s.policy.gapWaitMillis
     | .processBatch groups sources => s.runBatch groups sources
     | .dispatchEvents events => s.effectForHead (.dispatch s.token) (.dispatch s.token events)

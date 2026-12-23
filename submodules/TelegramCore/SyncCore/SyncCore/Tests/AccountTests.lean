@@ -83,7 +83,7 @@ def taken := final1done.state.step (.chainEnded (t 6) true)
 #guard taken.effects == #[] && taken.state.status == .catchingUp && taken.state.queue == []
 #guard (taken.state.step (.channelResetsEnded (some 9))).effects == #[.status .idle, .dispatch (t 7) #[9]]
 def takenPush := taken.state.step (.pushed #[.withPts #[u 41] 50] 60)
-#guard takenPush.effects == #[.startTimer (t 7) 0] && takenPush.state.status == .catchingUp
+#guard takenPush.effects == #[.startTimer (t 7) 40] && takenPush.state.status == .catchingUp
 
 -- channelResetsEndedDuringEndChain (Review Focus 3): the coordinator ends a context with nothing pending inside
 -- `endDifferenceChain`, before it answers; the events still go in front of the batch queued behind the poll.
@@ -133,11 +133,11 @@ def afterReset := feed pushDuringReset.state
    .committed (t 6) (.applied none false), .chainEnded (t 7) false]
 #guard afterReset.effects ==
   #[.readPollInputs (t 4), .send (t 5) (.getDifference s500 none), .commit (t 6) (dplan s500 94 #[] #[] { s500 with date := 106, seq := 3 }),
-    .endChain (t 7) #[], .status .idle, .startTimer (t 8) 0]
+    .endChain (t 7) #[], .status .idle, .startTimer (t 8) 40]
 
 -- batchPlanCarriesSourcesAndMerges, inOrderPushAppliesWithoutRequests (testInOrderPushIsAppliedWithoutRequests)
 def push11 := idleAtP.state.step (.pushed #[.withPts #[u 11] 50] 60)
-#guard push11.effects == #[.startTimer (t 4) 0]
+#guard push11.effects == #[.startTimer (t 4) 40]
 def batch11 := push11.state.step (.timerFired (t 4))
 #guard batch11.effects == #[.commit (t 5) (bplan (.state sP) #[60] #[50] #[u 11] (some s11))]
 def applied11 := batch11.state.step (.committed (t 5) (.applied (some 9) false))
@@ -276,7 +276,7 @@ def pushedMidPoll (update : UpdateRecord Nat) : Stepped Nat := feed polling.stat
   [.pushed #[.withPts #[update] 50] 60, .answered (t 1) (.differenceSlice #[] #[] s30 98), .committed (t 2) (.applied none false),
    .pollInputs (t 3) (pi (some s30) none), .answered (t 4) (.difference #[] #[] s40 97), .committed (t 5) (.applied none false),
    .chainEnded (t 6) false]
-#guard (pushedMidPoll (u 31)).effects.toList.drop 5 == [.status .idle, .startTimer (t 7) 0]
+#guard (pushedMidPoll (u 31)).effects.toList.drop 5 == [.status .idle, .startTimer (t 7) 40]
 #guard ((pushedMidPoll (u 31)).state.step (.timerFired (t 7))).effects == #[.commit (t 8) (bplan .unguarded #[60] #[] #[] none)]
 
 -- latePushIsAlreadyApplied: an already-applied web page is still collected, and merges nothing.
@@ -304,7 +304,7 @@ def collected := collecting.state.step (.dispatched (t 6) (some 5))
 #guard (feed collected.state [.barrierAdded 2, .barrierRemoved 1, .probed (t 7)]).effects == #[.barrierPassed #[2] #[5]]
 -- A probe that ends with something queued behind it postpones the barrier to the end.
 def postponed := feed collected.state [.pushed #[.withPts #[u 12] 51] 61, .probed (t 7)]
-#guard postponed.effects == #[.startTimer (t 8) 0]
+#guard postponed.effects == #[.startTimer (t 8) 40]
 #guard ops postponed.state == [.batchUpdates #[.withPts #[u 12] 51] #[61], .stateBarrier [1] #[5]]
 
 -- queuedBarrierLetsNewerEventsOvertake (Q4-order, testForcedPollEventsOvertakeTheBatchEventsWhenABarrierIsQueued)
@@ -346,7 +346,7 @@ def unknown : List (Input Nat) :=
 -- pushBeforeLaunchQueuesABatch (M1b's deferred minor 3): a push before `launched` queues a batch, which finds no
 -- stored state and becomes a poll. The host never feeds one: it drops pushes before the first `reset()` (Q8).
 #guard (feed fresh [.pushed #[.withPts #[u 11] 50] 60, .timerFired (t 0)]).effects ==
-  #[.startTimer (t 0) 0, .readPollInputs (t 1)]
+  #[.startTimer (t 0) 40, .readPollInputs (t 1)]
 
 /-! The notification extension's poll (`DifferencePolicy.notificationExtension`, `standalonePollDifference`): the
 same queue, but the poll keeps the stored date, never resets (differenceTooLong ends it), asks no `getState`, gathers

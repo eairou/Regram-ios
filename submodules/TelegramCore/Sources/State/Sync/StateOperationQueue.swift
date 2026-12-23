@@ -8,7 +8,7 @@ import SwiftSignalKit
 enum StateOperation {
     /// A getDifference attempt of the main app's poll cycle, with the events its chain has gathered so far.
     case fetchDifference(Int32, AccountFinalStateEvents)
-    /// Pushed update groups, which become one `processBatch` at the head when a zero-delay timer fires; groups pushed
+    /// Pushed update groups, which become one `processBatch` at the head when the batch timer fires; groups pushed
     /// meanwhile join them (`StateOperationQueue.absorbUpdateGroups`).
     case batchUpdates([UpdateGroup])
     /// The wait after a pushed batch with a common pts, qts or seq hole: once `AccountStateManager.Impl`'s
