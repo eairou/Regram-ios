@@ -87,6 +87,32 @@ final class HostDragMappingTests: XCTestCase {
         engine.tearDown()
     }
 
+    //mycode 松手 .motion 必须与 .automatic 松手一样延迟一帧起飞，程序化 play 不延迟；把延迟帧数放大后用两条飞行的 beginTime 差断言，避免依赖绝对时钟
+    func testAMotionReleaseDelaysLaunchLikeAnAutomaticRelease() {
+        let savedDelayFrames = PhysicsScrollEngine.launchDelayFrames
+        PhysicsScrollEngine.launchDelayFrames = 60
+        defer { PhysicsScrollEngine.launchDelayFrames = savedDelayFrames }
+
+        let released = makeEngine(max: 1000)
+        var releasedFlight: ScrollFlight?
+        released.onFlightChanged = { if let f = $0 { releasedFlight = f } }
+        released.releaseDecision = { _ in .motion(.spring(target: 500, spring: ScrollSpring(duration: 0.45, bounce: 0), velocity: 2000)) }
+        fling(released, translation: -200, velocity: -2000)
+
+        let programmatic = makeEngine(max: 1000)
+        var programmaticFlight: ScrollFlight?
+        programmatic.onFlightChanged = { if let f = $0 { programmaticFlight = f } }
+        programmatic.play(.spring(target: 500, spring: ScrollSpring(duration: 0.45, bounce: 0), velocity: 2000))
+
+        guard let releasedFlight, let programmaticFlight else {
+            released.tearDown(); programmatic.tearDown()
+            return XCTFail("two flights")
+        }
+        XCTAssertGreaterThan(releasedFlight.beginTime - programmaticFlight.beginTime, 0.25)
+        XCTAssertEqual(releasedFlight.settledOffset, programmaticFlight.settledOffset, accuracy: 1e-9)
+        released.tearDown(); programmatic.tearDown()
+    }
+
     func testAStopReleaseIdlesInPlace() {
         let engine = makeEngine(max: 1000)
         var flights = 0

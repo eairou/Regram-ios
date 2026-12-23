@@ -780,7 +780,7 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
         chainedDragReported = false
         if glides {
             if abs(velocity) > 0.0 {
-                play(.deceleration(velocity: velocity))
+                play(.deceleration(velocity: velocity), isRelease: true)
             } else {
                 resumeBounceIfOverscrolled()
             }
@@ -1160,8 +1160,14 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
     /// edges. Springs and scrolls follow Slow Animations; decelerations do not, as released flights do not.
     /// A no-op while a drag is in progress.
     public func play(_ motion: ScrollMotion) {
+        play(motion, isRelease: false)
+    }
+
+    //mycode isRelease 区分来源：松手 .motion 与 .automatic 松手同理延迟一帧补偿 commit-to-display 深度差（见 launchFlight），程序化 play 没有拖动节拍要对齐、不延迟；stepped 是逐帧写 model、无 CA beginTime 相位问题，与 stepped 的 .automatic 一致不延迟
+    private func play(_ motion: ScrollMotion, isRelease: Bool) {
         // The engine's own drag bracket, not the core's phase (a release too slow to decelerate leaves it `.dragging`).
         guard !isDragInProgress else { return }
+        let startDelay = (isRelease && decelerationMode == .keyframe) ? Double(Self.displayFrameMs * Self.launchDelayFrames) / 1000.0 : 0.0
         haltMotionInPlace()
         refreshScale()
         let start = core.offset
@@ -1181,32 +1187,32 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
                 return
             }
             if let plan = linkedLaunchPlan() {
-                launchLinked(plan)
+                launchLinked(plan, isRelease: isRelease)
                 return
             }
-            launchProgrammatic(core.bakeTrajectory(), replan: nil)
+            launchProgrammatic(core.bakeTrajectory(), replan: nil, startDelay: startDelay)
         case let .decelerationTo(target, velocity, fallback):
             launchProgrammatic(Trajectory.retargetedDeceleration(from: start, velocity: velocity / 1000.0, to: clamped(target),
                                                                  fallback: fallback, timeScale: timeScale),
                                replan: { offset, velocity, _ in
                 Trajectory.retargetedDeceleration(from: offset, velocity: velocity, to: clamped(target),
                                                   fallback: fallback, timeScale: timeScale)
-            })
+            }, startDelay: startDelay)
         case let .spring(target, spring, velocity):
             launchProgrammatic(Trajectory.spring(from: start, velocity: velocity / 1000.0, to: clamped(target),
                                                  spring: spring, timeScale: timeScale),
                                replan: { offset, velocity, _ in
                 Trajectory.spring(from: offset, velocity: velocity, to: clamped(target), spring: spring, timeScale: timeScale)
-            })
+            }, startDelay: startDelay)
         case let .scroll(target):
             launchProgrammatic(Trajectory.scroll(from: start, to: clamped(target), timeScale: timeScale),
-                               replan: { [launch = self.localNow()] offset, _, now in
+                               replan: { [launch = self.localNow() + startDelay] offset, _, now in
                 Trajectory.scroll(from: offset, to: clamped(target), elapsed: Swift.max(0, now - launch), timeScale: timeScale)
-            })
+            }, startDelay: startDelay)
         }
     }
 
-    private func launchProgrammatic(_ path: Trajectory, replan pathReplan: ((CGFloat, CGFloat, TimeInterval) -> Trajectory)?) {
+    private func launchProgrammatic(_ path: Trajectory, replan pathReplan: ((CGFloat, CGFloat, TimeInterval) -> Trajectory)?, startDelay: TimeInterval = 0.0) {
         // A programmatic motion stops dead at a stopping edge it would cross (as a deceleration does).
         let core = self.core
         func stopping(_ path: Trajectory) -> Trajectory {
@@ -1225,7 +1231,8 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
         }
         // Every reader sees a programmatic flight as a deceleration (`isDecelerating`, the catch, the rebake).
         core.reseedDeceleration(offset: first.offset, velocity: first.velocity)
-        let now = localNow()
+        //mycode startDelay 只平移起始时刻、不改轨迹形状；程序化调用为 0
+        let now = localNow() + startDelay
         switch decelerationMode {
         case .keyframe:
             installFlight(KeyframeFlight(core: core, trajectory: trajectory, startTime: now, replan: replan), now: now)
@@ -1441,7 +1448,7 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
                     core.cancelDeceleration()
                 case let .motion(motion):
                     core.cancelDeceleration()
-                    play(motion)
+                    play(motion, isRelease: true)
                 }
             } else if decelerates {
                 startDeceleration()
