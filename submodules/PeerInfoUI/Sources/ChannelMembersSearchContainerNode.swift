@@ -1354,6 +1354,8 @@ public final class ChannelMembersSearchContainerNode: SearchDisplayControllerCon
     }
     
     deinit {
+        // mycode emptyQuery 订阅强持有搜索 context，不 dispose 会让成员 context 永久保留、每事务重放。
+        self.emptyQueryDisposable.dispose()
         self.searchDisposable.dispose()
         self.presentationDataDisposable?.dispose()
         self.removeMemberDisposable.dispose()

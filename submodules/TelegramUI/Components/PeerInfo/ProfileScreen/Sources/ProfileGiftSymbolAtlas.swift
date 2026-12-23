@@ -11,6 +11,9 @@ import EmojiTextAttachmentView
 /// 32 and 16 px levels in a row, 2 px apart (118 × 64, the shaders' `liquid::stars`). Made once per file and kept.
 final class ProfileGiftSymbolAtlas {
     private static var textures: [Int64: MTLTexture] = [:]
+    // mycode 静态缓存加 FIFO 上限，进程内不再只增不减；单条约 30KB，64 条约 2MB。
+    private static var textureOrder: [Int64] = []
+    private static let textureLimit = 64
     private static var pending: [Int64: [(MTLTexture?) -> Void]] = [:]
     private static var disposables: [Int64: Disposable] = [:]
 
@@ -30,7 +33,14 @@ final class ProfileGiftSymbolAtlas {
             Queue.mainQueue().async {
                 let texture = image.flatMap { ProfileGiftSymbolAtlas.makeAtlas($0) }
                 if let texture {
+                    if ProfileGiftSymbolAtlas.textures[id] == nil {
+                        ProfileGiftSymbolAtlas.textureOrder.append(id)
+                    }
                     ProfileGiftSymbolAtlas.textures[id] = texture
+                    while ProfileGiftSymbolAtlas.textureOrder.count > ProfileGiftSymbolAtlas.textureLimit {
+                        let oldest = ProfileGiftSymbolAtlas.textureOrder.removeFirst()
+                        ProfileGiftSymbolAtlas.textures.removeValue(forKey: oldest)
+                    }
                 }
                 // A strict disposable: disposed before it is let go.
                 ProfileGiftSymbolAtlas.disposables.removeValue(forKey: id)?.dispose()

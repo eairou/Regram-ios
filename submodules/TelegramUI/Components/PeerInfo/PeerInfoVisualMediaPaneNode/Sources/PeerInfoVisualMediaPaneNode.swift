@@ -1901,6 +1901,8 @@ public final class PeerInfoVisualMediaPaneNode: ASDisplayNode, PeerInfoPaneNode,
     }
     
     deinit {
+        // mycode storedState 订阅一并注销，避免只靠 take(1) 自终止。
+        self.storedStateDisposable?.dispose()
         self.listDisposable.dispose()
         self.hiddenMediaDisposable?.dispose()
         self.animationTimer?.invalidate()
