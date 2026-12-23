@@ -705,6 +705,10 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
     private var currentView: EngineRawMessageHistoryView?
     private var isRequestingView: Bool = false
     private var isFirstHistoryView: Bool = true
+    //mycode gif/媒体格更新合并：每帧全量重建 mediaItems 数组并遍历可见格，收消息突发时逐帧重跑；Generic 帧是全量快照可合并，首帧与分页落地帧（Initial）立即投递
+    private lazy var historyCoalescer = LatestWinsCoalescer<(view: EngineRawMessageHistoryView, updateType: EngineViewUpdateType)> { [weak self] value, _ in
+        self?.performUpdateHistory(view: value.view, updateType: value.updateType)
+    }
     
     private var decelerationAnimator: ConstantDisplayLinkAnimator?
 
@@ -822,6 +826,8 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         if self.isRequestingView {
             return
         }
+        //mycode 换订阅前先投掉 pending，避免旧 count 帧在新订阅首帧前 flush 造成内容高度先缩后长
+        self.historyCoalescer.flush()
         self.isRequestingView = true
         self.listDisposable.set((self.context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: self.peerId, threadId: self.chatLocation.threadId), index: .upperBound, anchorIndex: .upperBound, count: self.numberOfItemsToRequest, fixedCombinedReadStates: nil, tag: .tag(tagMaskForType(self.contentType)))
         |> deliverOnMainQueue).start(next: { [weak self] (view, updateType, _) in
@@ -834,6 +840,17 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
     }
     
     private func updateHistory(view: EngineRawMessageHistoryView, updateType: EngineViewUpdateType) {
+        //mycode currentView 入槽时就更新（分页判断读它，要最新）；mediaItems 只在真正投递时动
+        self.currentView = view
+        var immediate = self.isFirstHistoryView
+        if case .Generic = updateType {
+        } else {
+            immediate = true
+        }
+        self.historyCoalescer.enqueue((view, updateType), immediate: immediate)
+    }
+
+    private func performUpdateHistory(view: EngineRawMessageHistoryView, updateType: EngineViewUpdateType) {
         self.currentView = view
         
         switch updateType {
