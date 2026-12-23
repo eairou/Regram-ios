@@ -105,6 +105,22 @@ final class SparseItemGridEngineTests: XCTestCase {
         grid.scrollEngine.haltMotionInPlace()
     }
 
+    //mycode 列表模式（固定行高）飞行启动帧只绑核心区、不绑目的地整屏，预载行在后续 tick 分片补上；瓦片模式仍是上面的 testAFlightBindsAScreenAheadAndItsDestination 行为
+    func testAListModeFlightDefersPreloadBindsPastTheLaunchFrame() {
+        let (grid, binding, _) = makeGrid(count: 3000, fixedItemHeight: 53.0, testCase: self)
+        self.fling(grid, velocity: -3000.0)
+        guard let target = grid.flightTargetOffset, let begin = grid.flightBeginTime else {
+            return XCTFail("a flight")
+        }
+        let offset = grid.scrollingOffset
+        XCTAssertTrue(self.indices(grid, count: 3000, minY: offset, maxY: offset + 844.0).isSubset(of: binding.boundIndices), "the core stays bound")
+        XCTAssertFalse(self.indices(grid, count: 3000, minY: target, maxY: target + 844.0).isSubset(of: binding.boundIndices), "the destination is not bound on the launch frame")
+        let boundAtLaunch = binding.boundIndices.count
+        grid.scrollEngine.sampleTick(now: begin + 0.1)
+        XCTAssertGreaterThan(binding.boundIndices.count, boundAtLaunch, "preload rows bind on later ticks")
+        grid.scrollEngine.haltMotionInPlace()
+    }
+
     func testAHoleEnteringTheViewportDuringAFlightLoads() {
         let (grid, binding, _) = makeGrid(count: 3000, holes: Set(30 ..< 300), testCase: self)
         XCTAssertTrue(binding.loadedHoles.isEmpty, "non-vacuity: no hole in view at rest")
