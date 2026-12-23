@@ -272,7 +272,7 @@ private final class VisualMediaItemNode: ASDisplayNode {
                 self.resourceStatus = nil
             } else if let file = media as? TelegramMediaFile, file.isVideo {
                 mediaDimensions = file.dimensions?.cgSize
-                self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(item.message.id.peerId), videoReference: .message(message: MessageReference(item.message), media: file), synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: true), attemptSynchronously: synchronousLoad)
+                self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(item.message.id.peerId), videoReference: .message(message: MessageReference(item.message), media: file), synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: true, rgDisableHLSPreload: file.isAnimated), attemptSynchronously: synchronousLoad) //mycode gif 格借用该开关：首帧只用缓存、不触发抽帧尝试（未缓存时每格一条 ffmpeg 线程阻塞等数据，预载约 36 格滚动时不断新建销毁）；服务器预览图照常拉，普通视频不受影响
                 
                 self.mediaBadgeNode.isHidden = file.isAnimated
                 
@@ -840,9 +840,18 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         case .FillHole:
             self.requestHistoryAroundVisiblePosition()
         default:
+            //mycode 分页/更新时按 stableId 复用未变的 VisualMediaItem（stableVersion 相同）：否则每条消息新建对象使节点 === 早退失效，可见格逐个在主线程重跑 update 全流程；消息被编辑时 stableVersion 变化、照常新建
+            var previousItems: [UInt32: VisualMediaItem] = [:]
+            for item in self.mediaItems {
+                previousItems[item.message.stableId] = item
+            }
             self.mediaItems.removeAll()
             for entry in view.entries.reversed() {
-                self.mediaItems.append(VisualMediaItem(message: entry.message))
+                if let previous = previousItems[entry.message.stableId], previous.message.stableVersion == entry.message.stableVersion {
+                    self.mediaItems.append(previous)
+                } else {
+                    self.mediaItems.append(VisualMediaItem(message: entry.message))
+                }
             }
             self.itemsLayout = nil
             

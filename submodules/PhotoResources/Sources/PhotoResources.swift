@@ -2084,6 +2084,33 @@ public func chatWebpageSnippetPhotoData(account: Account, userLocation: MediaRes
     }
 }
 
+//mycode snippet 图只画进小图标框（如链接行 40pt），但源图可能只有一张大表示（如 OG 图 1200x630），整张全尺寸解码纯属浪费后台 CPU 与内存。按 boundingSize 动态封顶解码：先只读像素尺寸算 aspectFill 后的实际需要（宽图长边随宽高比放大），cap 随 bounding 走、共用调用方 bounding 大时自动放大，不丢画质；不设 WithTransform，方向仍走原有 imageOrientationFromSource + drawImage，避免双重旋转；thumbnail 解码失败回退全尺寸解码保底
+private func decodeSnippetImage(data: Data, boundingSize: CGSize, scale: CGFloat) -> (image: CGImage, orientation: UIImage.Orientation)? {
+    guard let imageSource = CGImageSourceCreateWithData(data as CFData, nil) else {
+        return nil
+    }
+    let orientation = imageOrientationFromSource(imageSource)
+    if let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as NSDictionary?,
+       let pixelWidth = properties.object(forKey: kCGImagePropertyPixelWidth as NSString) as? NSNumber,
+       let pixelHeight = properties.object(forKey: kCGImagePropertyPixelHeight as NSString) as? NSNumber,
+       pixelWidth.doubleValue > 0, pixelHeight.doubleValue > 0 {
+        let pixelSize = CGSize(width: pixelWidth.doubleValue, height: pixelHeight.doubleValue)
+        let fittedSize = pixelSize.aspectFilled(boundingSize)
+        let effectiveScale = scale > 0 ? scale : UIScreen.main.scale
+        let maxPixelSize = min(max(fittedSize.width, fittedSize.height) * effectiveScale, max(pixelSize.width, pixelSize.height))
+        let options = NSMutableDictionary()
+        options.setValue(maxPixelSize as NSNumber, forKey: kCGImageSourceThumbnailMaxPixelSize as String)
+        options.setValue(true as NSNumber, forKey: kCGImageSourceCreateThumbnailFromImageAlways as String)
+        if let image = CGImageSourceCreateThumbnailAtIndex(imageSource, 0, options as CFDictionary) {
+            return (image, orientation)
+        }
+    }
+    if let image = CGImageSourceCreateImageAtIndex(imageSource, 0, nil) {
+        return (image, orientation)
+    }
+    return nil
+}
+
 public func chatWebpageSnippetFile(account: Account, userLocation: MediaResourceUserLocation, mediaReference: AnyMediaReference, representation: TelegramMediaImageRepresentation, automaticFetch: Bool = true, placeholderColor: UIColor? = nil) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
     let signal = chatWebpageSnippetFileData(account: account, userLocation: userLocation, mediaReference: mediaReference, resource: representation.resource, automaticFetch: automaticFetch)
     
@@ -2091,12 +2118,9 @@ public func chatWebpageSnippetFile(account: Account, userLocation: MediaResource
         return { arguments in
             var fullSizeImage: CGImage?
             var imageOrientation: UIImage.Orientation = .up
-            if let fullSizeData = fullSizeData {
-                let options = NSMutableDictionary()
-                if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, nil), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
-                    imageOrientation = imageOrientationFromSource(imageSource)
-                    fullSizeImage = image
-                }
+            if let fullSizeData = fullSizeData, let decoded = decodeSnippetImage(data: fullSizeData, boundingSize: arguments.boundingSize, scale: arguments.scale ?? 0.0) {
+                imageOrientation = decoded.orientation
+                fullSizeImage = decoded.image
             }
             
             var blurredImage: UIImage?
@@ -2192,12 +2216,9 @@ public func chatWebpageSnippetPhoto(account: Account, userLocation: MediaResourc
         return { arguments in
             var fullSizeImage: CGImage?
             var imageOrientation: UIImage.Orientation = .up
-            if let fullSizeData = fullSizeData {
-                let options = NSMutableDictionary()
-                if let imageSource = CGImageSourceCreateWithData(fullSizeData as CFData, nil), let image = CGImageSourceCreateImageAtIndex(imageSource, 0, options as CFDictionary) {
-                    imageOrientation = imageOrientationFromSource(imageSource)
-                    fullSizeImage = image
-                }
+            if let fullSizeData = fullSizeData, let decoded = decodeSnippetImage(data: fullSizeData, boundingSize: arguments.boundingSize, scale: arguments.scale ?? 0.0) {
+                imageOrientation = decoded.orientation
+                fullSizeImage = decoded.image
             }
             
             if let fullSizeImage = fullSizeImage {
