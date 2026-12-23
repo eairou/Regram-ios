@@ -504,7 +504,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
             // The island arriving, leaving or taking another track slides the page as today's strip did (P §2.2).
             if islandChanged && self.didAppear {
                 self.pageView?.beginContentShift()
-                self.updatePageComponent()
+                self.updatePageComponent(force: true)
                 self.pageView?.commitContentShift()
             } else {
                 self.updatePageComponent()
@@ -792,7 +792,64 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
 
     /// The page lays out again (a value it reads from the environment changed). While it is lent to the chat-title
     /// expansion its layout waits for the return: only the gifts' intro goes on.
+    //mycode 整页更新合并调度：数据管线几十路信号无去重直达主线程，每次发射整页重排版，后台切回收消息时一串发射同步级联、滑不动。调用方都是先改完状态再调用、执行时现读现建，所以推迟调用本身就是 latest-wins，不需存帧。throttle 不是 debounce：安静期首帧零延迟，突发期压到 33ms 窗口末；component 吸收 relayout（升级不降级）。pane 内部订阅与用户动作直达 pageView 的路径不在覆盖内
+    private enum PendingPageUpdate {
+        case relayout
+        case component
+    }
+    private var pendingPageUpdate: PendingPageUpdate?
+    private var lastPageUpdateAt: CFTimeInterval = 0.0
+    private var pageUpdateFlushScheduled = false
+    private var hasDeliveredPageComponent = false
+
+    private func schedulePageUpdate(_ kind: PendingPageUpdate, force: Bool = false) {
+        let now = CACurrentMediaTime()
+        if force || !self.hasDeliveredPageComponent || now - self.lastPageUpdateAt >= 0.033 {
+            self.pendingPageUpdate = nil
+            self.performPageUpdate(kind)
+            return
+        }
+        if kind == .component || self.pendingPageUpdate == nil {
+            self.pendingPageUpdate = kind
+        }
+        if !self.pageUpdateFlushScheduled {
+            self.pageUpdateFlushScheduled = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + (0.033 - (now - self.lastPageUpdateAt))) { [weak self] in
+                guard let self else {
+                    return
+                }
+                self.pageUpdateFlushScheduled = false
+                guard let pending = self.pendingPageUpdate else {
+                    return
+                }
+                //mycode force 投递后旧定时器可能提前醒：没到窗口就重新调度，不提前执行
+                if CACurrentMediaTime() - self.lastPageUpdateAt < 0.033 {
+                    self.pendingPageUpdate = nil
+                    self.schedulePageUpdate(pending)
+                    return
+                }
+                self.pendingPageUpdate = nil
+                self.performPageUpdate(pending)
+            }
+        }
+    }
+
+    private func performPageUpdate(_ kind: PendingPageUpdate) {
+        self.lastPageUpdateAt = CACurrentMediaTime()
+        switch kind {
+        case .relayout:
+            self.performRelayoutPage()
+        case .component:
+            self.hasDeliveredPageComponent = true
+            self.performUpdatePageComponent(transition: .immediate)
+        }
+    }
+
     func relayoutPage() {
+        self.schedulePageUpdate(.relayout)
+    }
+
+    private func performRelayoutPage() {
         if let pageView = self.pageView, pageView.isLentToExpansion {
             _ = pageView.updateGiftOrbits()
             return
@@ -816,7 +873,20 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         return profileShowsGiftOrbits(kind: self.orbitGiftsKind(data: data))
     }
 
-    private func updatePageComponent(transition: ComponentTransition = .immediate) {
+    //mycode force 仅供有同步依赖的调用方（music island 三段式滑动）；animated transition 同样不合并
+    private func updatePageComponent(transition: ComponentTransition = .immediate, force: Bool = false) {
+        if force || !transition.animation.isImmediate {
+            //mycode force/animated 直接执行并清 pending，避免丢 transition；pending 的需求已被这次更新吸收
+            self.pendingPageUpdate = nil
+            self.lastPageUpdateAt = CACurrentMediaTime()
+            self.hasDeliveredPageComponent = true
+            self.performUpdatePageComponent(transition: transition)
+            return
+        }
+        self.schedulePageUpdate(.component)
+    }
+
+    private func performUpdatePageComponent(transition: ComponentTransition) {
         self.updateComponent(component: AnyComponent(ProfileScreenComponent(context: self.context, peerId: self.peerId, isOpenedFromChat: self.isOpenedFromChat, data: self.currentData, presentationData: self.presentationData, isContactForced: self.isContactForced, reaction: self.reactionState, callEntries: self.callEntries, accountIsFromUS: self.accountIsFromUS, translationSettings: self.translationSettings, storyListContext: self.storyListContext, storyState: self.firstStoryState, rgRevision: self.rgRevision)), transition: transition)
     }
 
