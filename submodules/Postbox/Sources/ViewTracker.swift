@@ -272,7 +272,7 @@ final class ViewTracker {
     func updateViews(postbox: PostboxImpl, currentTransaction: Transaction, transaction: PostboxTransaction) {
         self.rgDiagnosticCounter += 1
         if self.rgDiagnosticCounter % 200 == 0 {
-            postboxLog("RG-VIEWS combined=\(self.combinedViews.count) history=\(self.messageHistoryViews.count) chatList=\(self.chatListViews.count) peer=\(self.peerViews.count) message=\(self.messageViews.count) multiplePeers=\(self.multiplePeersViews.count)")
+            postboxDiagLog("RG-VIEWS combined=\(self.combinedViews.count) history=\(self.messageHistoryViews.count) chatList=\(self.chatListViews.count) peer=\(self.peerViews.count) message=\(self.messageViews.count) multiplePeers=\(self.multiplePeersViews.count)")
         }
         var updateTrackedHoles = false
         

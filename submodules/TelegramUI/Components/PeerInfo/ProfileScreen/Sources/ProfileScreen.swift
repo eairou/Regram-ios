@@ -20,6 +20,7 @@ import UndoUI
 import UIKitRuntimeUtils
 import PeerInfoVisualMediaPaneNode
 import RGSimpleSettings // MARK: Regram
+import RGLogging // MARK: Regram
 
 /// The v2 profile (spec §4): a ComponentFlow screen fed by today's `peerInfoScreenData`. It owns the actions' plumbing
 /// (spec §4.2.3): the environment the handlers act through, the router, and the one menu presenter.
@@ -69,7 +70,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         }
         ProfileScreen.rgWeakRegistry.append(RGWeakBox(screen: screen, peerId: screen.peerId, isOpenedFromChat: screen.isOpenedFromChat, createdAt: now))
         ProfileScreen.rgWeakRegistryLock.unlock()
-        NSLog("RG-PROFILE survivors=%d %@", survivors.count, survivors.joined(separator: "; "))
+        rgDiagLog("RG-PROFILE survivors=\(survivors.count) \(survivors.joined(separator: "; "))")
     }
     private let context: AccountContext
     public let peerId: EnginePeer.Id
@@ -222,7 +223,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     init(context: AccountContext, peerId: EnginePeer.Id, entry: ProfileEntry, avatarInitiallyExpanded: Bool, isOpenedFromChat: Bool, initialData: ProfileScreenInitialData) {
         // mycode 诊断：资料页存活计数，退出后不回落即页面被留住。
         let alive = ProfileScreen.rgAliveCount.modify { $0 + 1 }
-        NSLog("RG-PROFILE alive=%d", alive)
+        rgDiagLog("RG-PROFILE alive=\(alive)")
         let initialPresentationData = initialData.presentationData
         let chatLocation = initialData.chatLocation
         let chatLocationContextHolder = initialData.chatLocationContextHolder
@@ -832,7 +833,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     deinit {
         // mycode 诊断：与 init 计数配对。
         let alive = ProfileScreen.rgAliveCount.modify { $0 - 1 }
-        NSLog("RG-PROFILE alive=%d", alive)
+        rgDiagLog("RG-PROFILE alive=\(alive)")
         self.orbitGiftsDisposable?.dispose()
         self.forumTopicExceptionsDisposable?.dispose()
         self.personalChannelsDisposable?.dispose()

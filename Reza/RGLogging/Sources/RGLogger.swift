@@ -13,6 +13,46 @@ private func rootPathForBasePath(_ appGroupPath: String) -> String {
     return appGroupPath + "/telegram-data"
 }
 
+// mycode 诊断明文日志：与 RG 日志同目录的 rg-diag.log，追加写、带时间戳，
+// 超过 1MB 轮转为 rg-diag.1.log（只留一份旧文件），供真机定位累积泄漏时直接取文件看。
+private let rgDiagQueue = DispatchQueue(label: "app.reza.ios.diag", qos: .utility)
+private let rgDiagMaxLength = 1 * 1024 * 1024
+
+public func rgDiagLog(_ message: String) {
+    let basePath = RGLogger.shared.basePath
+    guard !basePath.isEmpty else {
+        return
+    }
+    var rawTime = time_t()
+    time(&rawTime)
+    var timeinfo = tm()
+    localtime_r(&rawTime, &timeinfo)
+    var curTime = timeval()
+    gettimeofday(&curTime, nil)
+    let milliseconds = curTime.tv_usec / 1000
+    let content = String(format: "%d-%d-%d %02d:%02d:%02d.%03d %@\n", arguments: [Int(timeinfo.tm_year) + 1900, Int(timeinfo.tm_mon + 1), Int(timeinfo.tm_mday), Int(timeinfo.tm_hour), Int(timeinfo.tm_min), Int(timeinfo.tm_sec), Int(milliseconds), message])
+    rgDiagQueue.async {
+        let fileManager = FileManager.default
+        let _ = try? fileManager.createDirectory(atPath: basePath, withIntermediateDirectories: true, attributes: nil)
+        let path = basePath + "/rg-diag.log"
+        var value = stat()
+        if stat(path, &value) == 0 && Int(value.st_size) >= rgDiagMaxLength {
+            let rotatedPath = basePath + "/rg-diag.1.log"
+            let _ = try? fileManager.removeItem(atPath: rotatedPath)
+            let _ = try? fileManager.moveItem(atPath: path, toPath: rotatedPath)
+        }
+        if !fileManager.fileExists(atPath: path) {
+            let _ = fileManager.createFile(atPath: path, contents: nil, attributes: nil)
+        }
+        guard let handle = FileHandle(forWritingAtPath: path), let data = content.data(using: .utf8) else {
+            return
+        }
+        let _ = try? handle.seekToEnd()
+        let _ = try? handle.write(contentsOf: data)
+        let _ = try? handle.close()
+    }
+}
+
 public class RGLogger {
     public let queue = Queue(name: "app.reza.ios.log", qos: .utility)
     private let maxLength: Int = 2 * 1024 * 1024
