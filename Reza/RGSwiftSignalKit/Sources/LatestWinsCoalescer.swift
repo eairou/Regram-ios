@@ -76,7 +76,13 @@ public final class LatestWinsCoalescer<Value> {
 
     //mycode 丢弃 pending 不投递（如聊天内管线重建/停止时，旧 source 的帧不能投进新管线）
     public func cancelPending() {
-        assert(Thread.isMainThread)
+        //mycode 订阅取消可能不在主线程：转回主线程再清，避免与 flush 竞态
+        if !Thread.isMainThread {
+            DispatchQueue.main.async { [weak self] in
+                self?.cancelPending()
+            }
+            return
+        }
         self.generation += 1
         self.pending = nil
         self.pendingDroppedCount = 0
@@ -89,5 +95,26 @@ public final class LatestWinsCoalescer<Value> {
         self.pending = nil
         self.pendingDroppedCount = 0
         self.lastDeliveredAt = Self.now()
+    }
+}
+
+//mycode 信号版合并：上游必须已在主队列发射。订阅取消时丢弃 pending，旧管线的帧不投进新管线；上游完成时先 flush 再完成，不丢最后一帧
+public func coalesceLatestWins<T>(window: TimeInterval = 0.033, immediate: @escaping (T) -> Bool) -> (Signal<T, NoError>) -> Signal<T, NoError> {
+    return { signal in
+        return Signal { subscriber in
+            let coalescer = LatestWinsCoalescer<T>(window: window) { value, _ in
+                subscriber.putNext(value)
+            }
+            let disposable = signal.start(next: { value in
+                coalescer.enqueue(value, immediate: immediate(value))
+            }, completed: {
+                coalescer.flush()
+                subscriber.putCompletion()
+            })
+            return ActionDisposable {
+                disposable.dispose()
+                coalescer.cancelPending()
+            }
+        }
     }
 }
