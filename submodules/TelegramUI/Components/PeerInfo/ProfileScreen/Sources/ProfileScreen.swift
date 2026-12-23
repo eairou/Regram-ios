@@ -792,50 +792,23 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
 
     /// The page lays out again (a value it reads from the environment changed). While it is lent to the chat-title
     /// expansion its layout waits for the return: only the gifts' intro goes on.
-    //mycode 整页更新合并调度：数据管线几十路信号无去重直达主线程，每次发射整页重排版，后台切回收消息时一串发射同步级联、滑不动。调用方都是先改完状态再调用、执行时现读现建，所以推迟调用本身就是 latest-wins，不需存帧。throttle 不是 debounce：安静期首帧零延迟，突发期压到 33ms 窗口末；component 吸收 relayout（升级不降级）。pane 内部订阅与用户动作直达 pageView 的路径不在覆盖内
+    //mycode 整页更新合并调度：数据管线几十路信号无去重直达主线程，每次发射整页重排版，后台切回收消息时一串发射同步级联、滑不动。调用方都是先改完状态再调用、执行时现读现建，所以推迟调用本身就是 latest-wins，不需存帧。用共用合并器，component 吸收 relayout（升级不降级）。pane 内部订阅与用户动作直达 pageView 的路径不在覆盖内
     private enum PendingPageUpdate {
         case relayout
         case component
     }
-    private var pendingPageUpdate: PendingPageUpdate?
-    private var lastPageUpdateAt: CFTimeInterval = 0.0
-    private var pageUpdateFlushScheduled = false
     private var hasDeliveredPageComponent = false
+    private lazy var pageUpdateCoalescer = LatestWinsCoalescer<PendingPageUpdate> { [weak self] kind, _ in
+        self?.performPageUpdate(kind)
+    }
 
-    private func schedulePageUpdate(_ kind: PendingPageUpdate, force: Bool = false) {
-        let now = CACurrentMediaTime()
-        if force || !self.hasDeliveredPageComponent || now - self.lastPageUpdateAt >= 0.033 {
-            self.pendingPageUpdate = nil
-            self.performPageUpdate(kind)
-            return
-        }
-        if kind == .component || self.pendingPageUpdate == nil {
-            self.pendingPageUpdate = kind
-        }
-        if !self.pageUpdateFlushScheduled {
-            self.pageUpdateFlushScheduled = true
-            DispatchQueue.main.asyncAfter(deadline: .now() + (0.033 - (now - self.lastPageUpdateAt))) { [weak self] in
-                guard let self else {
-                    return
-                }
-                self.pageUpdateFlushScheduled = false
-                guard let pending = self.pendingPageUpdate else {
-                    return
-                }
-                //mycode force 投递后旧定时器可能提前醒：没到窗口就重新调度，不提前执行
-                if CACurrentMediaTime() - self.lastPageUpdateAt < 0.033 {
-                    self.pendingPageUpdate = nil
-                    self.schedulePageUpdate(pending)
-                    return
-                }
-                self.pendingPageUpdate = nil
-                self.performPageUpdate(pending)
-            }
-        }
+    private func schedulePageUpdate(_ kind: PendingPageUpdate) {
+        self.pageUpdateCoalescer.enqueue(kind, immediate: !self.hasDeliveredPageComponent, merge: { pending, new in
+            return (pending == .component || new == .component) ? .component : .relayout
+        })
     }
 
     private func performPageUpdate(_ kind: PendingPageUpdate) {
-        self.lastPageUpdateAt = CACurrentMediaTime()
         switch kind {
         case .relayout:
             self.performRelayoutPage()
@@ -877,8 +850,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     private func updatePageComponent(transition: ComponentTransition = .immediate, force: Bool = false) {
         if force || !transition.animation.isImmediate {
             //mycode force/animated 直接执行并清 pending，避免丢 transition；pending 的需求已被这次更新吸收
-            self.pendingPageUpdate = nil
-            self.lastPageUpdateAt = CACurrentMediaTime()
+            self.pageUpdateCoalescer.noteExternalDelivery()
             self.hasDeliveredPageComponent = true
             self.performUpdatePageComponent(transition: transition)
             return

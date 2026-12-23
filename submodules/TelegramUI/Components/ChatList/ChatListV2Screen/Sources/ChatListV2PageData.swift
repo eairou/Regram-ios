@@ -187,13 +187,11 @@ final class ChatListV2PageData {
     let dataReady = ValuePromise<Bool>(false, ignoreRepeated: true)
     /// The window requests: one on its way blocks the next until its view arrives (`ChatListV2RequestTracker`).
     private var requests: ChatListV2RequestTracker<Request>
-    //mycode 主线程侧 latest-wins 合并状态（只在主线程读写）：更新是全量快照、丢中间帧不丢信息。收消息突发时过期 apply 原本在主队列排队逐个全量 diff，是后台切回连卡/滑不动的机制；入槽只覆盖 pending 槽（极廉价），apply 只在 flush 时读最新。throttle 不是 debounce：安静期首帧零延迟，突发期后续帧压到窗口末，延迟有界
-    private var pendingUpdate: (update: ChatListV2PageUpdate, request: Request)?
-    private var pendingDroppedCount = 0
-    private var lastDeliveredAt: CFTimeInterval = 0.0
+    //mycode 更新是全量快照、丢中间帧不丢信息，用共用合并器 latest-wins 投递：收消息突发时过期 apply 不再在主队列排队逐个全量 diff
     private var lastDeliveredRequest: Request?
-    private var flushScheduled = false
-    private static let coalesceWindow: CFTimeInterval = 0.033
+    private lazy var coalescer = LatestWinsCoalescer<(update: ChatListV2PageUpdate, request: Request)> { [weak self] value, dropped in
+        self?.deliver(value.update, request: value.request, dropped: dropped)
+    }
     var isRequestPending: Bool {
         return self.requests.isPending
     }
@@ -541,46 +539,12 @@ final class ChatListV2PageData {
         })
     }
 
-    //mycode 入槽：首帧（dataReady 决定 root 何时显示）、窗口请求变化（翻窗/切文件夹/unreadOnly，翻窗帧被压会让飞行撞数组端）、窗口已过时立即投递并丢弃更旧 pending；其余只覆盖槽并排一次 flush
+    //mycode 入槽：首帧（dataReady 决定 root 何时显示）、窗口请求变化（翻窗/切文件夹/unreadOnly，翻窗帧被压会让飞行撞数组端）立即投递；其余交给合并器压到窗口末
     private func enqueue(_ update: ChatListV2PageUpdate, request: Request) {
-        let now = CACurrentMediaTime()
-        if self.current == nil || request != self.lastDeliveredRequest || now - self.lastDeliveredAt >= Self.coalesceWindow {
-            self.pendingUpdate = nil
-            self.pendingDroppedCount = 0
-            self.deliver(update, request: request, dropped: 0)
-            return
-        }
-        if self.pendingUpdate != nil {
-            self.pendingDroppedCount += 1
-        }
-        self.pendingUpdate = (update, request)
-        if !self.flushScheduled {
-            self.flushScheduled = true
-            let delay = Self.coalesceWindow - (now - self.lastDeliveredAt)
-            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                guard let self else {
-                    return
-                }
-                self.flushScheduled = false
-                guard let pending = self.pendingUpdate else {
-                    return
-                }
-                //mycode bypass 投递后旧定时器可能提前醒：没到窗口就重新入槽排下一次 flush，不提前投
-                if CACurrentMediaTime() - self.lastDeliveredAt < Self.coalesceWindow {
-                    self.pendingUpdate = nil
-                    self.enqueue(pending.update, request: pending.request)
-                    return
-                }
-                let dropped = self.pendingDroppedCount
-                self.pendingUpdate = nil
-                self.pendingDroppedCount = 0
-                self.deliver(pending.update, request: pending.request, dropped: dropped)
-            }
-        }
+        self.coalescer.enqueue((update, request), immediate: self.current == nil || request != self.lastDeliveredRequest)
     }
 
     private func deliver(_ deliveredUpdate: ChatListV2PageUpdate, request: Request, dropped: Int) {
-        self.lastDeliveredAt = CACurrentMediaTime()
         self.lastDeliveredRequest = request
         //mycode 合并掉中间帧时 isAnimated 是相对被丢帧算的，强制关动画，避免数据流量误触发行移动画；current 只在真正投递时更新，保持与列表实际行一致
         let update = dropped > 0 && deliveredUpdate.isAnimated ? ChatListV2PageUpdate(items: deliveredUpdate.items, entries: deliveredUpdate.entries, preloadItems: deliveredUpdate.preloadItems, chatIndices: deliveredUpdate.chatIndices, hasLater: deliveredUpdate.hasLater, hasEarlier: deliveredUpdate.hasEarlier, emptyState: deliveredUpdate.emptyState, isAnimated: false, topFillColor: deliveredUpdate.topFillColor) : deliveredUpdate
