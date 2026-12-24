@@ -19,7 +19,7 @@ import WalletContext
 import NewsFeedSupport
 import PeerInfoData
 
-//mycode 设置页两组折叠状态（仅主线程读写）：Telegram 组（高级版/企业版/我的星星/向我们提问/常见问题/功能）与更多组（书签/联系人/最近通话/我的资料/更改头像/设置用户名/ID），默认收起，点入口展开/收起
+//mycode 设置页两组折叠状态（仅主线程读写）：Telegram 组（高级版/企业版/我的星星/向我们提问/常见问题/功能）与帐号相关设置组（添加表情符号/添加帐号/书签/联系人/最近通话/我的资料/更改头像/设置用户名/ID），默认收起，点入口展开/收起
 private var rgSettingsTelegramExpanded = false
 private var rgSettingsMoreExpanded = false
 
@@ -80,7 +80,8 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
         displayProfileColor = false
     }
     
-    if displaySetStatus {
+    //mycode 添加表情符号在帐号相关设置组里，收起时不出现
+    if rgSettingsMoreExpanded && displaySetStatus {
         items[.edit]!.append(PeerInfoScreenActionItem(id: 0, text: setStatusTitle, icon: UIImage(bundleImageName: hasEmojiStatus ? "Settings/EditEmojiStatus" : "Settings/SetEmojiStatus"), action: {
             interaction.openSettings(.emojiStatus)
         }))
@@ -192,10 +193,12 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
 //                interaction.openSettings(.addAccount)
 //            }))
         }
-        // MARK: Regram
-        items[.accounts]!.append(PeerInfoScreenActionItem(id: 1000, text: presentationData.strings.Settings_AddAccount, icon: PresentationResourcesItemList.plusIconImage(presentationData.theme), action: {
-            interaction.openSettings(.addAccount)
-        }))
+        //mycode 添加帐号在帐号相关设置组里；已有其它帐号保持显示，方便切换
+        if rgSettingsMoreExpanded {
+            items[.accounts]!.append(PeerInfoScreenActionItem(id: 1000, text: presentationData.strings.Settings_AddAccount, icon: PresentationResourcesItemList.plusIconImage(presentationData.theme), action: {
+                interaction.openSettings(.addAccount)
+            }))
+        }
         
         if rgSettingsMoreExpanded {
         items[.myProfile]!.append(PeerInfoScreenDisclosureItem(id: 0, text: presentationData.strings.Settings_MyProfile, icon: PresentationResourcesSettings.myProfile, action: {
@@ -301,8 +304,8 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 1, text: presentationData.strings.Settings_SavedMessages, icon: PresentationResourcesSettings.savedMessages, action: {
         interaction.openSettings(.savedMessages)
     }))
-    //mycode 更多组入口：书签/联系人/最近通话/我的资料/更改头像/设置用户名/ID 收在这里，点开才显示
-    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 2000, label: .text(rgSettingsMoreExpanded ? "收起" : "展开"), text: presentationData.strings.Common_More, icon: PresentationResourcesSettings.savedMessages, action: {
+    //mycode 帐号相关设置组入口：添加表情符号/添加帐号/书签/联系人/最近通话/我的资料/更改头像/设置用户名/ID 收在这里，点开才显示
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 2000, label: .text(rgSettingsMoreExpanded ? "收起" : "展开"), text: "帐号相关设置", icon: PresentationResourcesSettings.savedMessages, action: {
         rgSettingsMoreExpanded.toggle()
         interaction.requestLayout(true)
     }))

@@ -25,7 +25,7 @@ enum SettingsRowAction {
     case dismissSuggestion(ServerProvidedSuggestion)
     case openBot(AttachMenuBot)
     case copyProfileId(String) // MARK: Regram
-    //mycode 折叠组开关，参数 true 是 Telegram 组、false 是更多组
+    //mycode 折叠组开关，参数 true 是 Telegram 组、false 是帐号相关设置组
     case toggleGroup(Bool)
 }
 
@@ -270,7 +270,7 @@ enum SettingsRowBuilder {
                     cardRows.append(ProfileScreenComponent.disclosureRow(id: "rgTelegramGroup", icon: PresentationResourcesSettings.premium, title: "Telegram", value: .text(expanded ? "收起" : "展开"), rowsContext: c, contents: &contents))
                 case let .rgMoreGroup(expanded):
                     actions["rgMoreGroup"] = .toggleGroup(false)
-                    cardRows.append(ProfileScreenComponent.disclosureRow(id: "rgMoreGroup", icon: PresentationResourcesSettings.savedMessages, title: strings.Common_More, value: .text(expanded ? "收起" : "展开"), rowsContext: c, contents: &contents))
+                    cardRows.append(ProfileScreenComponent.disclosureRow(id: "rgMoreGroup", icon: PresentationResourcesSettings.savedMessages, title: "帐号相关设置", value: .text(expanded ? "收起" : "展开"), rowsContext: c, contents: &contents))
                 }
             }
             if !cardRows.isEmpty {

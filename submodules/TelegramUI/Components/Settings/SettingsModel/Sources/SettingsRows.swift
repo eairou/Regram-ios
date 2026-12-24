@@ -136,7 +136,7 @@ public enum SettingsRow: Equatable {
     case askQuestion
     case faq
     case features
-    //mycode 两组折叠入口：Telegram 组与更多组，expanded 决定组内行是否出现
+    //mycode 两组折叠入口：Telegram 组与帐号相关设置组，expanded 决定组内行是否出现
     case rgTelegramGroup(expanded: Bool)
     case rgMoreGroup(expanded: Bool)
 }
@@ -197,13 +197,14 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     var rows: [SettingsSection: [SettingsRow]] = [:]
 
     var edit: [SettingsRow] = []
-    if f.isPremium {
+    //mycode 添加表情符号在帐号相关设置组里，收起时不出现
+    if f.rgMoreExpanded && f.isPremium {
         edit.append(.setEmojiStatus(hasStatus: f.hasEmojiStatus))
     }
     if f.showProfileColor ?? f.isPremium { // MARK: Regram — allow local Premium emoji status while gating profile color separately.
         edit.append(.profileColor)
     }
-    //mycode 更改头像/设置用户名/ID 在更多组里，收起时不出现
+    //mycode 更改头像/设置用户名/ID 在帐号相关设置组里，收起时不出现
     if f.rgMoreExpanded {
         edit.append(.photo(hasPhoto: f.hasPhoto))
         if !f.hasUsername {
@@ -218,10 +219,13 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     if let suggestion = f.suggestion {
         rows[.phone] = [.suggestion(suggestion)]
     }
-    if !f.otherAccounts.isEmpty || f.alwaysShowAddAccount { // MARK: Regram
-        rows[.accounts] = f.otherAccounts.map(SettingsRow.account) + [.addAccount]
+    //mycode 添加帐号在帐号相关设置组里；已有其它帐号保持显示，方便切换
+    var accountRows = f.otherAccounts.map(SettingsRow.account)
+    if f.rgMoreExpanded && (!f.otherAccounts.isEmpty || f.alwaysShowAddAccount) { // MARK: Regram
+        accountRows.append(.addAccount)
     }
-    //mycode 我的资料在更多组里
+    rows[.accounts] = accountRows
+    //mycode 我的资料在帐号相关设置组里
     rows[.myProfile] = f.rgMoreExpanded ? [.myProfile] : []
     if f.walletAvailable {
         rows[.wallet] = [.wallet(showsBalance: (f.walletBalanceNano ?? 0) > settingsWalletBalanceThreshold)]
@@ -235,7 +239,7 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     rows[.apps] = f.bots.map(SettingsRow.bot)
 
     var shortcuts: [SettingsRow] = [.savedMessages]
-    //mycode 更多组入口，组内行（书签/联系人/最近通话）展开才出现
+    //mycode 帐号相关设置组入口，组内行（书签/联系人/最近通话）展开才出现
     shortcuts.append(.rgMoreGroup(expanded: f.rgMoreExpanded))
     if f.rgMoreExpanded && f.showBookmarks { // MARK: Regram
         shortcuts.append(.messageBookmarks)

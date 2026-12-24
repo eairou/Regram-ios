@@ -165,8 +165,12 @@ final class SettingsModelTests: XCTestCase {
 
     //mycode 两组默认收起：组内行不出现，只剩入口行
     func testGroupsCollapsedByDefault() {
-        let f = SettingsFacts()
-        XCTAssertEqual(self.rows(f, in: .edit), [])
+        var f = SettingsFacts()
+        f.isPremium = true
+        f.alwaysShowAddAccount = true
+        f.otherAccounts = [SettingsAccount(id: 7, unread: 3)]
+        XCTAssertEqual(self.rows(f, in: .edit), [.profileColor])
+        XCTAssertEqual(self.rows(f, in: .accounts), [.account(SettingsAccount(id: 7, unread: 3))])
         XCTAssertEqual(self.rows(f, in: .myProfile), [])
         XCTAssertEqual(self.rows(f, in: .support), [])
         XCTAssertTrue(self.rows(f, in: .shortcuts).contains(.rgMoreGroup(expanded: false)))
