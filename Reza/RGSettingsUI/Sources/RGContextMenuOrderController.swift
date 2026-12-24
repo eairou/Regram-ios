@@ -146,6 +146,9 @@ private func rgContextMenuItemTitle(_ id: RGContextMenuItemId, strings: Presenta
         return strings.Conversation_Unpin
     case .copyLink:
         return strings.Conversation_ContextMenuCopyLink
+    case .forwardLink:
+        // mycode 转发链接
+        return "ContextMenu.ForwardLink".i18n(lang)
     case .saveGif:
         return strings.Conversation_SaveGif
     case .editSticker:

@@ -1483,6 +1483,7 @@
 "AppUpdate.FallbackNotice" = "已通过 Cloudflare 备用源拉取（已通过 SHA-256 校验）。";
 
 "ContextMenu.ForceForward" = "强制转发";
+"ContextMenu.ForwardLink" = "转发链接";
 "ForceForward.Preparing" = "正在拉取受保护媒体以便转发…";
 "ForceForward.Done" = "已重新发送为新消息";
 "ForceForward.DoneSaved" = "已复制并发送到收藏夹";

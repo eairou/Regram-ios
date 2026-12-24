@@ -1490,6 +1490,7 @@ Matching is case-insensitive.";
 "AppUpdate.FallbackNotice" = "Fetched via Cloudflare fallback mirror (SHA-256 verified).";
 
 "ContextMenu.ForceForward" = "Force Forward";
+"ContextMenu.ForwardLink" = "Forward Link";
 "ForceForward.Preparing" = "Preparing protected media for forwarding…";
 "ForceForward.Done" = "Forwarded as new message";
 "ForceForward.DoneSaved" = "Saved copy to Saved Messages";

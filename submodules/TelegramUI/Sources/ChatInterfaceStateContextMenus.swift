@@ -2326,6 +2326,69 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
             // MARK: Regram
             rgCollectLast(.copyLink)
+            // mycode 转发链接：和复制链接同一可用条件，拿到链接后走原有转发的选聊天界面，
+            // 选好后把链接作为文本消息发过去，而不是转发消息本身。
+            rgCollect(.forwardLink, .action(ContextMenuActionItem(text: i18n("ContextMenu.ForwardLink", chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.dismissWithoutContent)
+                var threadMessageId: EngineMessage.Id?
+                if case let .replyThread(replyThreadMessage) = chatPresentationInterfaceState.chatLocation, copyLinkKind != .directMessages {
+                    threadMessageId = replyThreadMessage.effectiveMessageId
+                }
+                let _ = (context.engine.messages.exportMessageLink(peerId: message.id.peerId, messageId: message.id, isThread: threadMessageId != nil)
+                |> map { result -> String? in
+                    switch copyLinkKind {
+                    case .channelMessage:
+                        return result
+                    case .directMessages:
+                        return directMessagesMessageLink(exportedLink: result, messageId: message.id)
+                    }
+                }
+                |> deliverOnMainQueue).startStandalone(next: { link in
+                    guard let link = link else {
+                        return
+                    }
+                    let controller = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows], hasFilters: true, multipleSelection: true, selectForumThreads: true))
+                    // mycode 把链接发到选中的聊天；多选时附言先发、链接后发，和转发附言顺序一致。
+                    let sendLink: ([EnginePeer], Int64?, String?) -> Void = { peers, threadId, comment in
+                        for peer in peers {
+                            var result: [EnqueueMessage] = []
+                            if let comment = comment, !comment.isEmpty {
+                                result.append(.message(text: comment, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+                            }
+                            let linkEntity = MessageTextEntity(range: 0 ..< link.utf16.count, type: .Url)
+                            result.append(.message(text: link, attributes: [TextEntitiesMessageAttribute(entities: [linkEntity])], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+                            let _ = enqueueMessages(account: context.account, peerId: peer.id, messages: result).startStandalone()
+                        }
+                        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                        let text: String
+                        if peers.count == 1, let peer = peers.first {
+                            if peer.id == context.account.peerId {
+                                text = presentationData.strings.Conversation_ForwardTooltip_SavedMessages_One
+                            } else {
+                                let peerName = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder).replacingOccurrences(of: "**", with: "")
+                                text = presentationData.strings.Conversation_ForwardTooltip_Chat_One(peerName).string
+                            }
+                        } else if let peer = peers.first {
+                            let peerName = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder).replacingOccurrences(of: "**", with: "")
+                            text = presentationData.strings.Conversation_ForwardTooltip_ManyChats_One(peerName, "\(peers.count - 1)").string
+                        } else {
+                            text = ""
+                        }
+                        controllerInteraction.displayUndo(.info(title: nil, text: text, timeout: nil, customUndoText: nil))
+                    }
+                    controller.peerSelected = { [weak controller] peer, threadId in
+                        controller?.dismiss()
+                        sendLink([peer], threadId, nil)
+                    }
+                    controller.multiplePeersSelected = { [weak controller] peers, _, messageText, _, _, _ in
+                        controller?.dismiss()
+                        sendLink(peers, nil, messageText.string)
+                    }
+                    controllerInteraction.navigationController()?.pushViewController(controller)
+                })
+            })))
         }
         
         var isUnremovableAction = false

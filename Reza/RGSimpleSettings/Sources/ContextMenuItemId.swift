@@ -41,6 +41,7 @@ public enum RGContextMenuItemId: String, CaseIterable, Hashable {
     case pin
     case stopPoll
     case copyLink
+    case forwardLink // mycode 转发链接
     case saveGif
     case editSticker
     case viewStickerPack
@@ -68,7 +69,7 @@ public enum RGContextMenuItemId: String, CaseIterable, Hashable {
     /// the account actually produces them; diagnostics and wallet actions stay out of this UI.
     public static let standardItems: Set<RGContextMenuItemId> = [
         .reply, .repeatForward, .repeatCopy, .copy, .translate, .speak, .edit, .editHistory, .bookmark, .summarize, .messageScreenshot,
-        .pin, .unpin, .copyLink, .forward, .forwardNoQuote, .saveToCloud, .saveMedia,
+        .pin, .unpin, .copyLink, .forwardLink, .forward, .forwardNoQuote, .saveToCloud, .saveMedia,
         .saveToFiles, .favoriteSticker, .saveStickerToCameraRoll, .saveGif, .viewStickerPack,
         .select, .selectFromUser, .delete, .report, .json, .addFilter, .adSample
     ]
