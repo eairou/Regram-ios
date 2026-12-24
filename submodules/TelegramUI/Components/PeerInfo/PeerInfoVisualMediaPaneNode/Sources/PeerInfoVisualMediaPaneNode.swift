@@ -688,6 +688,7 @@ private final class ItemView: UIView, SparseItemGridView {
 
     //mycode 行被 grid 移除时解绑：可见性复位停媒体拉取/订阅，清引用让节点能释放；此前只清 item、可见性永不复位，浏览越久累积越多
     //mycode 解绑顺序先停可见性再断订阅，避免复位途中又触发一轮拉取
+    //mycode 清引用放最后，前面几步还要用到节点和订阅句柄
     func unbind() {
         self.messageItemNode?.visibility = .none
         self.disposable?.dispose()
