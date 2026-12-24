@@ -24,7 +24,7 @@ private enum RGContextMenuOrderSection: Int32 {
 /// the two together — which is what `RGItemListUIEntry` does — makes reordering animate as a full
 /// rebuild.
 private enum RGContextMenuOrderEntry: ItemListNodeEntry {
-    case item(sortIndex: Int, id: RGContextMenuItemId, title: String, value: Bool)
+    case item(sortIndex: Int, id: RGContextMenuItemId, title: String, value: Bool, submenuValue: Bool, showTitle: String, submenuTitle: String) // mycode 双开关：显示+收进二级
     case info(sortIndex: Int, text: String)
 
     var section: ItemListSectionId {
@@ -33,7 +33,7 @@ private enum RGContextMenuOrderEntry: ItemListNodeEntry {
 
     var sortIndex: Int {
         switch self {
-        case let .item(sortIndex, _, _, _):
+        case let .item(sortIndex, _, _, _, _, _, _):
             return sortIndex
         case let .info(sortIndex, _):
             return sortIndex
@@ -42,7 +42,7 @@ private enum RGContextMenuOrderEntry: ItemListNodeEntry {
 
     var stableId: Int {
         switch self {
-        case let .item(_, id, _, _):
+        case let .item(_, id, _, _, _, _, _):
             // Offset so it can never collide with the info row.
             return 1 + (RGContextMenuItemId.allCases.firstIndex(of: id) ?? 0)
         case .info:
@@ -57,9 +57,12 @@ private enum RGContextMenuOrderEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! RGContextMenuOrderArguments
         switch self {
-        case let .item(_, id, title, value):
+        case let .item(_, id, title, value, submenuValue, showTitle, submenuTitle):
+            // mycode 左开关收进二级，右开关显示
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enableInteractiveChanges: true, enabled: true, isReorderable: true, sectionId: self.section, style: .blocks, updated: { updatedValue in
                 arguments.setValue(id, updatedValue)
+            }, secondaryValue: submenuValue, secondaryTitle: submenuTitle, primaryTitle: showTitle, secondaryUpdated: { updatedValue in
+                arguments.setSubmenuValue(id, updatedValue)
             })
         case let .info(_, text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
@@ -69,9 +72,11 @@ private enum RGContextMenuOrderEntry: ItemListNodeEntry {
 
 private final class RGContextMenuOrderArguments {
     let setValue: (RGContextMenuItemId, Bool) -> Void
+    let setSubmenuValue: (RGContextMenuItemId, Bool) -> Void // mycode 收进二级开关
 
-    init(setValue: @escaping (RGContextMenuItemId, Bool) -> Void) {
+    init(setValue: @escaping (RGContextMenuItemId, Bool) -> Void, setSubmenuValue: @escaping (RGContextMenuItemId, Bool) -> Void) {
         self.setValue = setValue
+        self.setSubmenuValue = setSubmenuValue
     }
 }
 
@@ -208,7 +213,7 @@ private func rgContextMenuOrderEntries(presentationData: PresentationData, order
     var entries: [RGContextMenuOrderEntry] = []
     var index = 0
     for id in order where available.contains(id) {
-        entries.append(.item(sortIndex: index, id: id, title: rgContextMenuItemTitle(id, strings: presentationData.strings), value: RGSimpleSettings.shared.contextMenuItemIsEnabled(id)))
+        entries.append(.item(sortIndex: index, id: id, title: rgContextMenuItemTitle(id, strings: presentationData.strings), value: RGSimpleSettings.shared.contextMenuItemIsEnabled(id), submenuValue: RGSimpleSettings.shared.contextMenuItemIsInSubmenu(id), showTitle: i18n("Settings.ContextMenu.Show", presentationData.strings.rgLanguageCode), submenuTitle: i18n("Settings.ContextMenu.Submenu", presentationData.strings.rgLanguageCode))) // mycode 双开关
         index += 1
     }
     entries.append(.info(sortIndex: index, text: i18n("Settings.ContextMenu.Notice", presentationData.strings.rgLanguageCode)))
@@ -224,6 +229,10 @@ public func rgContextMenuOrderController(context: AccountContext) -> ViewControl
 
     let arguments = RGContextMenuOrderArguments(setValue: { id, value in
         RGSimpleSettings.shared.setContextMenuItemIsEnabled(id, value)
+        statePromise.set(RGSimpleSettings.shared.contextMenuOrder)
+    }, setSubmenuValue: { id, value in
+        // mycode 收进二级开关
+        RGSimpleSettings.shared.setContextMenuItemIsInSubmenu(id, value)
         statePromise.set(RGSimpleSettings.shared.contextMenuOrder)
     })
 
@@ -243,7 +252,7 @@ public func rgContextMenuOrderController(context: AccountContext) -> ViewControl
     controller.setReorderEntry({ (fromIndex: Int, toIndex: Int, entries: [RGContextMenuOrderEntry]) -> Signal<Bool, NoError> in
         var ids: [RGContextMenuItemId] = []
         for entry in entries {
-            if case let .item(_, id, _, _) = entry {
+            if case let .item(_, id, _, _, _, _, _) = entry {
                 ids.append(id)
             }
         }

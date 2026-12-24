@@ -43,8 +43,13 @@ public class ItemListSwitchItem: ListViewItem, ItemListItem {
     let activatedWhileDisabled: () -> Void
     let action: (() -> Void)?
     public let tag: ItemListItemTag?
+    // mycode 可选第二个开关（左），带小标签；nil 时与原来完全一致
+    let secondaryValue: Bool?
+    let secondaryTitle: String?
+    let primaryTitle: String?
+    let secondaryUpdated: ((Bool) -> Void)?
     
-    public init(presentationData: ItemListPresentationData, systemStyle: ItemListSystemStyle = .legacy, icon: UIImage? = nil, title: String, text: String? = nil, textColor: TextColor = .primary, titleBadgeComponent: AnyComponent<Empty>? = nil, value: Bool, type: ItemListSwitchItemNodeType = .regular, enableInteractiveChanges: Bool = true, enabled: Bool = true, displayLocked: Bool = false, disableLeadingInset: Bool = false, maximumNumberOfLines: Int = 1, noCorners: Bool = false, isReorderable: Bool = false, sectionId: ItemListSectionId, style: ItemListStyle, updated: @escaping (Bool) -> Void, activatedWhileDisabled: @escaping () -> Void = {}, action: (() -> Void)? = nil, tag: ItemListItemTag? = nil) {
+    public init(presentationData: ItemListPresentationData, systemStyle: ItemListSystemStyle = .legacy, icon: UIImage? = nil, title: String, text: String? = nil, textColor: TextColor = .primary, titleBadgeComponent: AnyComponent<Empty>? = nil, value: Bool, type: ItemListSwitchItemNodeType = .regular, enableInteractiveChanges: Bool = true, enabled: Bool = true, displayLocked: Bool = false, disableLeadingInset: Bool = false, maximumNumberOfLines: Int = 1, noCorners: Bool = false, isReorderable: Bool = false, sectionId: ItemListSectionId, style: ItemListStyle, updated: @escaping (Bool) -> Void, activatedWhileDisabled: @escaping () -> Void = {}, action: (() -> Void)? = nil, tag: ItemListItemTag? = nil, secondaryValue: Bool? = nil, secondaryTitle: String? = nil, primaryTitle: String? = nil, secondaryUpdated: ((Bool) -> Void)? = nil) {
         self.presentationData = presentationData
         self.systemStyle = systemStyle
         self.icon = icon
@@ -67,6 +72,10 @@ public class ItemListSwitchItem: ListViewItem, ItemListItem {
         self.activatedWhileDisabled = activatedWhileDisabled
         self.action = action
         self.tag = tag
+        self.secondaryValue = secondaryValue
+        self.secondaryTitle = secondaryTitle
+        self.primaryTitle = primaryTitle
+        self.secondaryUpdated = secondaryUpdated
     }
     
     public func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
@@ -162,6 +171,10 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
     private var textNode: TextNode?
     private var switchNode: ASDisplayNode & ItemListSwitchNodeImpl
     private let switchGestureNode: ASDisplayNode
+    // mycode 第二个开关与两个小标签
+    private let secondarySwitchNode: SwitchNode
+    private let secondaryTitleNode: TextNode
+    private let primaryTitleNode: TextNode
     private var disabledOverlayNode: ASDisplayNode?
     
     private var titleBadgeComponentView: ComponentView<Empty>?
@@ -216,6 +229,13 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
         self.highlightedBackgroundNode.isLayerBacked = true
         
         self.switchGestureNode = ASDisplayNode()
+        self.secondarySwitchNode = SwitchNode()
+        self.secondaryTitleNode = TextNode()
+        self.secondaryTitleNode.anchorPoint = CGPoint()
+        self.secondaryTitleNode.isUserInteractionEnabled = false
+        self.primaryTitleNode = TextNode()
+        self.primaryTitleNode.anchorPoint = CGPoint()
+        self.primaryTitleNode.isUserInteractionEnabled = false
         
         self.activateArea = AccessibilityAreaNode()
         
@@ -248,6 +268,9 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
         super.didLoad()
 
         (self.switchNode.view as? UISwitch)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
+        // mycode 第二个开关同样接线
+        (self.secondarySwitchNode.view as? UISwitch)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
+        self.secondarySwitchNode.view.accessibilityElementsHidden = true
         // The row's element (`activateArea`) carries the title, the on/off value and the toggle; the switch itself
         // would be a second, unlabelled element.
         self.switchNode.view.accessibilityElementsHidden = true
@@ -261,7 +284,7 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
         guard let item = self.item, item.isReorderable else {
             return false
         }
-        return !self.switchGestureNode.frame.contains(point)
+        return !self.switchGestureNode.frame.contains(point) && !(self.secondarySwitchNode.supernode != nil && self.secondarySwitchNode.frame.contains(point)) // mycode 第二个开关也不触发拖动
     }
 
     // MARK: Regram — cloning the layer tree loses UISwitch's shape masks and draws a square
@@ -312,6 +335,9 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
     func asyncLayout() -> (_ item: ItemListSwitchItem, _ params: ListViewItemLayoutParams, _ insets: ItemListNeighbors) -> (ListViewItemNodeLayout, (Bool) -> Void) {
         let makeTitleLayout = TextNode.asyncLayout(self.titleNode)
         let makeTextLayout = TextNode.asyncLayout(self.textNode)
+        // mycode 两个开关小标签的 layout
+        let makeSecondaryTitleLayout = TextNode.asyncLayout(self.secondaryTitleNode)
+        let makePrimaryTitleLayout = TextNode.asyncLayout(self.primaryTitleNode)
         
         let currentItem = self.item
         var currentDisabledOverlayNode = self.disabledOverlayNode
@@ -380,11 +406,27 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
             }
             
             // MARK: Regram
-            let titleConstrainedWidth = max(1.0, params.width - leftInset - params.rightInset - (item.maximumNumberOfLines == 1 ? 64.0 : 84.0))
+            let titleConstrainedWidth = max(1.0, params.width - leftInset - params.rightInset - (item.maximumNumberOfLines == 1 ? 64.0 : 84.0) - (item.secondaryValue != nil ? 76.0 : 0.0)) // mycode 双开关时标题让宽
             //
             let (titleLayout, titleApply) = makeTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: item.title, font: titleFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor), backgroundColor: nil, maximumNumberOfLines: item.maximumNumberOfLines, truncationType: .end, constrainedSize: CGSize(width: titleConstrainedWidth, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             
             contentSize.height = max(contentSize.height, titleLayout.size.height + topInset * 2.0)
+            // mycode 双开关行加高，给开关上方小标签留位置
+            var secondaryTitleLayoutAndApply: (TextNodeLayout, () -> TextNode)?
+            var primaryTitleLayoutAndApply: (TextNodeLayout, () -> TextNode)?
+            if item.secondaryValue != nil {
+                contentSize.height = max(contentSize.height, 68.0)
+                let labelFont = Font.regular(11.0)
+                let labelColor = item.presentationData.theme.list.itemSecondaryTextColor
+                if let secondaryTitle = item.secondaryTitle {
+                    let (layout, apply) = makeSecondaryTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: secondaryTitle, font: labelFont, textColor: labelColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: 80.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+                    secondaryTitleLayoutAndApply = (layout, apply)
+                }
+                if let primaryTitle = item.primaryTitle {
+                    let (layout, apply) = makePrimaryTitleLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: primaryTitle, font: labelFont, textColor: labelColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .end, constrainedSize: CGSize(width: 80.0, height: CGFloat.greatestFiniteMagnitude), alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+                    primaryTitleLayoutAndApply = (layout, apply)
+                }
+            }
             
             var textLayoutAndApply: (TextNodeLayout, () -> TextNode)?
             
@@ -591,13 +633,57 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                             switchView.sizeToFit()
                         }
                         let switchSize = switchView.bounds.size
-                        
-                        transition.updateFrame(node: strongSelf.switchNode, frame: CGRect(origin: CGPoint(x: params.width - params.rightInset - switchSize.width - 15.0, y: floor((contentSize.height - switchSize.height) / 2.0)), size: switchSize))
+                        // mycode 双开关时开关下移，上方放小标签
+                        let switchY = item.secondaryValue != nil ? contentSize.height - switchSize.height - 7.0 : floor((contentSize.height - switchSize.height) / 2.0)
+                        transition.updateFrame(node: strongSelf.switchNode, frame: CGRect(origin: CGPoint(x: params.width - params.rightInset - switchSize.width - 15.0, y: switchY), size: switchSize))
                         strongSelf.switchGestureNode.frame = strongSelf.switchNode.frame
                         if switchView.isOn != item.value {
                             switchView.setOn(item.value, animated: animated)
                         }
                         switchView.isUserInteractionEnabled = item.enableInteractiveChanges
+                        // mycode 第二个开关：挂载/摘除、帧、值、主题色、标签
+                        if let secondaryValue = item.secondaryValue, let secondaryView = strongSelf.secondarySwitchNode.view as? UISwitch {
+                            if strongSelf.secondarySwitchNode.supernode == nil {
+                                strongSelf.addSubnode(strongSelf.secondarySwitchNode)
+                                strongSelf.addSubnode(strongSelf.secondaryTitleNode)
+                                strongSelf.addSubnode(strongSelf.primaryTitleNode)
+                            }
+                            if strongSelf.secondarySwitchNode.bounds.size.width.isZero {
+                                secondaryView.sizeToFit()
+                            }
+                            let secondarySize = secondaryView.bounds.size
+                            let secondaryFrame = CGRect(origin: CGPoint(x: strongSelf.switchNode.frame.minX - 12.0 - secondarySize.width, y: switchY), size: secondarySize)
+                            transition.updateFrame(node: strongSelf.secondarySwitchNode, frame: secondaryFrame)
+                            if secondaryView.isOn != secondaryValue {
+                                secondaryView.setOn(secondaryValue, animated: animated)
+                            }
+                            secondaryView.isUserInteractionEnabled = item.enableInteractiveChanges
+                            // mycode 显示关时收纳开关淡显，但仍可预设
+                            strongSelf.secondarySwitchNode.alpha = item.value ? 1.0 : 0.4
+                            strongSelf.secondarySwitchNode.frameColor = item.presentationData.theme.list.itemSwitchColors.frameColor
+                            strongSelf.secondarySwitchNode.contentColor = item.presentationData.theme.list.itemSwitchColors.contentColor
+                            strongSelf.secondarySwitchNode.handleColor = item.presentationData.theme.list.itemSwitchColors.handleColor
+                            strongSelf.secondarySwitchNode.positiveContentColor = item.presentationData.theme.list.itemSwitchColors.positiveColor
+                            strongSelf.secondarySwitchNode.negativeContentColor = item.presentationData.theme.list.itemSwitchColors.negativeColor
+                            if let (labelLayout, labelApply) = secondaryTitleLayoutAndApply {
+                                let _ = labelApply()
+                                strongSelf.secondaryTitleNode.isHidden = false
+                                strongSelf.secondaryTitleNode.frame = CGRect(origin: CGPoint(x: secondaryFrame.midX - labelLayout.size.width / 2.0, y: 5.0), size: labelLayout.size)
+                            } else {
+                                strongSelf.secondaryTitleNode.isHidden = true
+                            }
+                            if let (labelLayout, labelApply) = primaryTitleLayoutAndApply {
+                                let _ = labelApply()
+                                strongSelf.primaryTitleNode.isHidden = false
+                                strongSelf.primaryTitleNode.frame = CGRect(origin: CGPoint(x: strongSelf.switchNode.frame.midX - labelLayout.size.width / 2.0, y: 5.0), size: labelLayout.size)
+                            } else {
+                                strongSelf.primaryTitleNode.isHidden = true
+                            }
+                        } else if strongSelf.secondarySwitchNode.supernode != nil {
+                            strongSelf.secondarySwitchNode.removeFromSupernode()
+                            strongSelf.secondaryTitleNode.removeFromSupernode()
+                            strongSelf.primaryTitleNode.removeFromSupernode()
+                        }
                     }
                     strongSelf.switchGestureNode.isHidden = item.enableInteractiveChanges && item.enabled
                     
@@ -754,7 +840,12 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
     @objc private func switchValueChanged(_ switchView: UISwitch) {
         if let item = self.item {
             let value = switchView.isOn
-            item.updated(value)
+            // mycode 区分两个开关
+            if switchView === (self.secondarySwitchNode.view as? UISwitch) {
+                item.secondaryUpdated?(value)
+            } else {
+                item.updated(value)
+            }
         }
     }
     
