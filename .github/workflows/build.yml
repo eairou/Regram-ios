@@ -15,6 +15,14 @@ concurrency:
 
 jobs:
   build:
+    # mycode 主构建复制 3 份并行排队，提高排上 xcode-27 机器的概率；
+    # 哪份先构建成功用哪份的产物，其余手动取消。fail-fast 关掉，
+    # 一份排队被取消或失败不要连带取消另外两份。
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2, 3]
+    name: build (${{ matrix.copy }})
     runs-on: xcode-27
     timeout-minutes: 360
     steps:
@@ -95,15 +103,18 @@ jobs:
       - name: Upload the IPA file
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
+          # mycode 三份复制的 artifact 名字带编号区分，避免同名冲突；
+          # archive: false 时 name 被忽略、文件名即 artifact 名，三份
+          # 同名 IPA 会冲突，所以改回默认 zip，包内 IPA 文件名不变。
+          name: reza-ipa-${{ matrix.copy }}
           path: build/artifacts/*.ipa
-          archive: false
           if-no-files-found: error
           retention-days: 14
 
       - name: Upload package verification report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: package-verification
+          name: package-verification-${{ matrix.copy }}
           path: build-input/ci/BUILD-MANIFEST.json
           if-no-files-found: error
           retention-days: 14
