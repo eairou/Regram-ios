@@ -33,17 +33,22 @@ final class SettingsScreenComponent: Component {
     let presentationData: PresentationData
     let rgFeatureShowCallsTab: Bool // MARK: Regram
     let rgRevision: Int // MARK: Regram
+    //mycode 设置页两组折叠状态
+    let rgTelegramExpanded: Bool
+    let rgMoreExpanded: Bool
 
-    init(context: AccountContext, data: PeerInfoScreenData?, presentationData: PresentationData, rgFeatureShowCallsTab: Bool = false, rgRevision: Int = 0) {
+    init(context: AccountContext, data: PeerInfoScreenData?, presentationData: PresentationData, rgFeatureShowCallsTab: Bool = false, rgRevision: Int = 0, rgTelegramExpanded: Bool = false, rgMoreExpanded: Bool = false) {
         self.context = context
         self.data = data
         self.presentationData = presentationData
         self.rgFeatureShowCallsTab = rgFeatureShowCallsTab
         self.rgRevision = rgRevision
+        self.rgTelegramExpanded = rgTelegramExpanded
+        self.rgMoreExpanded = rgMoreExpanded
     }
 
     static func ==(lhs: SettingsScreenComponent, rhs: SettingsScreenComponent) -> Bool {
-        return lhs.context === rhs.context && lhs.data === rhs.data && lhs.presentationData === rhs.presentationData && lhs.rgFeatureShowCallsTab == rhs.rgFeatureShowCallsTab && lhs.rgRevision == rhs.rgRevision
+        return lhs.context === rhs.context && lhs.data === rhs.data && lhs.presentationData === rhs.presentationData && lhs.rgFeatureShowCallsTab == rhs.rgFeatureShowCallsTab && lhs.rgRevision == rhs.rgRevision && lhs.rgTelegramExpanded == rhs.rgTelegramExpanded && lhs.rgMoreExpanded == rhs.rgMoreExpanded
     }
 
     final class View: UIView, ProfilePageCoreHost {
@@ -292,7 +297,7 @@ final class SettingsScreenComponent: Component {
                 var contents = self.rowContents
                 self.loadBotIcons(data.globalSettings?.bots ?? [], context: component.context)
                 let logoutTitle = component.presentationData.strings.Settings_Context_Logout
-                let rows = SettingsRowBuilder.build(sections: settingsSections(settingsFacts(data: data, context: component.context, rgFeatureShowCallsTab: component.rgFeatureShowCallsTab)), data: data, context: component.context, presentationData: component.presentationData, rowsContext: rowsContext, botIcons: self.botIcons, openFaq: { [weak self] anchor in
+                let rows = SettingsRowBuilder.build(sections: settingsSections(settingsFacts(data: data, context: component.context, rgFeatureShowCallsTab: component.rgFeatureShowCallsTab, rgTelegramExpanded: component.rgTelegramExpanded, rgMoreExpanded: component.rgMoreExpanded)), data: data, context: component.context, presentationData: component.presentationData, rowsContext: rowsContext, botIcons: self.botIcons, openFaq: { [weak self] anchor in
                     self?.controller?.openFaq(anchor: anchor)
                 }, accountInteraction: { accountId in
                     // Today's account row's swipe: Log Out, which confirms first.

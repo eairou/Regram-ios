@@ -19,6 +19,10 @@ import WalletContext
 import NewsFeedSupport
 import PeerInfoData
 
+//mycode 设置页两组折叠状态（仅主线程读写）：Telegram 组（高级版/企业版/我的星星/向我们提问/常见问题/功能）与更多组（书签/联系人/最近通话/我的资料/更改头像/设置用户名/ID），默认收起，点入口展开/收起
+private var rgSettingsTelegramExpanded = false
+private var rgSettingsMoreExpanded = false
+
 enum SettingsSection: Int, CaseIterable {
     case edit
     case phone
@@ -87,18 +91,20 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
         }))
     }
     
+    if rgSettingsMoreExpanded {
     items[.edit]!.append(PeerInfoScreenActionItem(id: 2, text: setPhotoTitle, icon: UIImage(bundleImageName: "Settings/SetAvatar"), action: {
         interaction.openSettings(.avatar)
     }))
+    }
     
-    if let peer = data.peer, (peer.addressName ?? "").isEmpty {
+    if rgSettingsMoreExpanded, let peer = data.peer, (peer.addressName ?? "").isEmpty {
         items[.edit]!.append(PeerInfoScreenActionItem(id: 3, text: presentationData.strings.Settings_SetUsername, icon: UIImage(bundleImageName: "Settings/SetUsername"), action: {
             interaction.openSettings(.username)
         }))
     }
     
     // MARK: Regram
-    if showProfileId {
+    if rgSettingsMoreExpanded && showProfileId {
         var idText = ""
         
         if let peer = data.peer {
@@ -191,9 +197,11 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
             interaction.openSettings(.addAccount)
         }))
         
+        if rgSettingsMoreExpanded {
         items[.myProfile]!.append(PeerInfoScreenDisclosureItem(id: 0, text: presentationData.strings.Settings_MyProfile, icon: PresentationResourcesSettings.myProfile, action: {
             interaction.openSettings(.profile)
         }))
+        }
 
         if WalletConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 }).isAvailable {
             let balanceText: NSAttributedString
@@ -293,6 +301,12 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 1, text: presentationData.strings.Settings_SavedMessages, icon: PresentationResourcesSettings.savedMessages, action: {
         interaction.openSettings(.savedMessages)
     }))
+    //mycode 更多组入口：书签/联系人/最近通话/我的资料/更改头像/设置用户名/ID 收在这里，点开才显示
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 2000, label: .text(rgSettingsMoreExpanded ? "收起" : "展开"), text: presentationData.strings.Common_More, icon: PresentationResourcesSettings.savedMessages, action: {
+        rgSettingsMoreExpanded.toggle()
+        interaction.requestLayout(true)
+    }))
+    if rgSettingsMoreExpanded {
     // MARK: Regram — keep the local message index next to Saved Messages.
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 100, text: "Bookmarks.Title".i18n(presentationData.strings.rgLanguageCode), icon: PresentationResourcesSettings.messageBookmarks, action: { // MARK: Regram
         interaction.openSettings(.messageBookmarks)
@@ -315,6 +329,7 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
         items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 2, text: presentationData.strings.CallSettings_RecentCalls, icon: PresentationResourcesSettings.recentCalls, action: {
             interaction.openSettings(.recentCalls)
         }))
+    }
     }
     
     let devicesLabel: String
@@ -364,15 +379,20 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
         interaction.openSettings(.language)
     }))
     
+    //mycode Telegram 组入口：高级版/企业版/我的星星/向我们提问/常见问题/功能收在这里，点开才显示（TON 与送礼不在组内，保持原样）
+    items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 2001, label: .text(rgSettingsTelegramExpanded ? "收起" : "展开"), text: "Telegram", icon: PresentationResourcesSettings.premium, action: {
+        rgSettingsTelegramExpanded.toggle()
+        interaction.requestLayout(true)
+    }))
     let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
     let isPremiumDisabled = premiumConfiguration.isPremiumDisabled
-    if !isPremiumDisabled || context.isPremium {
+    if rgSettingsTelegramExpanded && (!isPremiumDisabled || context.isPremium) {
         items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 100, label: .text(""), text: presentationData.strings.Settings_Premium, icon: PresentationResourcesSettings.premium, action: {
             interaction.openSettings(.premium)
         }))
     }
     if let balance = rgLocalGiftBalance(context: context).map({ StarsAmount(value: $0, nanos: 0) }) ?? data.starsState?.balance { // MARK: Regram
-        if !isPremiumDisabled || abs(balance.value) > 0 {
+        if rgSettingsTelegramExpanded && (!isPremiumDisabled || abs(balance.value) > 0) {
             let balanceText: NSAttributedString
             if abs(balance.value) > 0 {
                 let formattedLabel = formatStarsAmountText(balance, dateTimeFormat: presentationData.dateTimeFormat)
@@ -405,7 +425,7 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
             }))
         }
     }
-    if !isPremiumDisabled || context.isPremium {
+    if rgSettingsTelegramExpanded && (!isPremiumDisabled || context.isPremium) {
         items[.payment]!.append(PeerInfoScreenDisclosureItem(id: 104, label: .text(""), additionalBadgeLabel: nil, text: presentationData.strings.Settings_Business, icon: PresentationResourcesSettings.business, action: {
             interaction.openSettings(.businessSetup)
         }))
@@ -431,6 +451,7 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
         }
     }
     
+    if rgSettingsTelegramExpanded {
     items[.support]!.append(PeerInfoScreenDisclosureItem(id: 0, text: presentationData.strings.Settings_Support, icon: PresentationResourcesSettings.support, action: {
         interaction.openSettings(.support)
     }))
@@ -440,6 +461,7 @@ func settingsItems(showProfileId: Bool, data: PeerInfoScreenData?, context: Acco
     items[.support]!.append(PeerInfoScreenDisclosureItem(id: 2, text: presentationData.strings.Settings_Tips, icon: PresentationResourcesSettings.tips, action: {
         interaction.openSettings(.tips)
     }))
+    }
     
     var result: [(AnyHashable, [PeerInfoScreenItem])] = []
     for section in SettingsSection.allCases {

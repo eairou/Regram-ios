@@ -136,6 +136,9 @@ public enum SettingsRow: Equatable {
     case askQuestion
     case faq
     case features
+    //mycode 两组折叠入口：Telegram 组与更多组，expanded 决定组内行是否出现
+    case rgTelegramGroup(expanded: Bool)
+    case rgMoreGroup(expanded: Bool)
 }
 
 /// What the Settings list's rows depend on, as plain values (from `PeerInfoScreenData` and its `globalSettings`, the
@@ -178,6 +181,9 @@ public struct SettingsFacts: Equatable {
     public var hideSendGift: Bool = false
     public var profileIdText: String? = nil
     public var alwaysShowAddAccount: Bool = false
+    //mycode 两组折叠状态，默认收起
+    public var rgTelegramExpanded: Bool = false
+    public var rgMoreExpanded: Bool = false
 
     public init() {
     }
@@ -197,12 +203,15 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     if f.showProfileColor ?? f.isPremium { // MARK: Regram — allow local Premium emoji status while gating profile color separately.
         edit.append(.profileColor)
     }
-    edit.append(.photo(hasPhoto: f.hasPhoto))
-    if !f.hasUsername {
-        edit.append(.setUsername)
-    }
-    if let profileIdText = f.profileIdText { // MARK: Regram
-        edit.append(.profileId(profileIdText))
+    //mycode 更改头像/设置用户名/ID 在更多组里，收起时不出现
+    if f.rgMoreExpanded {
+        edit.append(.photo(hasPhoto: f.hasPhoto))
+        if !f.hasUsername {
+            edit.append(.setUsername)
+        }
+        if let profileIdText = f.profileIdText { // MARK: Regram
+            edit.append(.profileId(profileIdText))
+        }
     }
     rows[.edit] = edit
 
@@ -212,7 +221,8 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     if !f.otherAccounts.isEmpty || f.alwaysShowAddAccount { // MARK: Regram
         rows[.accounts] = f.otherAccounts.map(SettingsRow.account) + [.addAccount]
     }
-    rows[.myProfile] = [.myProfile]
+    //mycode 我的资料在更多组里
+    rows[.myProfile] = f.rgMoreExpanded ? [.myProfile] : []
     if f.walletAvailable {
         rows[.wallet] = [.wallet(showsBalance: (f.walletBalanceNano ?? 0) > settingsWalletBalanceThreshold)]
     }
@@ -225,17 +235,19 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
     rows[.apps] = f.bots.map(SettingsRow.bot)
 
     var shortcuts: [SettingsRow] = [.savedMessages]
-    if f.showBookmarks { // MARK: Regram
+    //mycode 更多组入口，组内行（书签/联系人/最近通话）展开才出现
+    shortcuts.append(.rgMoreGroup(expanded: f.rgMoreExpanded))
+    if f.rgMoreExpanded && f.showBookmarks { // MARK: Regram
         shortcuts.append(.messageBookmarks)
     }
     let showContacts = f.showContactsRow ?? f.newsFeedEnabled
-    if showContacts && f.showContactsRow != nil { // MARK: Regram — keep Contacts before Recent Calls as in Reza settings.
+    if f.rgMoreExpanded && showContacts && f.showContactsRow != nil { // MARK: Regram — keep Contacts before Recent Calls as in Reza settings.
         shortcuts.append(.contacts(warning: f.contactsWarning))
     }
-    if f.showRecentCallsRow {
+    if f.rgMoreExpanded && f.showRecentCallsRow {
         shortcuts.append(.recentCalls)
     }
-    if showContacts && f.showContactsRow == nil {
+    if f.rgMoreExpanded && showContacts && f.showContactsRow == nil {
         shortcuts.append(.contacts(warning: f.contactsWarning))
     }
     shortcuts.append(.devices(settingsDevicesLabel(otherSessions: f.otherSessionsCount, qrLoginEnabled: f.qrLoginEnabled)))
@@ -244,18 +256,19 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
 
     rows[.advanced] = [.notifications(warning: f.notificationsWarning), .privacy, .dataAndStorage, .appearance, .powerSaving(isOn: f.powerSavingOn), .language]
 
-    var payment: [SettingsRow] = []
+    //mycode Telegram 组入口，高级版/我的星星/企业版展开才出现（TON 与送礼不在组内）
+    var payment: [SettingsRow] = [.rgTelegramGroup(expanded: f.rgTelegramExpanded)]
     let showsPremium = !f.premiumDisabled || f.contextIsPremium
-    if showsPremium {
+    if f.rgTelegramExpanded && showsPremium {
         payment.append(.premium)
     }
-    if let starsValue = f.starsValue, !f.premiumDisabled || starsValue != 0 {
+    if f.rgTelegramExpanded, let starsValue = f.starsValue, !f.premiumDisabled || starsValue != 0 {
         payment.append(.stars(showsBalance: starsValue != 0))
     }
     if let tonValue = f.tonValue, tonValue != 0 {
         payment.append(.ton)
     }
-    if showsPremium {
+    if f.rgTelegramExpanded && showsPremium {
         payment.append(.business)
     }
     if !f.hideSendGift, f.starsValue != nil, !f.premiumDisabled || f.starsIsPositive {
@@ -271,7 +284,8 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
         extra.append(.watch)
     }
     rows[.extra] = extra
-    rows[.support] = [.askQuestion, .faq, .features]
+    //mycode 向我们提问/常见问题/功能在 Telegram 组里
+    rows[.support] = f.rgTelegramExpanded ? [.askQuestion, .faq, .features] : []
 
     return SettingsSection.allCases.compactMap { section in
         guard let sectionRows = rows[section], !sectionRows.isEmpty else {
