@@ -686,12 +686,13 @@ private final class ItemView: UIView, SparseItemGridView {
         self.buttonNode.frame = CGRect(origin: CGPoint(), size: size)
     }
 
-    //mycode 行被 grid 移除时解绑：可见性复位停媒体拉取/订阅，清引用让节点能释放；此前只清 item、可见性永不复位，浏览越久累积越多
-    //mycode 解绑顺序先停可见性再断订阅，避免复位途中又触发一轮拉取
-    //mycode 清引用放最后，前面几步还要用到节点和订阅句柄
-    //mycode 解绑后节点不再接收可见性回调，复用时由 bind 重新挂上
+    //mycode 行被 grid 移除时真解绑：visibility 不驱动拉取，只复位可见性断不了节点内的订阅，
+    //mycode 必须调节点 unbind 断订阅清引用，再把节点摘下置 nil 让它释放；复用时 bind 会新建节点
     func unbind() {
         self.messageItemNode?.visibility = .none
+        (self.messageItemNode as? ListMessageFileItemNode)?.unbind()
+        self.messageItemNode?.removeFromSupernode()
+        self.messageItemNode = nil
         self.disposable?.dispose()
         self.disposable = nil
         self.item = nil
