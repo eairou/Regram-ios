@@ -659,6 +659,8 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
     
     private var currentPanes: [PeerInfoPaneKey: PeerInfoPaneWrapper] = [:]
     private var pendingPanes: [PeerInfoPaneKey: PeerInfoPendingPane] = [:]
+    //mycode 刚切走的 pane：远跳切换时它还在滑出动画里，同步摘除时只保留这一个，其余远处 pane 立即摘除
+    private var rgAnimatingOutPaneKey: PeerInfoPaneKey?
     private var shouldFadeIn = false
     private var initialStoryFolderId: Int64?
     private var initialGiftCollectionId: Int64?
@@ -933,6 +935,8 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
                     }
                     let switchToKey = availablePanes[updatedIndex]
                     if switchToKey != self.currentPaneKey && self.currentPanes[switchToKey] != nil{
+                        //mycode 记下切走的 pane，同步摘除时只给它留滑出动画
+                        self.rgAnimatingOutPaneKey = self.currentPaneKey
                         self.currentPaneKey = switchToKey
                         self.rgUserSelectedPane = true
                         self.userSwitchedTabs = true
@@ -1337,10 +1341,15 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         }
         
         for (key, pane) in self.pendingPanes {
+            //mycode pane 的 update 可能同步回调重入本方法并摘掉后面的 pane，外层拿的是旧快照，已摘的不再碰
+            guard self.pendingPanes[key] === pane else {
+                continue
+            }
             pane.pane.node.frame = paneFrame
             pane.pane.update(size: paneFrame.size, topInset: effectiveTabsHeight + topInset, sideInset: sideInset, bottomInset: bottomInset, deviceMetrics: deviceMetrics, visibleHeight: visibleHeight, isScrollingLockedAtTop: isScrollingLockedAtTop, expandProgress: expansionFraction, navigationHeight: navigationHeight, presentationData: self.paneLayoutPresentationData(key, presentationData), synchronous: self.currentPaneKey == nil, transition: .immediate)
             
-            if pane.isReady {
+            //mycode update 中重入的内层可能已摘掉或转走这个 pane，外层不能再把它加回 currentPanes
+            if pane.isReady && self.pendingPanes[key] === pane {
                 self.pendingPanes.removeValue(forKey: key)
                 self.currentPanes[key] = pane.pane
             }
@@ -1354,6 +1363,8 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         if let pendingSwitchToPaneKey = self.pendingSwitchToPaneKey, let _ = self.currentPanes[pendingSwitchToPaneKey] {
             self.pendingSwitchToPaneKey = nil
             previousPaneKey = self.currentPaneKey
+            //mycode 记下切走的 pane，同步摘除时只给它留滑出动画
+            self.rgAnimatingOutPaneKey = previousPaneKey
             self.currentPaneKey = pendingSwitchToPaneKey
             updateCurrentPaneStatus = true
             updatedCurrentIndex = availablePanes.firstIndex(of: pendingSwitchToPaneKey)
@@ -1388,6 +1399,10 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         }
         
         for (key, pane) in self.currentPanes {
+            //mycode 重入的内层 update 可能已摘掉这个 pane，外层旧快照不能再把它挂回层级（挂回后不在字典里、永不摘除、订阅一直活着）
+            guard self.currentPanes[key] === pane else {
+                continue
+            }
             // A pager: only the current pane is read; its neighbours are laid out off screen beside it.
             pane.node.accessibilityElementsHidden = key != self.currentPaneKey
             if let index = availablePanes.firstIndex(of: key), let updatedCurrentIndex = updatedCurrentIndex {
@@ -1557,6 +1572,8 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
                             self.rgUserSelectedPane = true
                             self.userSwitchedTabs = true
                             if self.currentPanes[paneKey] != nil {
+                                //mycode 记下切走的 pane，同步摘除时只给它留滑出动画
+                                self.rgAnimatingOutPaneKey = self.currentPaneKey
                                 self.currentPaneKey = paneKey
                                 
                                 if let (size, sideInset, topInset, bottomInset, deviceMetrics, visibleHeight, expansionFraction, presentationData, data, areTabsHidden, disableTabSwitching, navigationHeight) = self.currentParams {
@@ -1623,6 +1640,10 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         }
                 
         for (key, pane) in self.pendingPanes {
+            //mycode 同上：重入内层已摘掉的 pending pane 外层不再同步 update
+            guard self.pendingPanes[key] === pane else {
+                continue
+            }
             pane.pane.node.accessibilityElementsHidden = true
             let paneTransition: ContainedViewLayoutTransition = .immediate
             paneTransition.updateFrame(node: pane.pane.node, frame: paneFrame)
@@ -1650,7 +1671,49 @@ public final class PeerInfoPaneContainerNode: ASDisplayNode, ASGestureRecognizer
         for key in removeKeys {
             self.currentPanes.removeValue(forKey: key)
         }
-        
+
+        //mycode 远处 pane 同步摘除，不再只靠动画完成回调：完成回调一旦丢失（frame 无效时 updateFrame 直接返回不回调、动画被替换等），
+        //mycode isAnimatingOut 永远为 true、后续 update 不再挂回调，pane 就留在字典里每帧被 update、订阅一直活着；pending pane 更是从不按距离摘除，
+        //mycode 快速切过多个标签会把每个邻居都留下来。切换标签时逐个累积重 pane（格子/行/历史订阅），是内存被系统回收闪退的累积源
+        //mycode 只保留当前、左右邻居（滑动切换要用）、待切目标，和正在滑出的那一个（仅动画 update 时保留，下一次立即 update 摘掉）
+        if let currentPaneKey = self.currentPaneKey, let currentIndex = availablePanes.firstIndex(of: currentPaneKey) {
+            var farPendingKeys: [PeerInfoPaneKey] = []
+            for (key, paneNode) in self.pendingPanes {
+                if key == self.pendingSwitchToPaneKey {
+                    continue
+                }
+                if let index = availablePanes.firstIndex(of: key), abs(index - currentIndex) <= 1 {
+                    continue
+                }
+                farPendingKeys.append(key)
+                paneNode.pane.removeFromContainer()
+            }
+            for key in farPendingKeys {
+                self.pendingPanes.removeValue(forKey: key)
+            }
+
+            var farCurrentKeys: [PeerInfoPaneKey] = []
+            for (key, paneNode) in self.currentPanes {
+                if key == self.pendingSwitchToPaneKey {
+                    continue
+                }
+                if let index = availablePanes.firstIndex(of: key), abs(index - currentIndex) <= 1 {
+                    continue
+                }
+                if key == self.rgAnimatingOutPaneKey && transition.isAnimated {
+                    continue
+                }
+                farCurrentKeys.append(key)
+                paneNode.removeFromContainer()
+            }
+            for key in farCurrentKeys {
+                self.currentPanes.removeValue(forKey: key)
+            }
+        }
+        if !transition.isAnimated {
+            self.rgAnimatingOutPaneKey = nil
+        }
+
         if !self.didSetIsReady && data != nil {
             if let currentPaneKey = self.currentPaneKey, let currentPane = self.currentPanes[currentPaneKey] {
                 self.didSetIsReady = true
