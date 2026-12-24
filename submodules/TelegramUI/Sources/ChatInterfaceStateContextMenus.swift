@@ -1092,6 +1092,47 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             rgManaged[id] = item
         }
 
+        // mycode 按用户顺序组装：显示关的隐藏；收进二级的只放本次实际出现且已启用的项，
+        // 消息不支持的操作根本不在 rgManaged 里，不会进二级；二级为空不显示“更多”入口。
+        // “更多”入口放在第一个被收项原本的位置。
+        func rgOrderedActions() -> [ContextMenuItem] {
+            var primary: [ContextMenuItem] = []
+            var submenu: [ContextMenuItem] = []
+            var moreIndex: Int? = nil
+            for id in RGSimpleSettings.shared.contextMenuOrder {
+                guard RGSimpleSettings.shared.contextMenuItemIsEnabled(id), let item = rgManaged[id] else {
+                    continue
+                }
+                if RGSimpleSettings.shared.contextMenuItemIsInSubmenu(id) {
+                    if moreIndex == nil {
+                        moreIndex = primary.count
+                    }
+                    submenu.append(item)
+                } else {
+                    primary.append(item)
+                }
+            }
+            guard !submenu.isEmpty, let insertIndex = moreIndex else {
+                return primary
+            }
+            let submenuItems = submenu
+            let moreItem = ContextMenuItem.action(ContextMenuActionItem(text: "ContextMenu.More".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Customize"), color: theme.contextMenu.primaryColor)
+            }, action: { c, _ in
+                var subItems: [ContextMenuItem] = []
+                subItems.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Common_Back, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Back"), color: theme.contextMenu.primaryColor)
+                }, iconPosition: .left, action: { c, _ in
+                    c?.popItems()
+                })))
+                subItems.append(.separator)
+                subItems.append(contentsOf: submenuItems)
+                c?.pushItems(items: .single(ContextController.Items(content: .list(subItems))))
+            }))
+            primary.insert(moreItem, at: min(insertIndex, primary.count))
+            return primary
+        }
+
         if isSharedMediaPolls && messages.count == 1 {
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.SharedMedia_ViewInChat, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/GoToMessage"), color: theme.actionSheet.primaryTextColor)
@@ -2890,9 +2931,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
 
         // MARK: Regram — apply visibility and order to every managed native/Regram action.
-        let orderedActions = RGSimpleSettings.shared.contextMenuOrder.compactMap { id -> ContextMenuItem? in
-            return RGSimpleSettings.shared.contextMenuItemIsEnabled(id) ? rgManaged[id] : nil
-        }
+        let orderedActions = rgOrderedActions() // mycode 含二级收纳
         actions.insert(contentsOf: orderedActions, at: min(rgManagedAnchor ?? actions.count, actions.count))
         // Removed actions must not leave empty separator rows.
         var cleanedActions: [ContextMenuItem] = []
@@ -3219,9 +3258,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     rgCollectLast(.delete)
                 }
                 // MARK: Regram
-                actions = RGSimpleSettings.shared.contextMenuOrder.compactMap { id in
-                    RGSimpleSettings.shared.contextMenuItemIsEnabled(id) ? rgManaged[id] : nil
-                }
+                actions = rgOrderedActions() // mycode 含二级收纳
             case .businessLinkSetup:
                 actions.removeAll()
                 rgManaged.removeAll()

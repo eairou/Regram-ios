@@ -107,7 +107,7 @@
 
 "Settings.ContextMenu" = "消息菜单";
 "Settings.ContextMenu.Customize" = "自定义菜单";
-"Settings.ContextMenu.Notice" = "关闭后隐藏，长按拖动排序。这里只列出 Reza 的常用操作，以及当前账号实际出现过的其他菜单项，不包含诊断项或空占位。";
+"Settings.ContextMenu.Notice" = "左开关收进“更多”二级菜单，右开关控制显示，关闭后隐藏。长按拖动排序。这里只列出 Reza 的常用操作，以及当前账号实际出现过的其他菜单项。";
 
 
 "Settings.ChatSwipeOptions" = "对话列表滑动选项";
@@ -1484,6 +1484,9 @@
 
 "ContextMenu.ForceForward" = "强制转发";
 "ContextMenu.ForwardLink" = "转发链接";
+"ContextMenu.More" = "更多";
+"Settings.ContextMenu.Show" = "显示";
+"Settings.ContextMenu.Submenu" = "收进二级";
 "ForceForward.Preparing" = "正在拉取受保护媒体以便转发…";
 "ForceForward.Done" = "已重新发送为新消息";
 "ForceForward.DoneSaved" = "已复制并发送到收藏夹";

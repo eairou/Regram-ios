@@ -131,7 +131,7 @@
 
 "Settings.ContextMenu" = "CONTEXT MENU";
 "Settings.ContextMenu.Customize" = "Customize Menu";
-"Settings.ContextMenu.Notice" = "Disabled entries will be available in \"Reza\" sub-menu.";
+"Settings.ContextMenu.Notice" = "Left switch collects into the More submenu, right switch shows or hides. Long-press to reorder.";
 
 
 "Settings.ChatSwipeOptions" = "Chat List Swipe Options";
@@ -1491,6 +1491,9 @@ Matching is case-insensitive.";
 
 "ContextMenu.ForceForward" = "Force Forward";
 "ContextMenu.ForwardLink" = "Forward Link";
+"ContextMenu.More" = "More";
+"Settings.ContextMenu.Show" = "Show";
+"Settings.ContextMenu.Submenu" = "Submenu";
 "ForceForward.Preparing" = "Preparing protected media for forwarding…";
 "ForceForward.Done" = "Forwarded as new message";
 "ForceForward.DoneSaved" = "Saved copy to Saved Messages";
