@@ -42,3 +42,12 @@ jobs:
     with:
       copy: 3
     secrets: inherit
+  # mycode 与三个 mac 构建并列的 linux job，像 CodexBar 一个工作流里
+  # 多种系统并行；轻量跑几秒，不影响 mac 构建的产物和排队。
+  linux:
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Linux
+        run: echo "linux done"
