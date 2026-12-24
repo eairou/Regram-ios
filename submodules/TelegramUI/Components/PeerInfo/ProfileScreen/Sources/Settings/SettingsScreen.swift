@@ -491,7 +491,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         }
     }
 
-    //mycode 折叠组开关后按新行集刷新整页，行集变化走弹簧动画
+    //mycode 折叠组开关后按新行集刷新整页。用 immediate 不用弹簧：新出现的卡片/行 frame 为零，弹簧会让它从页面顶部飞到目标位置，展开 Telegram 时整张卡扫过屏幕就是闪跳
     func rgRefreshAfterGroupToggle() {
         guard let data = self.currentData else {
             return
@@ -499,7 +499,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
         let rows = settingsSections(settingsFacts(data: data, context: self.context, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded))
         self.appliedRowsKey = rows.map { SettingsRowsKey(section: $0.section, rows: $0.rows.map(SettingsRowsKey.kind)) }
-        self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: self.context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded)), transition: .spring(duration: 0.4))
+        self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: self.context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded)), transition: .immediate)
     }
 
     private func rgRefreshRezaStateIfNeeded(force: Bool) {
