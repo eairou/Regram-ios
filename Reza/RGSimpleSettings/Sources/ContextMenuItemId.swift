@@ -59,6 +59,7 @@ public enum RGContextMenuItemId: String, CaseIterable, Hashable {
     case select
     case selectFromUser
     case selectAll
+    case more // mycode “更多”二级入口本身也是一项，可在设置页拖动排序；默认在删除键之前
     case delete
     case json
     case addFilter
@@ -71,7 +72,7 @@ public enum RGContextMenuItemId: String, CaseIterable, Hashable {
         .reply, .repeatForward, .repeatCopy, .copy, .translate, .speak, .edit, .editHistory, .bookmark, .summarize, .messageScreenshot,
         .pin, .unpin, .copyLink, .forwardLink, .forward, .forwardNoQuote, .saveToCloud, .saveMedia,
         .saveToFiles, .favoriteSticker, .saveStickerToCameraRoll, .saveGif, .viewStickerPack,
-        .select, .selectFromUser, .delete, .report, .json, .addFilter, .adSample
+        .select, .selectFromUser, .more, .delete, .report, .json, .addFilter, .adSample // mycode 更多入口常驻设置页，可预先拖好位置
     ]
 
     public var canBeCustomized: Bool {

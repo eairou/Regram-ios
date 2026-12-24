@@ -1094,27 +1094,33 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
 
         // mycode 按用户顺序组装：显示关的隐藏；收进二级的只放本次实际出现且已启用的项，
         // 消息不支持的操作根本不在 rgManaged 里，不会进二级；二级为空不显示“更多”入口。
-        // “更多”入口放在第一个被收项原本的位置。
+        // “更多”入口本身是排序表里的一项（.more，默认在删除键之前），它在表里的位置就是
+        // 它在一级菜单里的位置，可在设置页拖动；与被收项排在哪无关。
         func rgOrderedActions() -> [ContextMenuItem] {
             var primary: [ContextMenuItem] = []
             var submenu: [ContextMenuItem] = []
             var moreIndex: Int? = nil
             for id in RGSimpleSettings.shared.contextMenuOrder {
+                if id == .more {
+                    if moreIndex == nil {
+                        moreIndex = primary.count
+                    }
+                    continue
+                }
                 guard RGSimpleSettings.shared.contextMenuItemIsEnabled(id), let item = rgManaged[id] else {
                     continue
                 }
                 if RGSimpleSettings.shared.contextMenuItemIsInSubmenu(id) {
-                    if moreIndex == nil {
-                        moreIndex = primary.count
-                    }
                     submenu.append(item)
                 } else {
                     primary.append(item)
                 }
             }
-            guard !submenu.isEmpty, let insertIndex = moreIndex else {
+            guard !submenu.isEmpty else {
                 return primary
             }
+            // mycode 排序表经修复后必含 .more；万一缺失就放末尾，不丢入口
+            let insertIndex = moreIndex ?? primary.count
             let submenuItems = submenu
             let moreItem = ContextMenuItem.action(ContextMenuActionItem(text: "ContextMenu.More".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Customize"), color: theme.contextMenu.primaryColor)

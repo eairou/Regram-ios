@@ -174,6 +174,9 @@ private func rgContextMenuItemTitle(_ id: RGContextMenuItemId, strings: Presenta
         return strings.Conversation_ViewInChannel
     case .select:
         return strings.Conversation_ContextMenuSelect
+    case .more:
+        // mycode 与菜单里“更多”入口同一文案
+        return "ContextMenu.More".i18n(lang)
     case .delete:
         return strings.Conversation_ContextMenuDelete
     case .saveStickerToCameraRoll:
