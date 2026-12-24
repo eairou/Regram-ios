@@ -14,19 +14,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # mycode 先跑完的前置 job，像 CodexBar 的 changes 一样先在 ubuntu 上
+  # 轻量跑几秒，三个 mac 构建 job needs 它、等它完成后再排队。
+  prepare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Prepare
+        run: echo "prepare done"
   # mycode 三个分开的构建 job 并行排队，提高排上 xcode-27 机器的概率；
   # 哪份先构建成功用哪份的产物。步骤在 build-one.yml 里只维护一份。
   build-1:
+    needs: prepare
     uses: ./.github/workflows/build-one.yml
     with:
       copy: 1
     secrets: inherit
   build-2:
+    needs: prepare
     uses: ./.github/workflows/build-one.yml
     with:
       copy: 2
     secrets: inherit
   build-3:
+    needs: prepare
     uses: ./.github/workflows/build-one.yml
     with:
       copy: 3
