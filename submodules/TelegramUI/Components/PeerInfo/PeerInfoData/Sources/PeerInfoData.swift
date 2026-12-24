@@ -634,6 +634,12 @@ public func hasAvailablePeerInfoMediaPanes(context: AccountContext, peerId: Engi
     }
 }
 
+//mycode 无用标签（礼物、投票、相似频道/bot、帖子归档）整体移到最后，组内保序；选中态按 key 存、索引运行时现算，重排不影响深链与初始选中之外的逻辑。对方把礼物设为主标签时也强制最后，这是 jin 的要求
+private func rgMoveUselessPanesToEnd(_ panes: [PeerInfoPaneKey]) -> [PeerInfoPaneKey] {
+    let useless: [PeerInfoPaneKey] = [.gifts, .polls, .similarChannels, .similarBots, .storyArchive]
+    return panes.filter { !useless.contains($0) } + panes.filter { useless.contains($0) }
+}
+
 private func peerInfoAvailableMediaPanes(context: AccountContext, peerId: EnginePeer.Id, chatLocation: ChatLocation, isMyProfile: Bool, chatLocationContextHolder: Atomic<ChatLocationContextHolder?>, sharedMediaFromForumTopic: (EnginePeer.Id, Int64)?) -> Signal<[PeerInfoPaneKey]?, NoError> {
     let (_, chatLocation, chatLocationContextHolder) = peerInfoSharedMediaChatLocation(peerId: peerId, chatLocation: chatLocation, chatLocationContextHolder: chatLocationContextHolder, sharedMediaFromForumTopic: sharedMediaFromForumTopic)
     
@@ -1718,6 +1724,11 @@ public func peerInfoScreenData(
                     }
                 }
 
+                //mycode 无用标签放最后
+                if let currentAvailablePanes = availablePanes {
+                    availablePanes = rgMoveUselessPanesToEnd(currentAvailablePanes)
+                }
+
                 // MARK: Regram — open a user's or bot's profile on their groups in common.
                 //
                 // The first pane is the one selected on open, so this is the same move the block above
@@ -2049,6 +2060,11 @@ public func peerInfoScreenData(
                     }
                 }
                 
+                //mycode 无用标签放最后
+                if let currentAvailablePanes = availablePanes {
+                    availablePanes = rgMoveUselessPanesToEnd(currentAvailablePanes)
+                }
+
                 var discussionPeer: EnginePeer?
                 if case let .known(maybeLinkedDiscussionPeerId) = (peerView.cachedData as? CachedChannelData)?.linkedDiscussionPeerId, let linkedDiscussionPeerId = maybeLinkedDiscussionPeerId, let peer = peerView.peers[linkedDiscussionPeerId] {
                     discussionPeer = EnginePeer(peer)
@@ -2432,6 +2448,11 @@ public func peerInfoScreenData(
                     }
                 }
                                 
+                //mycode 无用标签放最后
+                if let currentAvailablePanes = availablePanes {
+                    availablePanes = rgMoveUselessPanesToEnd(currentAvailablePanes)
+                }
+
                 var canManageInvitations = false
                 if let group = peerViewMainPeer(peerView) as? TelegramGroup {
                     let previousValue = wasUpgradedGroup.swap(group.migrationReference != nil)
