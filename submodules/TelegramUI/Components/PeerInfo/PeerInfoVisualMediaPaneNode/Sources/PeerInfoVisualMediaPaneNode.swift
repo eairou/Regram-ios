@@ -689,6 +689,7 @@ private final class ItemView: UIView, SparseItemGridView {
     //mycode 行被 grid 移除时真解绑：visibility 不驱动拉取，只复位可见性断不了节点内的订阅，
     //mycode 必须调节点 unbind 断订阅清引用，再把节点摘下置 nil 让它释放；复用时 bind 会新建节点
     //mycode 解绑只处理当前行，不影响 grid 中其它行的订阅与可见性
+    //mycode 重复调用 unbind 安全：节点已置 nil 时各步都是空操作
     func unbind() {
         self.messageItemNode?.visibility = .none
         (self.messageItemNode as? ListMessageFileItemNode)?.unbind()
