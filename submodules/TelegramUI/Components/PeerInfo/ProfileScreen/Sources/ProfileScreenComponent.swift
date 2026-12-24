@@ -4435,7 +4435,7 @@ final class ProfileScreenComponent: Component {
                 //mycode 诊断：每次切换记录驻留 pane 集合，正常应只有当前加左右邻居（远跳时多一个滑出中的），越切越多说明还在累积
                 if let paneContainer = self.paneContainer {
                     let loaded = paneContainer.loadedPaneKeys.map { "\($0)" }.sorted().joined(separator: ",")
-                    rgDiagLog("RG-PANE current=\(String(describing: paneContainer.currentPaneKey)) loaded=\(loaded)")
+                    rgDiagLog("RG-PANE current=\(String(describing: paneContainer.currentPaneKey)) loaded=\(loaded)", blankLinesAround: true)
                 }
                 self.chatTabMayHaveChanged()
             }
