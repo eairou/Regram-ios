@@ -1002,7 +1002,7 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         }
         
         self.scrollNode.view.contentSize = CGSize(width: size.width, height: itemsLayout.contentHeight)
-        self.updateVisibleItems(size: size, sideInset: sideInset, bottomInset: bottomInset, visibleHeight: visibleHeight, theme: presentationData.theme, strings: presentationData.strings, synchronousLoad: synchronous)
+        self.updateVisibleItems(size: size, topInset: topInset, sideInset: sideInset, bottomInset: bottomInset, visibleHeight: visibleHeight, theme: presentationData.theme, strings: presentationData.strings, synchronousLoad: synchronous)
         
         if isScrollingLockedAtTop {
             if self.scrollNode.view.contentOffset.y > .ulpOfOne {
@@ -1026,8 +1026,8 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
     private var previousDidScrollTimestamp: Double = 0.0
     
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {        
-        if let (size, _, sideInset, bottomInset, _, visibleHeight, _, _, _, presentationData) = self.currentParams {
-            self.updateVisibleItems(size: size, sideInset: sideInset, bottomInset: bottomInset, visibleHeight: visibleHeight, theme: presentationData.theme, strings: presentationData.strings, synchronousLoad: false)
+        if let (size, topInset, sideInset, bottomInset, _, visibleHeight, _, _, _, presentationData) = self.currentParams {
+            self.updateVisibleItems(size: size, topInset: topInset, sideInset: sideInset, bottomInset: bottomInset, visibleHeight: visibleHeight, theme: presentationData.theme, strings: presentationData.strings, synchronousLoad: false)
             
             if scrollView.contentOffset.y >= scrollView.contentSize.height - scrollView.bounds.height * 2.0, let currentView = self.currentView, currentView.earlierId != nil {
                 if !self.isRequestingView {
@@ -1055,7 +1055,7 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         self.updateHeaderFlashing(animated: true)
     }
     
-    private func updateVisibleItems(size: CGSize, sideInset: CGFloat, bottomInset: CGFloat, visibleHeight: CGFloat, theme: PresentationTheme, strings: PresentationStrings, synchronousLoad: Bool) {
+    private func updateVisibleItems(size: CGSize, topInset: CGFloat, sideInset: CGFloat, bottomInset: CGFloat, visibleHeight: CGFloat, theme: PresentationTheme, strings: PresentationStrings, synchronousLoad: Bool) {
         guard let itemsLayout = self.itemsLayout else {
             return
         }
@@ -1111,7 +1111,8 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         if let headerItem = headerItem {
             let (year, month) = listMessageDateHeaderInfo(timestamp: headerItem.timestamp)
             let headerSize = self.floatingHeaderNode.update(constrainedWidth: size.width, year: year, month: month, theme: theme, strings: strings)
-            self.floatingHeaderNode.frame = CGRect(origin: CGPoint(x: floor((size.width - headerSize.width) / 2.0), y: 7.0), size: headerSize)
+            // mycode 浮动日期放在标签条下方：pane 顶被容器上移了 navigationHeight，y 写死 7 会落到状态栏并被顶部渐变挡住；topInset 已含导航栏+标签条高度
+            self.floatingHeaderNode.frame = CGRect(origin: CGPoint(x: floor((size.width - headerSize.width) / 2.0), y: topInset + 7.0), size: headerSize)
             self.floatingHeaderNode.isHidden = false
         } else {
             self.floatingHeaderNode.isHidden = true
