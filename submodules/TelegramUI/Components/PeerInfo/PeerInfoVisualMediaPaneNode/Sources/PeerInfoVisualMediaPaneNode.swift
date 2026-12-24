@@ -685,9 +685,15 @@ private final class ItemView: UIView, SparseItemGridView {
         messageItemNode.frame = CGRect(origin: CGPoint(), size: size)
         self.buttonNode.frame = CGRect(origin: CGPoint(), size: size)
     }
-    
+
+    //mycode 行被 grid 移除时解绑：可见性复位停媒体拉取/订阅，清引用让节点能释放；此前只清 item、可见性永不复位，浏览越久累积越多
     func unbind() {
+        self.messageItemNode?.visibility = .none
+        self.disposable?.dispose()
+        self.disposable = nil
         self.item = nil
+        self.messageItem = nil
+        self.interaction = nil
     }
 
     func needsShimmer() -> Bool {
@@ -1129,6 +1135,14 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
             return
         }
         layer.unbind()
+    }
+
+    //mycode 列表模式（文件/音乐/语音）行移除解绑，与 unbindLayer 对应
+    func unbindView(view: SparseItemGridView) {
+        guard let view = view as? ItemView else {
+            return
+        }
+        view.unbind()
     }
 
     func scrollerTextForTag(tag: Int32) -> String? {

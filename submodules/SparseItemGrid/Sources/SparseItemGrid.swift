@@ -37,6 +37,8 @@ public protocol SparseItemGridBinding: AnyObject {
     func createShimmerLayer() -> SparseItemGridShimmerLayer?
     func bindLayers(items: [SparseItemGrid.Item], layers: [SparseItemGridDisplayItem], size: CGSize, insets: UIEdgeInsets, synchronous: SparseItemGrid.Synchronous)
     func unbindLayer(layer: SparseItemGridLayer)
+    //mycode 列表模式行是 view 不是 layer，移除时同样要通知宿主解绑（停可见性驱动的媒体拉取/订阅），否则行释放只靠 dealloc、被异步链保留时累积
+    func unbindView(view: SparseItemGridView)
     func scrollerTextForTag(tag: Int32) -> String?
     func loadHole(anchor: SparseItemGrid.HoleAnchor, at location: SparseItemGrid.HoleLocation) -> Signal<Never, NoError>
     func reorderIfPossible(item: SparseItemGrid.Item, toIndex: Int)
@@ -55,6 +57,10 @@ public protocol SparseItemGridBinding: AnyObject {
 }
 
 public extension SparseItemGridBinding {
+    //mycode 默认空实现：只有列表模式宿主需要解绑 view，其余宿主不受影响
+    func unbindView(view: SparseItemGridView) {
+    }
+
     func accessibilityItem(item: SparseItemGrid.Item) -> SparseItemGrid.AccessibilityItem? {
         return nil
     }
@@ -1769,11 +1775,12 @@ public final class SparseItemGrid: ASDisplayNode {
                         break
                     }
                     processItem(index)
+                    //mycode 每 process 一行就计数：只在产生新 bind 时计数的话，重复 id 等不产生 bind 的行会绕过预算、一 pass 处理全部候选
+                    boundPreloadCount += 1
                     if !bindItems.isEmpty {
                         items.itemBinding.bindLayers(items: bindItems, layers: bindLayers, size: layout.containerLayout.size, insets: layout.containerLayout.insets, synchronous: synchronous)
                         bindItems.removeAll()
                         bindLayers.removeAll()
-                        boundPreloadCount += 1
                     }
                 }
             }
@@ -1794,6 +1801,8 @@ public final class SparseItemGrid: ASDisplayNode {
                         items.itemBinding.unbindLayer(layer: layer)
                         layer.removeFromSuperlayer()
                     } else if let view = item.view {
+                        //mycode 列表行移除前先解绑：复位可见性、停订阅/媒体拉取，不再只靠 dealloc 释放
+                        items.itemBinding.unbindView(view: view)
                         view.removeFromSuperview()
                     }
                     item.shimmerLayer?.removeFromSuperlayer()
