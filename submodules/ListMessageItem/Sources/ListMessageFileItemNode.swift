@@ -1659,6 +1659,11 @@ public final class ListMessageFileItemNode: ListMessageNode {
         self.statusDisposable.set(nil)
         self.fetchDisposable.set(nil)
         self.iconImageNode.reset()
+        //mycode iconStatusNode 背景图（音乐封面 playerAlbumArt）也要显式断：SemanticStatusNode 没有 reset，
+        //mycode 它的 disposable 是私有的，只在 setBackgroundImage 换订阅和 deinit 时 dispose，
+        //mycode 行不释放就一直拉封面前缀。喂一个立即发 nil 的信号借 setBackgroundImage 先 dispose 旧订阅、
+        //mycode 再把背景图清成 nil；不用 .complete()，它不发值，旧封面图会留在 appearanceContext 里复用时还画出来
+        self.iconStatusNode.setBackgroundImage(Signal<(TransformImageArguments) -> DrawingContext?, NoError>.single({ _ in return nil }), size: CGSize(width: 40.0, height: 40.0))
         let _ = self.fetchControls.swap(nil)
         self.fetchStatus = nil
         self.resourceStatus = nil
