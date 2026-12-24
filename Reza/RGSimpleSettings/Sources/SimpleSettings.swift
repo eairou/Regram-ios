@@ -302,6 +302,7 @@ public class RGSimpleSettings {
         case contextShowEditHistory
         case contextMenuOrder
         case contextMenuDisabledItems
+        case contextMenuSubmenuItems // mycode 二级收纳
         case profileDefaultTabGroupsInCommon
         case mentionAsUserIdLink
         case localPremium
@@ -564,6 +565,7 @@ public class RGSimpleSettings {
         Keys.contextShowRepeatForward.rawValue: true,
         Keys.contextShowRepeatCopy.rawValue: true,
         Keys.contextMenuDisabledItems.rawValue: [String](),
+        Keys.contextMenuSubmenuItems.rawValue: [String](), // mycode 默认不收任何项
         Keys.contextMenuOrder.rawValue: RGContextMenuItemId.allCases.map { $0.rawValue },
         Keys.profileDefaultTabGroupsInCommon.rawValue: false,
         Keys.mentionAsUserIdLink.rawValue: false,
@@ -1397,6 +1399,20 @@ public class RGSimpleSettings {
 
     @UserDefault(key: Keys.contextMenuDisabledItems.rawValue)
     public var contextMenuDisabledItems: [String]
+
+    // mycode 收进二级菜单的项；默认空。显示开关关时仍隐藏，收纳标记保留。
+    @UserDefault(key: Keys.contextMenuSubmenuItems.rawValue)
+    public var contextMenuSubmenuItems: [String]
+
+    public func contextMenuItemIsInSubmenu(_ id: RGContextMenuItemId) -> Bool {
+        return self.contextMenuSubmenuItems.contains(id.rawValue)
+    }
+
+    public func setContextMenuItemIsInSubmenu(_ id: RGContextMenuItemId, _ value: Bool) {
+        var items = Set(self.contextMenuSubmenuItems)
+        if value { items.insert(id.rawValue) } else { items.remove(id.rawValue) }
+        self.contextMenuSubmenuItems = items.sorted()
+    }
 
     /// Disabled actions are omitted from the message menu.
     public func contextMenuItemIsEnabled(_ id: RGContextMenuItemId) -> Bool {
