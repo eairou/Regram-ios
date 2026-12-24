@@ -128,10 +128,17 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
             return fetchCachedBlurredWallpaperRepresentation(resource: resource, resourceData: data, representation: representation)
         }
     } else if let representation = representation as? CachedAlbumArtworkRepresentation {
+        //mycode 负缓存命中直接结束：整文件提取已确认无封面（FLAC/m4a/无封面等提取器认不出的格式），
+        //mycode 本次运行不再重复打开整文件提取，每次 bind 都重读是音乐页滑动内存尖峰的来源之一
+        if albumArtworkFailedResourceIds.with({ $0.contains(resource.id.stringRepresentation) }) {
+            return .complete()
+        }
         return TelegramEngine(account: account).resources.data(resource: EngineMediaResource(resource), waitUntilFetchStatus: false)
         |> mapToSignal { data -> Signal<CachedMediaResourceRepresentationResult, NoError> in
-            if data.isComplete, let fileData = try? Data(contentsOf: URL(fileURLWithPath: data.path)) {
-                return fetchCachedAlbumArtworkRepresentation(resource: resource, data: fileData, representation: representation)
+            //mycode 整文件只做内存映射不整份读入：提取只碰文件头的 ID3 标签区，映射页按需调入，
+            //mycode 避免大文件整份 Data 驻留（与本文件其它 representation 的读法一致）
+            if data.isComplete, let fileData = try? Data(contentsOf: URL(fileURLWithPath: data.path), options: [.mappedIfSafe]) {
+                return fetchCachedAlbumArtworkRepresentation(resource: resource, data: fileData, representation: representation, isCompleteData: true)
                 |> `catch` { _ -> Signal<CachedMediaResourceRepresentationResult, NoError> in
                     return .complete()
                 }
@@ -139,7 +146,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
                 return TelegramEngine(account: account).resources.rangeData(resource: EngineMediaResource(resource), size: size, range: 0 ..< min(size, 256 * 1024))
                 |> mapToSignal { result -> Signal<CachedMediaResourceRepresentationResult, NoError> in
                     let (data, _) = result
-                    return fetchCachedAlbumArtworkRepresentation(resource: resource, data: data, representation: representation)
+                    return fetchCachedAlbumArtworkRepresentation(resource: resource, data: data, representation: representation, isCompleteData: false)
                     |> `catch` { error -> Signal<CachedMediaResourceRepresentationResult, NoError> in
                         switch error {
                             case let .moreDataNeeded(targetSize):
@@ -147,7 +154,7 @@ public func fetchCachedResourceRepresentation(account: Account, resource: MediaR
                                 |> mapToSignal { result ->
                                     Signal<CachedMediaResourceRepresentationResult, NoError> in
                                     let (data, _) = result
-                                    return fetchCachedAlbumArtworkRepresentation(resource: resource, data: data, representation: representation)
+                                    return fetchCachedAlbumArtworkRepresentation(resource: resource, data: data, representation: representation, isCompleteData: false)
                                     |> `catch` { error -> Signal<CachedMediaResourceRepresentationResult, NoError> in
                                         return .complete()
                                     }
@@ -551,7 +558,15 @@ public enum FetchAlbumArtworkError {
     case moreDataNeeded(Int)
 }
 
-private func fetchCachedAlbumArtworkRepresentation(resource: MediaResource, data: Data, representation: CachedAlbumArtworkRepresentation) -> Signal<CachedMediaResourceRepresentationResult, FetchAlbumArtworkError> {
+//mycode 封面提取串行队列：同时只提取一份，避免快速滑动时多份整文件数据和解码任务在并发队列里排队驻留；
+//mycode 提取块内不回同步派发到本队列，下游 putNext 即使再触发提取也只是异步入队，不会死锁，也不阻塞主线程
+private let albumArtworkExtractionQueue = Queue(name: "org.telegram.albumArtworkExtraction")
+
+//mycode 封面提取负缓存（进程内）：整文件提取确认无封面的 resource 记下，本次运行不再重试；
+//mycode 上限 8192 条，满了整体清空重记，避免集合无界增长
+private let albumArtworkFailedResourceIds = Atomic<Set<String>>(value: [])
+
+private func fetchCachedAlbumArtworkRepresentation(resource: MediaResource, data: Data, representation: CachedAlbumArtworkRepresentation, isCompleteData: Bool) -> Signal<CachedMediaResourceRepresentationResult, FetchAlbumArtworkError> {
     return Signal({ subscriber in
         let result = readAlbumArtworkData(data)
         switch result {
@@ -587,11 +602,24 @@ private func fetchCachedAlbumArtworkRepresentation(resource: MediaResource, data
             case let .moreDataNeeded(size):
                 subscriber.putError(.moreDataNeeded(size))
             default:
-                break
+                //mycode 只有整文件提取失败才记负缓存：前缀数据恰好在帧边界截断时也会返回无封面，
+                //mycode 那种情况文件下完后还能提取出来，不能提前判死；封面找到了但解码失败也不记，
+                //mycode 那是另一条路径，不在本修复范围
+                if isCompleteData {
+                    let resourceId = resource.id.stringRepresentation
+                    let _ = albumArtworkFailedResourceIds.modify { failedIds in
+                        var failedIds = failedIds
+                        if failedIds.count >= 8192 {
+                            failedIds.removeAll()
+                        }
+                        failedIds.insert(resourceId)
+                        return failedIds
+                    }
+                }
         }
         subscriber.putCompletion()
         return EmptyDisposable
-    }) |> runOn(Queue.concurrentDefaultQueue())
+    }) |> runOn(albumArtworkExtractionQueue)
 }
 
 private func fetchAnimatedStickerFirstFrameRepresentation(resource: MediaResource, resourceData: MediaResourceData, representation: CachedAnimatedStickerFirstFrameRepresentation) -> Signal<CachedMediaResourceRepresentationResult, NoError> {
