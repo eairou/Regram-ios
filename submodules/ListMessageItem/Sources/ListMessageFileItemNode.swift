@@ -822,7 +822,8 @@ public final class ListMessageFileItemNode: ListMessageNode {
                             }
                             
                             descriptionText = NSAttributedString(string: descriptionString, font: descriptionFont, textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
-                            iconImage = .roundVideo(file)
+                            //mycode 只有圆视频才取首帧图；语音图标本来就是 accent 圆加 play，之前也走 roundVideo 会对 ogg 语音抽帧，拉取永不完成、逐行累积
+                            iconImage = isInstantVideo ? .roundVideo(file) : nil
                         } else if !isAudio {
                             var fileName: String = file.fileName ?? "File"
                             if file.isVideo {
@@ -1415,9 +1416,13 @@ public final class ListMessageFileItemNode: ListMessageNode {
                         if strongSelf.extensionIconText.supernode != nil {
                             strongSelf.extensionIconText.removeFromSupernode()
                         }
-                    } else if strongSelf.iconImageNode.supernode != nil {
-                        strongSelf.iconImageNode.removeFromSupernode()
-                        
+                    } else {
+                        //mycode 无图标时 reset 断掉上一行留下的图标拉取订阅，只摘节点不断订阅会让拉取继续累积
+                        strongSelf.iconImageNode.reset()
+                        if strongSelf.iconImageNode.supernode != nil {
+                            strongSelf.iconImageNode.removeFromSupernode()
+                        }
+
                         if strongSelf.extensionIconNode.supernode == nil {
                             strongSelf.offsetContainerNode.insertSubnode(strongSelf.extensionIconNode, belowSubnode: strongSelf.iconStatusNode)
                         }
