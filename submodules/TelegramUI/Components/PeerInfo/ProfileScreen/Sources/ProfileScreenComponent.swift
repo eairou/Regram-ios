@@ -34,6 +34,8 @@ import PhoneNumberFormat
 import LensTransition
 import RGSimpleSettings // MARK: Regram
 import RGProfileBadge // MARK: Regram
+//mycode 标签切换诊断日志与资料页存活计数写同一份 rg-diag.log
+import RGLogging // MARK: Regram
 
 /// The club's night as the page's card colours read it: a box, so the stored colour sampler reads the latest value without
 /// a capture list.
@@ -4429,6 +4431,11 @@ final class ProfileScreenComponent: Component {
                 if expand, let pinnedOffset = self.pinnedOffset() {
                     self.pageScroller.haltMotion()
                     self.pageScroller.scroll(to: pinnedOffset)
+                }
+                //mycode 诊断：每次切换记录驻留 pane 集合，正常应只有当前加左右邻居（远跳时多一个滑出中的），越切越多说明还在累积
+                if let paneContainer = self.paneContainer {
+                    let loaded = paneContainer.loadedPaneKeys.map { "\($0)" }.sorted().joined(separator: ",")
+                    rgDiagLog("RG-PANE current=\(String(describing: paneContainer.currentPaneKey)) loaded=\(loaded)")
                 }
                 self.chatTabMayHaveChanged()
             }
