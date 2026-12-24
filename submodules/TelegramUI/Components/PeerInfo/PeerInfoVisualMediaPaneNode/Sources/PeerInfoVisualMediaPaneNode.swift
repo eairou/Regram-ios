@@ -694,6 +694,7 @@ private final class ItemView: UIView, SparseItemGridView {
     //mycode interaction 也一并置 nil，解绑后旧行不再响应交互回调
     //mycode 节点先从行上摘下再置 nil，避免已解绑节点还挂在行视图层级里
     //mycode 解绑顺序固定：关可见性、节点解绑、摘节点、清引用，不要调换
+    //mycode 先关可见性再断订阅，解绑过程中不再触发新的拉取
     func unbind() {
         self.messageItemNode?.visibility = .none
         (self.messageItemNode as? ListMessageFileItemNode)?.unbind()
