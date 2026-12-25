@@ -67,7 +67,7 @@ jobs:
 
       # mycode 缓存 key 不再带 github.sha：旧写法每次构建存一份新缓存，单份 9GB 多，
       # 超 GitHub 每仓库 10GB 配额，两份互相挤掉基本冷编译。改成工具链哈希加周号，
-      # 一周内 key 稳定只存一份（build.sh 已把缓存裁到 5GB 以内），下周轮换新一份，
+      # 一周内 key 稳定只存一份（build.sh 已把缓存裁到 4.8GB 以内），下周轮换新一份，
       # restore-keys 前缀能接上上一周的。v2 是为避开旧的 9GB 缓存重新存一份小的。
       - name: Select cache week
         run: echo "CACHE_WEEK=$(date +%Y-%U)" >> "$GITHUB_ENV"
