@@ -2075,8 +2075,9 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             // 不是转发，原频道被封后内容仍在。不要求当前聊天可发送；已在收藏里时不显示，免得原地复制。
             // 链接只有频道/超级群组拿得到，私聊等拿不到就只复读内容。
             if rgCanRepeat, !isCopyProtected, peerId != context.account.peerId {
-                rgCollect(.repeatCopyToSaved, .action(ContextMenuActionItem(text: "Repeat.ToSaved".i18n(rgLang), icon: { theme in
-                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/AddCircle"), color: theme.contextMenu.primaryColor)
+                // mycode 受保护/限制转发时文字和图标变红，一眼看出是限制内容
+                rgCollect(.repeatCopyToSaved, .action(ContextMenuActionItem(text: "Repeat.ToSaved".i18n(rgLang), textColor: rgForwardRestricted ? .destructive : .primary, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/AddCircle"), color: rgForwardRestricted ? theme.actionSheet.destructiveActionTextColor : theme.contextMenu.primaryColor)
                 }, action: { controller, dismiss in
                     repeatAfterDismissingMenu(controller, dismiss: dismiss) {
                         guard let rgRepeatItems else { return }
@@ -2626,16 +2627,18 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 rgCollect(.forwardNoQuote, action)
             } else if rgForwardRestricted && RGSimpleSettings.shared.allowSavingProtectedContent && !messages.contains(where: { $0.containsSecretMedia }) {
                 // MARK: Regram — force-forward copy-protected messages by materializing media locally and re-sending as fresh messages.
-                let forceForwardAction: ContextMenuItem = .action(ContextMenuActionItem(text: "ContextMenu.ForceForward".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
-                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor)
+                // mycode 强制转发只在受保护时出现，文字和图标变红提示限制内容
+                let forceForwardAction: ContextMenuItem = .action(ContextMenuActionItem(text: "ContextMenu.ForceForward".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), textColor: .destructive, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.destructiveActionTextColor)
                 }, action: { _, f in
                     interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "rgForceForward")
                     f(.dismissWithoutContent)
                 }))
                 rgCollect(.forward, forceForwardAction)
                 if message.id.peerId != context.account.peerId {
-                    let saveToCloudAction: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SaveToCloud", chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
-                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor)
+                    // mycode 受保护时保存到收藏夹文字和图标变红；非受保护分支保持原色
+                    let saveToCloudAction: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SaveToCloud", chatPresentationInterfaceState.strings.rgLanguageCode), textColor: .destructive, icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.actionSheet.destructiveActionTextColor)
                     }, action: { _, f in
                         interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "rgForceForwardToCloud")
                         f(.dismissWithoutContent)
