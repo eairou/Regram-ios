@@ -49,7 +49,9 @@ func rgRepeatCopyItems(_ messages: [EngineRawMessage]) -> [(message: EngineRawMe
 
 /// Re-sends the messages' own content into `peerId` under your name. Unlike a forward this produces
 /// an ordinary message with no link back to the original, which is the point of 无引用复读.
-func rgSendRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], enqueued: @escaping () -> Void, failed: @escaping () -> Void) {
+// mycode sourceLink 非空时把原消息链接拼到第一条文本末尾（可点击），和内容合为一条；
+// 复读到我的收藏用它保留出处，原频道被封后内容仍在、链接只是记录。
+func rgSendRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], sourceLink: String? = nil, enqueued: @escaping () -> Void, failed: @escaping () -> Void) {
     guard !items.isEmpty else { return }
     let signals: [Signal<RichTextMessageAttribute?, NoError>] = items.map { item in
         guard let rich = item.message.attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute else { return .single(nil) }
@@ -64,20 +66,33 @@ func rgSendRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: 
             guard let rich = pages[index], (rich.fullInstantPage ?? rich.instantPage).isComplete else { failed(); return }
             resolved[item.message.id] = rich
         }
-        rgEnqueueRepeatCopy(context: context, peerId: peerId, threadId: threadId, items: items, richPages: resolved, completion: enqueued)
+        rgEnqueueRepeatCopy(context: context, peerId: peerId, threadId: threadId, items: items, richPages: resolved, sourceLink: sourceLink, completion: enqueued)
     })
 }
 
-private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], richPages: [EngineMessage.Id: RichTextMessageAttribute], completion: @escaping () -> Void) {
+private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], richPages: [EngineMessage.Id: RichTextMessageAttribute], sourceLink: String?, completion: @escaping () -> Void) {
     var enqueued: [EnqueueMessage] = []
     let groupingKey: Int64? = items.count > 1 ? Int64.random(in: Int64.min ... Int64.max) : nil
-    for item in items {
+    for (index, item) in items.enumerated() {
         var attributes: [EngineMessage.Attribute] = []
+        // mycode 链接只拼第一条，避免相册每张都带一份；原文为空（纯媒体）时链接就是说明文字。
+        var text = item.message.text
+        let appendedLink = index == 0 ? sourceLink : nil
         if let rich = richPages[item.message.id] {
             // Keep authored blocks and embedded media on the normal rich-message send path.
             attributes.append(RichTextMessageAttribute(instantPage: rich.fullInstantPage ?? rich.instantPage, fullInstantPage: nil))
         }
-        if let entities = (item.message.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities, !entities.isEmpty {
+        var entities = (item.message.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
+        if let appendedLink, !appendedLink.isEmpty {
+            let separator = text.isEmpty ? "" : "\n\n"
+            let linkStart = text.utf16.count + separator.utf16.count
+            text += separator + appendedLink
+            // mycode Url entity 让链接可点击；原有 entity 在拼接点之前，范围不变。
+            entities.append(MessageTextEntity(range: linkStart ..< linkStart + appendedLink.utf16.count, type: .Url))
+            // mycode 不要链接预览卡片：内容已经复读过来了，预览只是重复，且原频道被封后会变空卡。
+            attributes.append(OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews]))
+        }
+        if !entities.isEmpty {
             attributes.append(TextEntitiesMessageAttribute(entities: entities))
         }
         if let spoiler = item.message.attributes.first(where: { $0 is MediaSpoilerMessageAttribute }) {
@@ -98,7 +113,7 @@ private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id,
         // which is what lets an expired file reference be revalidated instead of failing the send —
         // and it is what makes sending into *another* chat work at all.
         let mediaReference: AnyMediaReference? = item.media.flatMap { AnyMediaReference.message(message: MessageReference(item.message), media: $0) }
-        enqueued.append(.message(text: item.message.text, attributes: attributes, inlineStickers: inlineStickers, mediaReference: mediaReference, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+        enqueued.append(.message(text: text, attributes: attributes, inlineStickers: inlineStickers, mediaReference: mediaReference, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: []))
     }
     rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: completion)
 }

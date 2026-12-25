@@ -2071,6 +2071,34 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     repeatAfterDismissingMenu(controller, dismiss: dismiss, send: rgSendCopy)
                 })))
             }
+            // mycode 复读到我的收藏：内容抄成自己的新消息发到收藏，末尾拼原消息链接（可点击）保留出处。
+            // 不是转发，原频道被封后内容仍在。不要求当前聊天可发送；已在收藏里时不显示，免得原地复制。
+            // 链接只有频道/超级群组拿得到，私聊等拿不到就只复读内容。
+            if rgCanRepeat, !isCopyProtected, peerId != context.account.peerId {
+                rgCollect(.repeatCopyToSaved, .action(ContextMenuActionItem(text: "Repeat.ToSaved".i18n(rgLang), icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/AddCircle"), color: theme.contextMenu.primaryColor)
+                }, action: { controller, dismiss in
+                    repeatAfterDismissingMenu(controller, dismiss: dismiss) {
+                        guard let rgRepeatItems else { return }
+                        let sendToSaved: (String?) -> Void = { link in
+                            rgSendRepeatCopy(context: context, peerId: context.account.peerId, threadId: nil, items: rgRepeatItems, sourceLink: link, enqueued: {
+                                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                                controllerInteraction.displayUndo(.info(title: nil, text: presentationData.strings.Conversation_ForwardTooltip_SavedMessages_One, timeout: nil, customUndoText: nil))
+                            }, failed: {
+                                controllerInteraction.displayUndo(.info(title: nil, text: chatPresentationInterfaceState.strings.Login_UnknownError, timeout: nil, customUndoText: nil))
+                            })
+                        }
+                        if message.peers[message.id.peerId] is TelegramChannel {
+                            let _ = (context.engine.messages.exportMessageLink(peerId: message.id.peerId, messageId: message.id)
+                            |> deliverOnMainQueue).startStandalone(next: { link in
+                                sendToSaved(link)
+                            })
+                        } else {
+                            sendToSaved(nil)
+                        }
+                    }
+                })))
+            }
         }
 
         var threadId: Int64?

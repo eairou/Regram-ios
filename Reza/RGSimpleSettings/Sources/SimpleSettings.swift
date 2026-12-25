@@ -1368,6 +1368,16 @@ public class RGSimpleSettings {
             for id in RGContextMenuItemId.allCases where !seen.contains(id) {
                 result.append(id)
             }
+            // mycode 旧存档里没有“复读到我的收藏”时，默认紧跟无引用复读，而不是追加到末尾；
+            // 用户拖过之后存档里就有它，位置原样保留。
+            if !seen.contains(.repeatCopyToSaved), let savedIndex = result.firstIndex(of: .repeatCopyToSaved) {
+                result.remove(at: savedIndex)
+                if let copyIndex = result.firstIndex(of: .repeatCopy) {
+                    result.insert(.repeatCopyToSaved, at: copyIndex + 1)
+                } else {
+                    result.append(.repeatCopyToSaved)
+                }
+            }
             // mycode 旧存档里没有“更多”项时，默认把它放到删除键之前（置低），而不是按新项惯例
             // 追加到末尾；用户拖过之后存档里就有它，位置原样保留，不再挪动。
             if !seen.contains(.more), let moreIndex = result.firstIndex(of: .more) {

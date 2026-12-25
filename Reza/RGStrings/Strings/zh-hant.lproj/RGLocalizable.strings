@@ -272,6 +272,7 @@
 "MessageFilter.Selection.TranslationFailed" = "暫時無法翻譯。";
 "Repeat.WithReply" = "複讀";
 "Repeat.Plain" = "無引用複讀";
+"Repeat.ToSaved" = "複讀到我的收藏";
 "Repeat.ForwardNoQuote" = "無引用轉發";
 
 "Ghost.Header" = "幽靈模式";

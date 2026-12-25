@@ -89,6 +89,9 @@ private func rgContextMenuItemTitle(_ id: RGContextMenuItemId, strings: Presenta
         return "Repeat.WithReply".i18n(lang)
     case .repeatCopy:
         return "Repeat.Plain".i18n(lang)
+    case .repeatCopyToSaved:
+        // mycode 复读到我的收藏
+        return "Repeat.ToSaved".i18n(lang)
     case .forwardNoQuote:
         return "Repeat.ForwardNoQuote".i18n(lang)
     case .saveToCloud:

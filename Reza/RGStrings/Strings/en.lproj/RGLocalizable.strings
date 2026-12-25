@@ -309,6 +309,7 @@ Matching is case-insensitive.";
 "MessageFilter.Selection.TranslationFailed" = "Translation unavailable.";
 "Repeat.WithReply" = "Repeat (Forward)";
 "Repeat.Plain" = "Repeat (Copy)";
+"Repeat.ToSaved" = "Repeat to Saved Messages";
 "Repeat.ForwardNoQuote" = "Send Copy to Another Chat";
 
 "FreshInstall.Title" = "Data From a Previous Install";
