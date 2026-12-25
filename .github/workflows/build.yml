@@ -45,38 +45,33 @@ jobs:
         run: sleep 480
 
   # mycode 五个分开的构建 job，步骤在 build-one.yml 里只维护一份；
-  # 都读缓存，只让 job 1 存缓存。
+  # 都读缓存、都可存，哪个先构建完哪个存，先存占 key 后存跳过。
   build-1:
     uses: ./.github/workflows/build-one.yml
     with:
       copy: 1
-      save_cache: true
     secrets: inherit
   build-2:
     needs: delay-2
     uses: ./.github/workflows/build-one.yml
     with:
       copy: 2
-      save_cache: false
     secrets: inherit
   build-3:
     needs: delay-3
     uses: ./.github/workflows/build-one.yml
     with:
       copy: 3
-      save_cache: false
     secrets: inherit
   build-4:
     needs: delay-4
     uses: ./.github/workflows/build-one.yml
     with:
       copy: 4
-      save_cache: false
     secrets: inherit
   build-5:
     needs: delay-5
     uses: ./.github/workflows/build-one.yml
     with:
       copy: 5
-      save_cache: false
     secrets: inherit

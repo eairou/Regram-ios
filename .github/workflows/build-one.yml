@@ -7,9 +7,6 @@ on:
       copy:
         required: true
         type: number
-      save_cache:
-        required: true
-        type: boolean
 
 permissions:
   contents: read
@@ -102,10 +99,14 @@ jobs:
             exit $status
           }
 
-      # mycode 五个 job 都读同一分支的缓存，只让 job 1 存新缓存，避免五份互相挤配额；
-      # 且只在主分支和 master 存，本周已存过（exact hit）也不重复存。
+      # mycode 五个 job 都读同一分支的缓存，也都可存：哪个先构建完哪个存，
+      # 先存的占住本周 key，后存的同 key 存不进去直接跳过，不会存出五份挤配额；
+      # 同分支缓存共享，下次任一 job 都能读到这次存的那份。
+      # 只在主分支和 master 存，本周已存过（exact hit）也不重复存；
+      # continue-on-error 保证后存冲突时不拖累后面的 IPA 上传。
       - name: Save Bazel output cache
-        if: inputs.save_cache && steps.bazel-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/muse/hls-badge' || github.ref == 'refs/heads/master')
+        if: steps.bazel-cache.outputs.cache-hit != 'true' && (github.ref == 'refs/heads/muse/hls-badge' || github.ref == 'refs/heads/master')
+        continue-on-error: true
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build-input/ci-cache
