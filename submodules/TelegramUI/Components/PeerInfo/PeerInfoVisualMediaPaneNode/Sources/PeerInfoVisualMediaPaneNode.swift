@@ -17,7 +17,6 @@ import ChatMessageInteractiveMediaBadge
 import SparseItemGrid
 import CoreList
 import RGSimpleSettings // MARK: Regram
-import RGLogging // MARK: Regram
 import ShimmerEffect
 import QuartzCore
 import DirectMediaImageCache
@@ -525,31 +524,6 @@ private final class GenericItemLayer: CALayer, ItemLayer {
 }
 
 private final class ItemView: UIView, SparseItemGridView {
-    //mycode 行 bind/update 全局重入深度：正常为 1，超限说明有同步回边自触发
-    //mycode （音乐页栈溢出 depth 587、6 帧循环、栈顶时长格式化），断环并记栈定案；
-    //mycode 被断的那行保持旧内容，下一次 update 重绑。只在主线程访问
-    private static var rgBindDepth: Int = 0
-    private static var rgBindLastLogAt: Double = 0.0
-
-    //mycode 进入 bind/update 时调用：返回 false 表示超限已断环，调用方直接 return
-    private static func rgEnterBind() -> Bool {
-        ItemView.rgBindDepth += 1
-        if ItemView.rgBindDepth > 12 {
-            ItemView.rgBindDepth -= 1
-            let now = CACurrentMediaTime()
-            if now - ItemView.rgBindLastLogAt > 5.0 {
-                ItemView.rgBindLastLogAt = now
-                rgDiagLog("RG-BIND-RECURSE depth=\(ItemView.rgBindDepth) stack=\n\(Thread.callStackSymbols.prefix(48).joined(separator: "\n"))", blankLinesAround: true)
-            }
-            return false
-        }
-        return true
-    }
-
-    private static func rgExitBind() {
-        ItemView.rgBindDepth -= 1
-    }
-
     var item: VisualMediaItem?
     var disposable: Disposable?
 
@@ -665,11 +639,6 @@ private final class ItemView: UIView, SparseItemGridView {
         baseTheme: PresentationTheme?,
         tintTransition: ComponentTransition?
     ) {
-        //mycode 重入守卫见 rgBindDepth 注释
-        guard ItemView.rgEnterBind() else {
-            return
-        }
-        defer { ItemView.rgExitBind() }
         self.item = item
         self.interaction = interaction
 
@@ -748,11 +717,6 @@ private final class ItemView: UIView, SparseItemGridView {
     }
 
     func update(size: CGSize, insets: UIEdgeInsets) {
-        //mycode 重入守卫见 rgBindDepth 注释
-        guard ItemView.rgEnterBind() else {
-            return
-        }
-        defer { ItemView.rgExitBind() }
         if let messageItem = self.messageItem, let messageItemNode = self.messageItemNode {
             messageItem.updateNode(async: { f in f() }, node: { return messageItemNode }, params: ListViewItemLayoutParams(width: size.width, leftInset: insets.left, rightInset: insets.right, availableHeight: 0.0), neighbors: .none, animation: .System(duration: 0.2, transition: ControlledTransition(duration: 0.2, curve: .spring, interactive: false)), completion: { layout, apply in
                 messageItemNode.contentSize = layout.contentSize
