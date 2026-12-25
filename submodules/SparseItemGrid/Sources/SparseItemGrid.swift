@@ -635,6 +635,10 @@ public final class SparseItemGrid: ASDisplayNode {
         private let maybeLoadHoleAnchor: (HoleAnchor, HoleLocation) -> Void
 
         private var ignoreScrolling: Bool = false
+        //mycode updateVisibleItems 重入深度：正常嵌套至多 1-2 层（flight halt/snap 回调），
+        //mycode 超限说明有同步回边在自触发（音乐页栈溢出 depth 587），直接断环保命，
+        //mycode 外层 pass 继续、下一 tick 重算，不丢状态
+        private var updateVisibleItemsDepth: Int = 0
         private var isFastScrolling: Bool = false
         
         private var isReordering: Bool = false
@@ -1471,6 +1475,12 @@ public final class SparseItemGrid: ASDisplayNode {
 
         //mycode preloadBindBudget：列表模式飞行中新建预载行的每 pass 时间预算（秒），0 表示本 pass 不新建预载行（飞行启动帧）；瓦片/故事模式忽略
         private func updateVisibleItems(resetScrolling: Bool, synchronous: SparseItemGrid.Synchronous, restoreScrollPosition: (y: CGFloat, index: Int)?, transition: ComponentTransition, preloadBindBudget: TimeInterval = 0.004) {
+            //mycode 重入深度守卫见 updateVisibleItemsDepth 注释
+            self.updateVisibleItemsDepth += 1
+            defer { self.updateVisibleItemsDepth -= 1 }
+            guard self.updateVisibleItemsDepth <= 12 else {
+                return
+            }
             let passStart = CACurrentMediaTime()
             guard let layout = self.layout, let items = self.items else {
                 return

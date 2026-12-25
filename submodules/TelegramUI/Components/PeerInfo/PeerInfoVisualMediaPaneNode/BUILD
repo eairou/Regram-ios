@@ -11,6 +11,7 @@ swift_library(
     ],
     deps = [
         "//Reza/RGSimpleSettings", # MARK: Regram
+        "//Reza/RGLogging:RGLogging", # MARK: Regram
         "//Reza/RGLocalGifts", # MARK: Regram
         "//Reza/RGStrings", # MARK: Regram
         "//submodules/SSignalKit/SwiftSignalKit",
