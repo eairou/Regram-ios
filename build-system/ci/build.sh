@@ -51,8 +51,43 @@ git -C build-system/bazel-rules/rules_apple apply ../../patches/rules_apple-loca
   --jobs=2 --local_resources=memory=4096 --local_resources=cpu=2 \
   --@build_bazel_rules_swift//swift:copt=-num-threads --@build_bazel_rules_swift//swift:copt=2 \
   --disk_cache="$PWD/build-input/ci-cache" \
+  --experimental_disk_cache_gc_max_size=5G \
   --//Telegram:disableExtensions=false --//Reza/RGAppGroupIdentifier:sandboxOnly=false \
   --//Reza/RGSimpleSettings:mediaLoadingExperimentDefault=true
+
+# mycode 缓存上限 5GB：GC 只在 server 空闲时跑，CI 单次构建存缓存前未必触发，
+# 所以构建后先关 server，再按最旧优先把 ci-cache 裁到 5GB 以内，避免单份缓存
+# 超过 GitHub 每仓库 10GB 配额、两份互相挤掉导致基本冷编译。删掉的只是缓存，
+# 缺失部分下次重编，不影响本次产物（bazel-bin 输出不在 ci-cache 里）。
+"$bazel_path" --nohome_rc shutdown || true
+python3 - <<'PYEOF'
+import os
+root = os.path.join(os.getcwd(), 'build-input', 'ci-cache')
+limit = 5 * 1024 ** 3
+files = []
+total = 0
+for dirpath, _dirnames, filenames in os.walk(root):
+    for name in filenames:
+        path = os.path.join(dirpath, name)
+        try:
+            stat = os.stat(path)
+        except OSError:
+            continue
+        files.append((stat.st_mtime, stat.st_size, path))
+        total += stat.st_size
+print(f'mycode ci-cache 裁剪前 {total / 1024 ** 3:.2f} GiB')
+if total > limit:
+    files.sort()
+    for _mtime, size, path in files:
+        if total <= limit:
+            break
+        try:
+            os.remove(path)
+            total -= size
+        except OSError:
+            pass
+    print(f'mycode ci-cache 裁剪后 {total / 1024 ** 3:.2f} GiB')
+PYEOF
 
 python3 build-system/ci/package.py --ipa bazel-bin/Telegram/Reza.ipa \
   --symbols bazel-bin/Telegram --output build/artifacts --build-number "$build_number"
