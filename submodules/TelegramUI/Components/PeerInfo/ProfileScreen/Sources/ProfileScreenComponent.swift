@@ -34,28 +34,6 @@ import PhoneNumberFormat
 import LensTransition
 import RGSimpleSettings // MARK: Regram
 import RGProfileBadge // MARK: Regram
-//mycode 标签切换诊断日志与资料页存活计数写同一份 rg-diag.log
-import RGLogging // MARK: Regram
-
-//mycode 诊断用：当前进程 phys_footprint（MB），取不到返回 -1；与 AppDelegate 的 getMemoryConsumption 同一口径
-private func rgPhysFootprintMegabytes() -> Int {
-    guard let memoryOffset = MemoryLayout.offset(of: \task_vm_info_data_t.min_address) else {
-        return -1
-    }
-    let fullCount = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
-    let rev1Count = mach_msg_type_number_t(memoryOffset / MemoryLayout<integer_t>.size)
-    var info = task_vm_info_data_t()
-    var count = fullCount
-    let kr = withUnsafeMutablePointer(to: &info) { infoPtr in
-        infoPtr.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { intPtr in
-            task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), intPtr, &count)
-        }
-    }
-    guard kr == KERN_SUCCESS, count >= rev1Count else {
-        return -1
-    }
-    return Int(info.phys_footprint / (1024 * 1024))
-}
 
 /// The club's night as the page's card colours read it: a box, so the stored colour sampler reads the latest value without
 /// a capture list.
@@ -4451,12 +4429,6 @@ final class ProfileScreenComponent: Component {
                 if expand, let pinnedOffset = self.pinnedOffset() {
                     self.pageScroller.haltMotion()
                     self.pageScroller.scroll(to: pinnedOffset)
-                }
-                //mycode 诊断：每次切换记录驻留 pane 集合，正常应只有当前加左右邻居（远跳时多一个滑出中的），越切越多说明还在累积；
-                //mycode mem 是切换当刻的 phys_footprint，看切到音乐页前后内存是否陡增
-                if let paneContainer = self.paneContainer {
-                    let loaded = paneContainer.loadedPaneKeys.map { "\($0)" }.sorted().joined(separator: ",")
-                    rgDiagLog("RG-PANE current=\(String(describing: paneContainer.currentPaneKey)) loaded=\(loaded) mem=\(rgPhysFootprintMegabytes())MB", blankLinesAround: true)
                 }
                 self.chatTabMayHaveChanged()
             }

@@ -18,8 +18,7 @@ private func rootPathForBasePath(_ appGroupPath: String) -> String {
 private let rgDiagQueue = DispatchQueue(label: "app.reza.ios.diag", qos: .utility)
 private let rgDiagMaxLength = 1 * 1024 * 1024
 
-// mycode blankLinesAround 为 true 时此行上下各加一个空行，方便在日志里找
-public func rgDiagLog(_ message: String, blankLinesAround: Bool = false) {
+public func rgDiagLog(_ message: String) {
     let basePath = RGLogger.shared.basePath
     guard !basePath.isEmpty else {
         return
@@ -31,8 +30,7 @@ public func rgDiagLog(_ message: String, blankLinesAround: Bool = false) {
     var curTime = timeval()
     gettimeofday(&curTime, nil)
     let milliseconds = curTime.tv_usec / 1000
-    let line = String(format: "%d-%d-%d %02d:%02d:%02d.%03d %@\n", arguments: [Int(timeinfo.tm_year) + 1900, Int(timeinfo.tm_mon + 1), Int(timeinfo.tm_mday), Int(timeinfo.tm_hour), Int(timeinfo.tm_min), Int(timeinfo.tm_sec), Int(milliseconds), message])
-    let content = blankLinesAround ? "\n" + line + "\n" : line
+    let content = String(format: "%d-%d-%d %02d:%02d:%02d.%03d %@\n", arguments: [Int(timeinfo.tm_year) + 1900, Int(timeinfo.tm_mon + 1), Int(timeinfo.tm_mday), Int(timeinfo.tm_hour), Int(timeinfo.tm_min), Int(timeinfo.tm_sec), Int(milliseconds), message])
     rgDiagQueue.async {
         let fileManager = FileManager.default
         let _ = try? fileManager.createDirectory(atPath: basePath, withIntermediateDirectories: true, attributes: nil)
