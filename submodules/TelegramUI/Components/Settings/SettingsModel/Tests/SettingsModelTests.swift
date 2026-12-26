@@ -5,7 +5,11 @@ import XCTest
 /// `PeerInfoScreenSettingsActions.swift` and the tab item in `PeerInfoScreen.swift` (Q §1.3, §1.4, §4).
 final class SettingsModelTests: XCTestCase {
     private func facts() -> SettingsFacts {
-        return SettingsFacts()
+        //mycode 默认两组展开，测的是组内行本身；收起状态单独测
+        var f = SettingsFacts()
+        f.rgTelegramExpanded = true
+        f.rgMoreExpanded = true
+        return f
     }
 
     private func rows(_ facts: SettingsFacts, in section: SettingsSection) -> [SettingsRow] {
@@ -68,10 +72,10 @@ final class SettingsModelTests: XCTestCase {
 
     func testContactsRowOnlyWithTheNewsFeed() {
         var f = self.facts()
-        XCTAssertEqual(self.rows(f, in: .shortcuts), [.savedMessages, .recentCalls, .devices(.empty), .chatFolders])
+        XCTAssertEqual(self.rows(f, in: .shortcuts), [.savedMessages, .rgMoreGroup(expanded: true), .recentCalls, .devices(.empty), .chatFolders])
         f.newsFeedEnabled = true
         f.contactsWarning = true
-        XCTAssertEqual(self.rows(f, in: .shortcuts), [.savedMessages, .recentCalls, .contacts(warning: true), .devices(.empty), .chatFolders])
+        XCTAssertEqual(self.rows(f, in: .shortcuts), [.savedMessages, .rgMoreGroup(expanded: true), .recentCalls, .contacts(warning: true), .devices(.empty), .chatFolders])
     }
 
     func testAdvancedRowsInTodaysOrder() {
@@ -84,10 +88,10 @@ final class SettingsModelTests: XCTestCase {
     func testPaymentRowsFollowPremiumDisabledAndBalances() {
         var f = self.facts()
         // Premium enabled, no stars or TON state: Premium and Business.
-        XCTAssertEqual(self.rows(f, in: .payment), [.premium, .business])
+        XCTAssertEqual(self.rows(f, in: .payment), [.rgTelegramGroup(expanded: true), .premium, .business])
         f.starsValue = 0
         f.starsIsPositive = false
-        XCTAssertEqual(self.rows(f, in: .payment), [.premium, .stars(showsBalance: false), .business, .sendGift])
+        XCTAssertEqual(self.rows(f, in: .payment), [.rgTelegramGroup(expanded: true), .premium, .stars(showsBalance: false), .business, .sendGift])
         // Premium disabled: only what a balance or the account's own Premium keeps.
         f.premiumDisabled = true
         XCTAssertTrue(self.rows(f, in: .payment).isEmpty)
@@ -95,7 +99,7 @@ final class SettingsModelTests: XCTestCase {
         f.starsValue = 5
         f.starsIsPositive = true
         f.tonValue = 1
-        XCTAssertEqual(self.rows(f, in: .payment), [.premium, .stars(showsBalance: true), .ton, .business, .sendGift])
+        XCTAssertEqual(self.rows(f, in: .payment), [.rgTelegramGroup(expanded: true), .premium, .stars(showsBalance: true), .ton, .business, .sendGift])
         f.tonValue = 0
         XCTAssertFalse(self.rows(f, in: .payment).contains(.ton))
     }
@@ -157,6 +161,21 @@ final class SettingsModelTests: XCTestCase {
         memory.remember(false, accountId: 2)
         XCTAssertEqual(memory.remembered(accountId: 1), true)
         XCTAssertEqual(memory.remembered(accountId: 2), false)
+    }
+
+    //mycode 两组默认收起：组内行不出现，只剩入口行
+    func testGroupsCollapsedByDefault() {
+        var f = SettingsFacts()
+        f.isPremium = true
+        f.alwaysShowAddAccount = true
+        f.otherAccounts = [SettingsAccount(id: 7, unread: 3)]
+        XCTAssertEqual(self.rows(f, in: .edit), [.profileColor])
+        XCTAssertEqual(self.rows(f, in: .accounts), [.account(SettingsAccount(id: 7, unread: 3))])
+        XCTAssertEqual(self.rows(f, in: .myProfile), [])
+        XCTAssertEqual(self.rows(f, in: .support), [])
+        XCTAssertTrue(self.rows(f, in: .shortcuts).contains(.rgMoreGroup(expanded: false)))
+        XCTAssertTrue(self.rows(f, in: .payment).contains(.rgTelegramGroup(expanded: false)))
+        XCTAssertFalse(self.rows(f, in: .payment).contains(.premium))
     }
 
     func testSectionsInTodaysOrderWithoutEmptyOnes() {

@@ -487,6 +487,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     private var actualFetchStatus: EngineMediaResourceStatus?
     private let fetchDisposable = MetaDisposable()
     private let coverFetchDisposable = MetaDisposable()
+    //mycode 禁用 HLS 预加载和内联播放（用不到，省流量和性能，想看点开全屏）。
+    //原始文件状态是 HLS 唯一的状态，这里镜像一份给徽标用，避免节点复用串媒体
+    private var rgHLSOriginalFetchStatus: EngineMediaResourceStatus?
+    private let rgHLSOriginalDownloadDisposable = MetaDisposable()
     
     private let videoNodeReadyDisposable = MetaDisposable()
     // MARK: Regram — page-scoped admission and gallery/first-frame handoff.
@@ -724,6 +728,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         self.playerStatusDisposable.dispose()
         self.fetchDisposable.dispose()
         self.coverFetchDisposable.dispose()
+        //mycode
+        self.rgHLSOriginalDownloadDisposable.dispose()
         self.secretTimer?.invalidate()
         self.hlsInlinePlaybackRangeDisposable?.dispose()
     }
@@ -761,6 +767,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             if canActivate, activateContent {
                 switch fetchStatus {
                     case .Remote, .Fetching:
+                        self.activateLocalContent(.stream)
+                    //mycode HLS Paused 点中心也流播（续下载走徽标）；非 HLS 保持原行为
+                    case .Paused where self.rgHLSOriginalFetchStatus != nil:
                         self.activateLocalContent(.stream)
                     default:
                         break
@@ -1254,10 +1263,11 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 var resultWidth: CGFloat
                 
                 var automaticPlayback = automaticPlayback
-                if let file = media as? TelegramMediaFile, NativeVideoContent.isHLSVideo(file: file) {
-                    if automaticDownload != .full {
-                        automaticPlayback = false
-                    }
+                //mycode 所有视频（HLS 和非 HLS）都不内联自动播放：列表只显示缩略图和徽标，
+                //点开播放器看。animated/gif 和 video sticker 保持自动播放。
+                //isInlinePlayableVideo 还覆盖故事/扩展媒体里解包出的视频文件
+                if isInlinePlayableVideo, !((media as? TelegramMediaFile)?.isAnimated ?? false), !((media as? TelegramMediaFile)?.isVideoSticker ?? false) {
+                    automaticPlayback = false
                 }
                 
                 isInlinePlayableVideo = isInlinePlayableVideo && automaticPlayback
@@ -1322,6 +1332,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     var updateImageSignal: ((Bool, Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError>)?
                     var updateBlurredImageSignal: ((Bool, Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError>)?
                     var updatedStatusSignal: Signal<(EngineMediaResourceStatus, EngineMediaResourceStatus?), NoError>?
+                    //mycode 下面的状态信号是 HLS 原始文件状态，镜像给徽标用
+                    var rgStatusIsHLSOriginal = false
                     var updatedFetchControls: FetchControls?
                     
                     var mediaUpdated = false
@@ -1498,7 +1510,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         } else {
                                             onlyFullSizeVideoThumbnail = isSendingUpdated
                                             updateImageSignal = { synchronousLoad, _ in
-                                                return storyPreviewWithAddedReactions(context: context, storyItem: item, signal: mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: true))
+                                                return storyPreviewWithAddedReactions(context: context, storyItem: item, signal: mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: true, rgDisableHLSPreload: NativeVideoContent.isHLSVideo(file: file))) //mycode
                                             }
                                             updateBlurredImageSignal = { synchronousLoad, _ in
                                                 return chatSecretMessageVideo(account: context.account, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), synchronousLoad: true)
@@ -1506,12 +1518,14 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         }
                                     }
                                     
+                                    //mycode 见主媒体路径里的 rgOriginalFile
+                                    let rgOriginalFile = file
                                     var uploading = false
                                     if file.resource is VideoLibraryMediaResource {
                                         uploading = true
                                     }
                                     
-                                    if file.isVideo && !file.isVideoSticker && !isSecretMedia && automaticPlayback && !uploading {
+                                    if file.isVideo && !file.isVideoSticker && !isSecretMedia && automaticPlayback && !uploading && !NativeVideoContent.isHLSVideo(file: file) { //mycode 视频的 automaticPlayback 已为 false，这里留作防护
                                         loadHLSRangeVideoFile = file
                                         
                                         var passFile = true
@@ -1567,14 +1581,26 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     
                                     updatedFetchControls = FetchControls(fetch: { manual in
                                         if let strongSelf = self {
-                                            if file.isAnimated {
+                                            //mycode 手动 fetch HLS 下载原始文件；自动 fetch 什么都不做（预加载已禁用）
+                                            if manual, NativeVideoContent.isHLSVideo(file: rgOriginalFile), !message.flags.isSending {
+                                                strongSelf.rgHLSOriginalDownloadDisposable.set(messageMediaFileInteractiveFetched(context: context, message: message, file: rgOriginalFile, userInitiated: true, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                            } else if file.isAnimated {
                                                 strongSelf.fetchDisposable.set(context.engine.resources.fetch(reference: AnyMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource), userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes)).startStrict())
+                                            } else if NativeVideoContent.isHLSVideo(file: rgOriginalFile) {
+                                                //mycode 自动 fetch：预加载已禁用，不拉取
+                                                return
                                             } else {
                                                 strongSelf.fetchDisposable.set(messageMediaFileInteractiveFetched(context: context, message: message, file: file, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
                                             }
                                         }
                                     }, cancel: {
-                                        if file.isAnimated {
+                                        //mycode 取消原始文件下载（以及可能被替换进来的 minimized 文件）
+                                        if NativeVideoContent.isHLSVideo(file: rgOriginalFile) {
+                                            messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: rgOriginalFile)
+                                            if file.fileId != rgOriginalFile.fileId {
+                                                messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
+                                            }
+                                        } else if file.isAnimated {
                                             context.engine.resources.cancelInteractiveResourceFetch(id: EngineMediaResource.Id(file.resource.id))
                                         } else {
                                             messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
@@ -1690,12 +1716,14 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             }
                         }
                         if var file = effectiveFile {
+                            //mycode file 下面可能被换成 minimized HLS 画质文件；手动点徽标下载用原始文件
+                            let rgOriginalFile = file
                             var uploading = false
                             if file.resource is VideoLibraryMediaResource {
                                 uploading = true
                             }
                             
-                            if file.isVideo && !file.isVideoSticker && !isSecretMedia && automaticPlayback && !uploading {
+                            if file.isVideo && !file.isVideoSticker && !isSecretMedia && automaticPlayback && !uploading && !NativeVideoContent.isHLSVideo(file: file) { //mycode 视频的 automaticPlayback 已为 false，这里留作防护
                                 loadHLSRangeVideoFile = file
                                 
                                 var passFile = true
@@ -1780,8 +1808,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 } else {
                                     onlyFullSizeVideoThumbnail = isSendingUpdated
                                     let codecConfiguration = HLSCodecConfiguration(context: context)
-                                    // When the chat preload below runs, the first frame comes from the quality it fetches.
-                                    let preferredHLSQualityFileId = automaticDownload != .none ? HLSVideoContent.minimizedHLSQuality(file: .message(message: MessageReference(message), media: file), codecConfiguration: codecConfiguration)?.file.media.fileId.id : nil
+                                    //mycode 禁用 HLS 预加载：缩略图走非 HLS 逻辑（服务器缩略图，没缓存时拉取；
+                                    //不下载原始文件前缀）
+                                    let rgDisableHLSPreload = NativeVideoContent.isHLSVideo(file: file)
                                     updateImageSignal = { synchronousLoad, _ in
                                         let videoReference: FileMediaReference = .message(message: MessageReference(message), media: file)
                                         var hlsFiles: [(playlist: TelegramMediaFile, video: TelegramMediaFile)] = []
@@ -1792,7 +1821,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                                 }
                                             }
                                         }
-                                        return mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: videoReference, hlsFiles: hlsFiles, onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: true, preferredHLSQualityFileId: preferredHLSQualityFileId)
+                                        return mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), videoReference: videoReference, hlsFiles: hlsFiles, onlyFullSize: currentMedia?.id?.namespace == Namespaces.Media.LocalFile, autoFetchFullSizeThumbnail: true, rgDisableHLSPreload: rgDisableHLSPreload)
                                     }
                                     updateBlurredImageSignal = { synchronousLoad, _ in
                                         return chatSecretMessageVideo(account: context.account, userLocation: .peer(message.id.peerId), videoReference: .message(message: MessageReference(message), media: file), synchronousLoad: true)
@@ -1802,11 +1831,17 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             
                             updatedFetchControls = FetchControls(fetch: { manual in
                                 if let strongSelf = self {
+                                    //mycode 手动 fetch HLS 视频（点徽标）用独立 disposable 下载原始文件。
+                                    //自动 fetch 什么都不做：HLS 预加载已禁用
+                                    if manual, NativeVideoContent.isHLSVideo(file: rgOriginalFile), !message.flags.isSending {
+                                        strongSelf.rgHLSOriginalDownloadDisposable.set(messageMediaFileInteractiveFetched(context: context, message: message, file: rgOriginalFile, userInitiated: true, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                        return
+                                    }
                                     let disposableSet = DisposableSet()
                                     if file.isAnimated {
                                         disposableSet.add(context.engine.resources.fetch(reference: AnyMediaReference.message(message: MessageReference(message), media: file).resourceReference(file.resource), userLocation: .peer(message.id.peerId), userContentType: MediaResourceUserContentType(file: file), statsCategory: statsCategoryForFileWithAttributes(file.attributes)).startStrict())
                                     } else if NativeVideoContent.isHLSVideo(file: file) {
-                                        // fetchDisposable holds the chat preload of the preload quality: keep it.
+                                        //mycode 自动 HLS fetch：预加载已禁用，不拉取
                                         return
                                     } else {
                                         disposableSet.add(messageMediaFileInteractiveFetched(context: context, message: message, file: file, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
@@ -1817,7 +1852,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     strongSelf.fetchDisposable.set(disposableSet)
                                 }
                             }, cancel: {
-                                if file.isAnimated {
+                                //mycode 取消 HLS fetch 即取消原始文件下载（以及可能被替换进来的 minimized 文件）
+                                if NativeVideoContent.isHLSVideo(file: rgOriginalFile) {
+                                    messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: rgOriginalFile)
+                                    if file.fileId != rgOriginalFile.fileId {
+                                        messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
+                                    }
+                                } else if file.isAnimated {
                                     context.engine.resources.cancelInteractiveResourceFetch(id: EngineMediaResource.Id(file.resource.id))
                                 } else {
                                     messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
@@ -1875,68 +1916,14 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 }
                             }
                         } else if let file = media as? TelegramMediaFile {
-                            if NativeVideoContent.isHLSVideo(file: file), let minimizedQuality = HLSVideoContent.minimizedHLSQuality(file: .standalone(media: file), codecConfiguration: HLSCodecConfiguration(context: context)) {
-                                let postbox = context.account.postbox
-                                
-                                let playlistStatusSignal = context.engine.resources.status(resource: EngineMediaResource(minimizedQuality.playlist.media.resource))
-                                |> map { status -> EngineMediaResourceStatus in
-                                    switch status {
-                                    case .Fetching, .Paused:
-                                        return .Fetching(isActive: true, progress: 0.0)
-                                    case .Local:
-                                        return .Local
-                                    case .Remote:
-                                        return .Remote(progress: 0.0)
-                                    }
-                                }
+                            //mycode 禁用 HLS 预加载，原始文件状态是唯一状态（不合并预加载状态）：
+                            //adjustForVideoThumbnail: false，缓存了缩略图也不算已下载
+                            if NativeVideoContent.isHLSVideo(file: file), !message.flags.isSending {
+                                rgStatusIsHLSOriginal = true
+                                updatedStatusSignal = messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: false)
                                 |> distinctUntilChanged
-                                
-                                updatedStatusSignal = playlistStatusSignal
-                                |> mapToSignal { playlistStatus -> Signal<(EngineMediaResourceStatus, EngineMediaResourceStatus?), NoError> in
-                                    switch playlistStatus {
-                                    case .Fetching, .Paused:
-                                        return .single((.Fetching(isActive: true, progress: 0.0), nil))
-                                    case .Remote:
-                                        return .single((.Remote(progress: 0.0), nil))
-                                    case .Local:
-                                        break
-                                    }
-                                    
-                                    return HLSVideoContent.minimizedHLSQualityPreloadData(postbox: postbox, file: .message(message: MessageReference(message), media: file), userLocation: .peer(message.id.peerId), prefixSeconds: 10, autofetchPlaylist: true, codecConfiguration: HLSCodecConfiguration(context: context))
-                                    |> mapToSignal { preloadData -> Signal<(EngineMediaResourceStatus, EngineMediaResourceStatus?), NoError> in
-                                        guard let preloadData else {
-                                            return .single((.Local, nil))
-                                        }
-                                        
-                                        return context.engine.resources.status(resource: EngineMediaResource(preloadData.0.media.resource))
-                                        |> map { status -> Bool in
-                                            if case .Fetching = status {
-                                                return true
-                                            } else {
-                                                return false
-                                            }
-                                        }
-                                        |> distinctUntilChanged
-                                        |> mapToSignal { isFetching -> Signal<(EngineMediaResourceStatus, EngineMediaResourceStatus?), NoError> in
-                                            return context.engine.resources.resourceRangesStatus(resource: EngineMediaResource(preloadData.0.media.resource))
-                                            |> map { status -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
-                                                let preloadRanges = RangeSet(preloadData.1)
-                                                let intersection = status.intersection(preloadRanges)
-                                                var totalLoaded: Int64 = 0
-                                                for range in intersection.ranges {
-                                                    totalLoaded += range.upperBound - range.lowerBound
-                                                }
-                                                let preloadLength = preloadData.1.upperBound - preloadData.1.lowerBound
-                                                if totalLoaded >= preloadLength {
-                                                    return (.Local, nil)
-                                                } else if isFetching {
-                                                    return (.Fetching(isActive: true, progress: Float(totalLoaded) / Float(preloadLength)), nil)
-                                                } else {
-                                                    return (.Remote(progress: 0.0), nil)
-                                                }
-                                            }
-                                        }
-                                    }
+                                |> map { status -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
+                                    return (status, nil)
                                 }
                             } else {
                                 updatedStatusSignal = combineLatest(messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: true), context.account.pendingMessageManager.pendingMessageStatus(message.id) |> map { $0.0 })
@@ -2508,12 +2495,16 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             }
                             
                             if let updatedStatusSignal = updatedStatusSignal {
+                                //mycode 节点复用：不显示上一个媒体的 HLS 徽标状态
+                                strongSelf.rgHLSOriginalFetchStatus = nil
                                 strongSelf.statusDisposable.set((updatedStatusSignal
                                 |> deliverOnMainQueue).startStrict(next: { [weak strongSelf] status, actualFetchStatus in
                                     displayLinkDispatcher.dispatch {
                                         if let strongSelf = strongSelf {
                                             strongSelf.fetchStatus = status
                                             strongSelf.actualFetchStatus = actualFetchStatus
+                                            //mycode HLS 时这个状态是原始文件的，镜像给徽标用
+                                            strongSelf.rgHLSOriginalFetchStatus = rgStatusIsHLSOriginal ? status : nil
                                             strongSelf.updateStatus(animated: synchronousLoads)
                                         }
                                     }
@@ -2584,28 +2575,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 }
                                 
                                 if automaticDownload != .none, let file = media as? TelegramMediaFile, NativeVideoContent.isHLSVideo(file: file) {
-                                    let postbox = context.account.postbox
-                                    let fetchSignal: Signal<Never, NoError>
-                                    fetchSignal = HLSVideoContent.minimizedHLSQualityPreloadData(postbox: context.account.postbox, file: .message(message: MessageReference(message), media: file), userLocation: .peer(message.id.peerId), prefixSeconds: 10, autofetchPlaylist: true, codecConfiguration: HLSCodecConfiguration(context: context))
-                                    |> mapToSignal { fileAndRange -> Signal<Never, NoError> in
-                                        guard let fileAndRange else {
-                                            return .complete()
-                                        }
-                                        // Fetched until the range is on disk: a failure is never terminal.
-                                        return fetchedResourceRangeUntilOnDisk(mediaBox: postbox.mediaBox, resource: fileAndRange.0.media.resource, range: fileAndRange.1, fetch: freeMediaFileResourceInteractiveFetched(postbox: postbox, userLocation: .peer(message.id.peerId), fileReference: fileAndRange.0, resource: fileAndRange.0.media.resource, range: (fileAndRange.1, .default)))
-                                    }
-                                    
-                                    let visibilityAwareFetchSignal = strongSelf.visibilityPromise.get()
-                                    |> mapToSignal { visibility -> Signal<Void, NoError> in
-                                        if visibility {
-                                            return fetchSignal
-                                            |> mapToSignal { _ -> Signal<Void, NoError> in
-                                            }
-                                        } else {
-                                            return .complete()
-                                        }
-                                    }
-                                    strongSelf.fetchDisposable.set(visibilityAwareFetchSignal.startStrict())
+                                    //mycode 禁用 HLS 预加载：自动下载对 HLS 什么都不拉（这个分支同时挡住下面
+                                    //.full/.prefetch 路径拉原始文件或其前缀）。点徽标下载原始文件，
+                                    //点视频流播
                                 } else if case .full = automaticDownload {
                                     if let _ = media as? TelegramMediaImage {
                                         updatedFetchControls.fetch(false)
@@ -2656,6 +2628,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             
                             strongSelf.appliedHlsInlinePlaybackRange = hlsInlinePlaybackRange
                             
+                            //mycode 禁用 HLS 内联播放，内联 range gate 不会对 HLS 运行
+                            //（loadHLSRangeVideoFile 只对可内联播放文件设置，HLS 已不是）
                             if let loadHLSRangeVideoFile, NativeVideoContent.isHLSVideo(file: loadHLSRangeVideoFile) {
                                 let hlsFileId = loadHLSRangeVideoFile.fileId.id
                                 if strongSelf.hlsInlinePlaybackRangeFileId != hlsFileId {
@@ -2875,6 +2849,11 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         var backgroundColor = messageTheme.mediaOverlayControlColors.fillColor
         var badgeContent: ChatMessageInteractiveMediaBadgeContent?
         var mediaDownloadState: ChatMessageInteractiveMediaDownloadState?
+        //mycode 下面的徽标后处理需要播放位置和实际状态
+        var rgHLSPlayerPosition: Int32?
+        var rgHLSPlayerDuration: Int32 = 0
+        var rgEffectiveFetchStatus: EngineMediaResourceStatus?
+        var rgBadgeApplied = false
         
         if isSecretMedia {
             backgroundColor = messageTheme.mediaDateAndStatusFillColor
@@ -2965,6 +2944,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             /*if let file = self.media as? TelegramMediaFile, NativeVideoContent.isHLSVideo(file: file) {
                 fetchStatus = .Local
             }*/
+            //mycode 记录播放位置和修正后的状态，供徽标后处理用
+            rgHLSPlayerPosition = playerPosition
+            rgHLSPlayerDuration = playerDuration
+            rgEffectiveFetchStatus = fetchStatus
                         
             let formatting = DataSizeStringFormatting(strings: strings, decimalSeparator: decimalSeparator)
             
@@ -3062,7 +3045,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 } else {
                                     let progressString = String(format: "%d%%", Int(progress * 100.0))
                                     badgeContent = .text(inset: message.flags.contains(.Unsent) ? 0.0 : 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: progressString), iconName: nil)
-                                    mediaDownloadState = automaticPlayback ? .none : .compactFetching(progress: 0.0)
+                                    mediaDownloadState = automaticPlayback ? .none : NativeVideoContent.isHLSVideo(file: file) ? .compactFetchingHLS(progress: 0.0) : .compactFetching(progress: 0.0)
                                 }
                                 
                                 if !message.flags.contains(.Unsent) {
@@ -3112,7 +3095,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         badgeContent = .mediaDownload(backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, duration: durationString, size: nil, muted: muted, active: false)
                     }
                 case .Remote, .Paused:
-                    if let file = media as? TelegramMediaFile, NativeVideoContent.isHLSVideo(file: file), let automaticDownload = self.automaticDownload, case .none = automaticDownload {
+                    if let file = media as? TelegramMediaFile, !isSecretMedia, NativeVideoContent.isHLSVideo(file: file) {
+                        //mycode 禁用 HLS 预加载和内联：点视频全屏流播，点徽标下载原始文件
                         state = .play(messageTheme.mediaOverlayControlColors.foregroundColor)
                     } else {
                         state = .download(messageTheme.mediaOverlayControlColors.foregroundColor)
@@ -3145,21 +3129,6 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     }
             }
         }
-        // MARK: Regram — every video tile in an album keeps its own duration. Compact downloads
-        // otherwise replace it with a percentage, and remote HLS tiles may have no badge at all.
-        if case .unconstrained = sizeCalculation, !isSecretMedia,
-           let file = self.media?._asMedia() as? TelegramMediaFile, file.isVideo, !file.isAnimated, !file.isVideoSticker,
-           let duration = file.duration, duration.isFinite, duration >= 0.0 {
-            let durationString = stringForDuration(Int32(clamping: Int64(min(duration, Double(Int32.max)))), position: nil)
-            switch badgeContent {
-            case let .mediaDownload(background, foreground, _, size, muted, active):
-                badgeContent = .mediaDownload(backgroundColor: background, foregroundColor: foreground, duration: durationString, size: size, muted: muted, active: active)
-            case let .text(inset, background, foreground, _, icon):
-                badgeContent = .text(inset: inset, backgroundColor: background, foregroundColor: foreground, text: NSAttributedString(string: durationString), iconName: icon)
-            case nil:
-                badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: durationString), iconName: nil)
-            }
-        }
         if isPreview, let file = self.media?._asMedia() as? TelegramMediaFile {
             if let duration = file.duration, !file.isVideoSticker {
                 let durationString = file.isAnimated ? gifTitle : stringForDuration(Int32(duration), position: nil)
@@ -3167,7 +3136,76 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             }
             state = .play(messageTheme.mediaOverlayControlColors.foregroundColor)
         }
-        
+
+        //mycode 徽标统一后处理：HLS 视频在所有位置（宽布局、紧凑、相册格子、preview）
+        //同一种徽标，由原始文件状态驱动（HLS 唯一状态，预加载已禁用）；
+        //非 HLS 视频只改紧凑型（非宽布局），宽布局原有徽标不动，preview 不特殊处理。
+        //Remote/Paused：紧凑下载箭头 + 时长 + 大小。下载中：进度环 + 时长 + 已下载/总量。
+        //已下载：对号 + 时长 + 大小。分隔符区分：HLS 用 •，非 HLS 用 |，占位小；
+        //箭头/进度环/对号颜色区分：HLS 绿色，非 HLS 白色，缺大小时靠颜色区分。
+        //缺时长/大小元数据时只显示已有项，分隔符不出现
+        if !isSecretMedia, !message.flags.contains(.Unsent) {
+            var rgMedia = self.media?._asMedia()
+            var rgExtendedMedia: TelegramExtendedMedia?
+            if let invoice = rgMedia as? TelegramMediaInvoice, let selectedMedia = invoice.extendedMedia {
+                rgExtendedMedia = selectedMedia
+            } else if let paidContent = rgMedia as? TelegramMediaPaidContent {
+                let selectedMediaIndex = self.mediaIndex ?? 0
+                if selectedMediaIndex < paidContent.extendedMedia.count {
+                    rgExtendedMedia = paidContent.extendedMedia[selectedMediaIndex]
+                }
+            }
+            if let rgExtendedMedia, case let .full(fullMedia) = rgExtendedMedia {
+                rgMedia = fullMedia
+            }
+            if let storyMedia = rgMedia as? TelegramMediaStory, let storyItem = message.associatedStories[storyMedia.storyId]?.get(Stories.StoredItem.self) {
+                if case let .item(item) = storyItem, let mediaValue = selectStoryMedia(item: item, preferredHighQuality: self.preferredStoryHighQuality)?._asMedia() {
+                    rgMedia = mediaValue
+                }
+            }
+            if let file = rgMedia as? TelegramMediaFile, file.isVideo, !file.isAnimated, !file.isVideoSticker {
+                let isHLS = NativeVideoContent.isHLSVideo(file: file)
+                //mycode HLS 全部位置统一；非 HLS 只改紧凑型，preview 保持原样
+                if isHLS || (!wideLayout && !isPreview) {
+                    //mycode HLS 用原始文件状态（到达前先显示原徽标，preview 按 Remote 显示）；
+                    //非 HLS 用上面修正后的实际状态，与中心按钮状态一致
+                    let rgStatus = isHLS ? (self.rgHLSOriginalFetchStatus ?? (isPreview ? EngineMediaResourceStatus.Remote(progress: 0.0) : nil)) : rgEffectiveFetchStatus
+                    if let rgStatus {
+                        let formatting = DataSizeStringFormatting(strings: strings, decimalSeparator: decimalSeparator)
+                        //mycode 分隔符区分 HLS 与非 HLS
+                        let separator = isHLS ? "•" : "|"
+                        var parts: [String] = []
+                        if let duration = file.duration, duration.isFinite, duration >= 0.0 {
+                            parts.append(stringForDuration(rgHLSPlayerDuration > 0 ? rgHLSPlayerDuration : Int32(clamping: Int64(min(duration, Double(Int32.max)))), position: rgHLSPlayerPosition))
+                        }
+                        let fileSize: Int64? = file.size.flatMap { $0 > 0 && $0 != .max ? $0 : nil }
+                        switch rgStatus {
+                            case .Local:
+                                if let fileSize {
+                                    parts.append(dataSizeString(fileSize, formatting: formatting))
+                                }
+                                //mycode 已下载对号，inset 与箭头形态对齐
+                                mediaDownloadState = isHLS ? .compactLocalHLS : .compactLocal
+                                badgeContent = parts.isEmpty ? nil : .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: separator)), iconName: nil)
+                            case .Remote, .Paused:
+                                if let fileSize {
+                                    parts.append(dataSizeString(fileSize, formatting: formatting))
+                                }
+                                mediaDownloadState = isHLS ? .compactRemoteHLS : .compactRemote
+                                badgeContent = .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: separator)), iconName: nil)
+                            case let .Fetching(_, progress):
+                                if let fileSize {
+                                    let downloaded = Int64(Double(fileSize) * Double(min(max(progress, 0.0), 1.0)))
+                                    parts.append("\(dataSizeString(downloaded, forceDecimal: true, formatting: formatting))/\(dataSizeString(fileSize, forceDecimal: true, formatting: formatting))")
+                                }
+                                mediaDownloadState = isHLS ? .compactFetchingHLS(progress: max(progress, 0.027)) : .compactFetching(progress: max(progress, 0.027))
+                                badgeContent = .text(inset: 12.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: parts.joined(separator: separator)), iconName: nil)
+                        }
+                        rgBadgeApplied = true
+                    }
+                }
+            }
+        }
 
         if isSecretMedia {
             let remainingTime: Int32?
@@ -3263,7 +3301,28 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 
                 badgeNode.frame = CGRect(origin: CGPoint(x: inset, y: 6.0), size: CGSize(width: radialStatusSize, height: radialStatusSize))
                 badgeNode.pressed = { [weak self] in
-                    guard let strongSelf = self, let fetchStatus = strongSelf.fetchStatus else {
+                    guard let strongSelf = self else {
+                        return
+                    }
+                    //mycode HLS 徽标作用于原始文件：Remote/Paused 开始/继续下载原始文件
+                    //（手动 fetch），Fetching 取消下载
+                    if let rgStatus = strongSelf.rgHLSOriginalFetchStatus {
+                        switch rgStatus {
+                            case .Remote, .Paused:
+                                if let fetch = strongSelf.fetchControls.with({ return $0?.fetch }) {
+                                    fetch(true)
+                                }
+                                return
+                            case .Fetching:
+                                if let cancel = strongSelf.fetchControls.with({ return $0?.cancel }) {
+                                    cancel()
+                                }
+                                return
+                            case .Local:
+                                break
+                        }
+                    }
+                    guard let fetchStatus = strongSelf.fetchStatus else {
                         return
                     }
                     switch fetchStatus {
@@ -3278,7 +3337,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 
                 animated = false
             }
-            if isPreview {
+            //mycode 统一徽标在 preview 里保留箭头和大小，其余保持原样
+            if isPreview, !rgBadgeApplied {
                 mediaDownloadState = nil
                 if case let .mediaDownload(backgroundColor, foregroundColor, duration, _ ,_ , _) = badgeContent {
                     badgeContent = .text(inset: 0.0, backgroundColor: backgroundColor, foregroundColor: foregroundColor, text: NSAttributedString(string: duration), iconName: nil)

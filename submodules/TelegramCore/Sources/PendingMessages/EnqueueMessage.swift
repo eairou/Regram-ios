@@ -882,6 +882,7 @@ public func resendMessages(account: Account, messageIds: [MessageId]) -> Signal<
                     var replyToStoryId: StoryId?
                     var bubbleUpEmojiOrStickersets: [ItemCollectionId] = []
                     var forwardSource: MessageId?
+                    var partialReference: PartialMediaReference?
                     inner: for attribute in message.attributes {
                         if let attribute = attribute as? ReplyMessageAttribute {
                             replyToMessageId = resentReplySubject(attribute)
@@ -889,6 +890,8 @@ public func resendMessages(account: Account, messageIds: [MessageId]) -> Signal<
                             replyToStoryId = attribute.storyId
                         } else if let attribute = attribute as? OutgoingMessageInfoAttribute {
                             bubbleUpEmojiOrStickersets = attribute.bubbleUpEmojiOrStickersets
+                            // MARK: Regram — mycode 手动重试保留原 partialReference，被拒时才能重验证拿新引用，不下载原文件。
+                            partialReference = attribute.partialReference
                             continue inner
                         } else if let attribute = attribute as? ForwardSourceInfoAttribute {
                             forwardSource = attribute.messageId
@@ -904,7 +907,15 @@ public func resendMessages(account: Account, messageIds: [MessageId]) -> Signal<
                     if let forwardSource = forwardSource {
                         messages.append(.forward(source: forwardSource, threadId: nil, grouping: .auto, attributes: filteredAttributes, correlationId: nil))
                     } else {
-                        messages.append(.message(text: message.text, attributes: filteredAttributes, inlineStickers: [:], mediaReference: message.media.first.flatMap(AnyMediaReference.standalone), threadId: message.threadId, replyToMessageId: replyToMessageId, replyToStoryId: replyToStoryId, localGroupingKey: message.groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: bubbleUpEmojiOrStickersets))
+                        // MARK: Regram — mycode 不能用 standalone 重发，standalone 的 partial 为 nil，会丢掉原消息引用；
+                        // 优先用 OutgoingMessageInfoAttribute 里存的 partialReference，缺失时用媒体自带的，都没有才 standalone（本地上传等）。
+                        let mediaReference: AnyMediaReference? = message.media.first.map { media in
+                            if let partialReference = partialReference ?? (media as? TelegramMediaFile)?.partialReference ?? (media as? TelegramMediaImage)?.partialReference {
+                                return partialReference.mediaReference(media)
+                            }
+                            return .standalone(media: media)
+                        }
+                        messages.append(.message(text: message.text, attributes: filteredAttributes, inlineStickers: [:], mediaReference: mediaReference, threadId: message.threadId, replyToMessageId: replyToMessageId, replyToStoryId: replyToStoryId, localGroupingKey: message.groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: bubbleUpEmojiOrStickersets))
                     }
                 }
             }

@@ -242,7 +242,9 @@ public struct ExpansionChoreography {
         // them: the card starts as the pill whatever the screen.
         let capsule = min(card.width, card.height) * 0.5
         let roundest = g.screenCornerRadii.maximum
-        let cardCornerRadii = g.screenCornerRadii.mapRadii { min(capsule, ExpansionCurve.mix(roundest, $0, fillC)) }
+        //mycode 直角屏屏幕圆角为 0，只拿它当插值起点会把卡片圆角全程压成 0、结束交还胶囊时跳变；起点取屏幕最圆角与胶囊自身半径的较大者，圆角屏行为不变，直角屏圆角随收缩线性长回胶囊半径
+        let startRadius = max(roundest, min(g.origin.width, g.origin.height) * 0.5)
+        let cardCornerRadii = g.screenCornerRadii.mapRadii { min(capsule, ExpansionCurve.mix(startRadius, $0, fillC)) }
 
         // The circle: along the arc, from the companion's photo to the avatar.
         var circle: CGRect?

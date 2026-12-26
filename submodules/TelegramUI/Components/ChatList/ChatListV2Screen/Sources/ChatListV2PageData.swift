@@ -187,6 +187,11 @@ final class ChatListV2PageData {
     let dataReady = ValuePromise<Bool>(false, ignoreRepeated: true)
     /// The window requests: one on its way blocks the next until its view arrives (`ChatListV2RequestTracker`).
     private var requests: ChatListV2RequestTracker<Request>
+    //mycode 更新是全量快照、丢中间帧不丢信息，用共用合并器 latest-wins 投递：收消息突发时过期 apply 不再在主队列排队逐个全量 diff
+    private var lastDeliveredRequest: Request?
+    private lazy var coalescer = LatestWinsCoalescer<(update: ChatListV2PageUpdate, request: Request)> { [weak self] value, dropped in
+        self?.deliver(value.update, request: value.request, dropped: dropped)
+    }
     var isRequestPending: Bool {
         return self.requests.isPending
     }
@@ -530,49 +535,61 @@ final class ChatListV2PageData {
             guard let self, let (update, request) = updateAndRequest else {
                 return
             }
-            self.requests.received(request)
-            let previous = self.current
-            self.current = update
-            if let previous, let onAddedChats = self.onAddedChats {
-                // `ChatListNode.addedVisibleChatsWithPeerIds`: chats that came into the list (not the first rows).
-                let previousIds = Set(previous.entries.compactMap { entry -> EnginePeer.Id? in
-                    if case let .PeerEntry(peerEntry) = entry {
-                        return peerEntry.peer.peerId
-                    }
-                    return nil
-                })
-                var added = Set<EnginePeer.Id>()
-                for entry in update.entries {
-                    if case let .PeerEntry(peerEntry) = entry, !previousIds.contains(peerEntry.peer.peerId) {
-                        added.insert(peerEntry.peer.peerId)
-                    }
-                }
-                if !added.isEmpty {
-                    onAddedChats(added)
-                }
-            }
-            if self.isUnreadOnly {
-                let hasChats = update.entries.contains(where: { entry in
-                    if case .PeerEntry = entry {
-                        return true
-                    } else {
-                        return false
-                    }
-                })
-                self.isUnreadOnlyEmpty = !hasChats
-                if !hasChats {
-                    // Delivered after this update is applied.
-                    DispatchQueue.main.async { [weak self] in
-                        guard let self, self.isUnreadOnly, self.isUnreadOnlyEmpty else {
-                            return
-                        }
-                        self.onUnreadOnlyBecameEmpty?()
-                    }
-                }
-            }
-            self.dataReady.set(true)
-            self.onUpdate?(update)
+            self.enqueue(update, request: request)
         })
+    }
+
+    //mycode 入槽：首帧（dataReady 决定 root 何时显示）、窗口请求变化（翻窗/切文件夹/unreadOnly，翻窗帧被压会让飞行撞数组端）立即投递；其余交给合并器压到窗口末
+    private func enqueue(_ update: ChatListV2PageUpdate, request: Request) {
+        self.coalescer.enqueue((update, request), immediate: self.current == nil || request != self.lastDeliveredRequest)
+    }
+
+    private func deliver(_ deliveredUpdate: ChatListV2PageUpdate, request: Request, dropped: Int) {
+        self.lastDeliveredRequest = request
+        //mycode 合并掉中间帧时 isAnimated 是相对被丢帧算的，强制关动画，避免数据流量误触发行移动画；current 只在真正投递时更新，保持与列表实际行一致
+        let update = dropped > 0 && deliveredUpdate.isAnimated ? ChatListV2PageUpdate(items: deliveredUpdate.items, entries: deliveredUpdate.entries, preloadItems: deliveredUpdate.preloadItems, chatIndices: deliveredUpdate.chatIndices, hasLater: deliveredUpdate.hasLater, hasEarlier: deliveredUpdate.hasEarlier, emptyState: deliveredUpdate.emptyState, isAnimated: false, topFillColor: deliveredUpdate.topFillColor) : deliveredUpdate
+        self.requests.received(request)
+        let previous = self.current
+        self.current = update
+        if let previous, let onAddedChats = self.onAddedChats {
+            // `ChatListNode.addedVisibleChatsWithPeerIds`: chats that came into the list (not the first rows).
+            let previousIds = Set(previous.entries.compactMap { entry -> EnginePeer.Id? in
+                if case let .PeerEntry(peerEntry) = entry {
+                    return peerEntry.peer.peerId
+                }
+                return nil
+            })
+            var added = Set<EnginePeer.Id>()
+            for entry in update.entries {
+                if case let .PeerEntry(peerEntry) = entry, !previousIds.contains(peerEntry.peer.peerId) {
+                    added.insert(peerEntry.peer.peerId)
+                }
+            }
+            if !added.isEmpty {
+                onAddedChats(added)
+            }
+        }
+        if self.isUnreadOnly {
+            let hasChats = update.entries.contains(where: { entry in
+                if case .PeerEntry = entry {
+                    return true
+                } else {
+                    return false
+                }
+            })
+            self.isUnreadOnlyEmpty = !hasChats
+            if !hasChats {
+                // Delivered after this update is applied.
+                DispatchQueue.main.async { [weak self] in
+                    guard let self, self.isUnreadOnly, self.isUnreadOnlyEmpty else {
+                        return
+                    }
+                    self.onUnreadOnlyBecameEmpty?()
+                }
+            }
+        }
+        self.dataReady.set(true)
+        self.onUpdate?(update)
     }
 
     deinit {

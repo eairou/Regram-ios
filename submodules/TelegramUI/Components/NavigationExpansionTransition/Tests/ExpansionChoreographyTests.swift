@@ -50,6 +50,24 @@ final class ExpansionChoreographyTests: XCTestCase {
         }
     }
 
+    //mycode 直角屏（屏幕圆角 0，如 SE3）：卡片仍从胶囊圆角出发、全屏端为 0，中间单调收小，返回时反之线性长回，不在交还时跳变
+    func test_squareScreenCorners_cardStartsAsThePill_endsSquare() {
+        let c = ExpansionChoreography(geometry: makeExpansionGeometry(screenCornerRadii: CornerRadii(uniform: 0.0)), path: .origin, duration: 0.55)
+        XCTAssertEqual(c.frame(ExpansionClock(time: 0.0, isOpening: true), press: .none).cardCornerRadii, CornerRadii(uniform: 22.0))
+        XCTAssertEqual(c.frame(ExpansionClock(time: 0.0, isOpening: false), press: .none).cardCornerRadii, CornerRadii(uniform: 22.0))
+        XCTAssertEqual(c.frame(ExpansionClock(time: 1.0, isOpening: true), press: .none, wobble: 0.0).cardCornerRadii, CornerRadii(uniform: 0.0))
+        var previous: CGFloat = 22.0
+        for time: CGFloat in [0.2, 0.4, 0.6, 0.8] {
+            let radii = c.frame(ExpansionClock(time: time, isOpening: true), press: .none, wobble: 0.0).cardCornerRadii
+            XCTAssertEqual(radii.topLeft, radii.topRight, accuracy: 1e-9, "t=\(time)")
+            XCTAssertEqual(radii.topLeft, radii.bottomLeft, accuracy: 1e-9, "t=\(time)")
+            XCTAssertEqual(radii.topLeft, radii.bottomRight, accuracy: 1e-9, "t=\(time)")
+            XCTAssertLessThan(radii.topLeft, previous, "t=\(time)")
+            XCTAssertGreaterThan(radii.topLeft, 0.0, "t=\(time)")
+            previous = radii.topLeft
+        }
+    }
+
     func test_photoPath_differingScreenCorners_topCornersAreTheScreens() {
         let c = ExpansionChoreography(geometry: makeExpansionGeometry(screenCornerRadii: duoCoverScreenCornerRadii), path: .photo, duration: 0.55)
         let end = c.frame(ExpansionClock(time: 1.0, isOpening: true), press: .none)

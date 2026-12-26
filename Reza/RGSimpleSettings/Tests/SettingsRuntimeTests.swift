@@ -421,7 +421,7 @@ extension UserDefaults {
         expect(settings.bottomBarSettings == RGBottomBarSettings(), "Reset must not rebuild a hidden phone layout from the destination's previous values")
     }
     static func checkIconSwitching() {
-        expect(RGAppIconNames.canonicalName("SGSilver") == nil && RGAppIconNames.canonicalName("RGAnime") == nil && RGAppIconNames.canonicalName("RGCatCalico") == "RGCatCalico" && RGAppIconNames.canonicalName("RGGathering") == "RGGathering", "Removed artwork falls back to primary while the new alternate survives")
+        expect(RGAppIconNames.canonicalName("SGSilver") == nil && RGAppIconNames.canonicalName("RGAnime") == nil && RGAppIconNames.canonicalName("RGCatCalico") == nil && RGAppIconNames.canonicalName("RGGathering") == nil && RGAppIconNames.canonicalName("RGIris") == "RGIris", "Removed artwork falls back to primary while the new alternate survives")
         let settings = RGSimpleSettings.shared
         let originalBadge = settings.customAppBadge
         let originalBadgeEnabled = settings.screenshotBadgeEnabled

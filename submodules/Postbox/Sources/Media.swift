@@ -90,6 +90,9 @@ public protocol Media: AnyObject, PostboxCoding {
     
     func isEqual(to other: Media) -> Bool
     func isSemanticallyEqual(to other: Media) -> Bool
+
+    // MARK: Regram mycode 新版本覆盖共享媒体前先和旧版本合并，旧版本独有的数据（如 HLS 多画质 alternativeRepresentations）不被空值冲掉
+    func mergedWithPreviousMedia(_ previous: Media) -> Media
 }
 
 public extension Media {
@@ -152,5 +155,10 @@ public extension Media {
 
     var indexableText: String? {
         return nil
+    }
+
+    // MARK: Regram mycode 默认不合并，直接用新版本
+    func mergedWithPreviousMedia(_ previous: Media) -> Media {
+        return self
     }
 }

@@ -114,7 +114,7 @@ public final class UniversalVideoNode: ASDisplayNode {
     private let postbox: Postbox
     private let audioSession: ManagedAudioSession
     private let manager: UniversalVideoManager
-    private let content: UniversalVideoContent
+    private var content: UniversalVideoContent // mycode 可替换，供播放器内切换画质
     private let priority: UniversalVideoPriority
     public let decoration: UniversalVideoDecoration
     private let autoplay: Bool
@@ -154,6 +154,9 @@ public final class UniversalVideoNode: ASDisplayNode {
         return self._isNativePictureInPictureActive.get()
     }
     
+    //mycode 画质状态跟随 attach 的 content node。attach 前订阅的（如画廊进度条大小标签）
+    // 不能拿到发完即死的 .single(nil)；promise 在每次 content node 变化时重指向
+    private let _videoQualityState = Promise<(current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?>()
     private let _ready = Promise<Void>()
     public var ready: Signal<Void, NoError> {
         return self._ready.get()
@@ -279,6 +282,7 @@ public final class UniversalVideoNode: ASDisplayNode {
             if let (contentNode, initiatedCreation) = contentNode {
                 contentNode.layer.removeAllAnimations()
                 self._ready.set(contentNode.ready)
+                self._videoQualityState.set(contentNode.videoQualityStateSignal()) //mycode 画质状态跟随 attach/换 content
                 // MARK: Regram
                 self.rgDisplayReadyPromise.set(contentNode.rgDisplayReady)
                 self.rgApplyGlobalVideoQuality()
@@ -419,6 +423,11 @@ public final class UniversalVideoNode: ASDisplayNode {
             return
         }
         let preference = RGVideoQualityPreference(rawValue: RGSimpleSettings.shared.defaultVideoQuality) ?? .automatic
+        // mycode 原画不是 HLS 档位，由画廊换 content
+        // 内联节点保持自适应播放，这里也不强加档位
+        if preference == .original {
+            return
+        }
         if preference == .automatic {
             if forceAutomatic { node.setVideoQuality(.auto) }
             return
@@ -433,6 +442,35 @@ public final class UniversalVideoNode: ASDisplayNode {
         }))
     }
     
+    // mycode 原地换底层 content（如 HLS 与原始文件互换）
+    // 不重建周围播放器界面；状态/缓冲 promise 重指向新 content，调用方恢复进度与播放状态
+    public func rgReplaceContent(_ newContent: UniversalVideoContent) {
+        if newContent.id == self.content.id {
+            return
+        }
+        let wasAttached = self.canAttachContent
+        if wasAttached {
+            self.canAttachContent = false
+        }
+        if let playbackCompletedIndex = self.playbackCompletedIndex {
+            self.manager.removePlaybackCompleted(id: self.content.id, index: playbackCompletedIndex)
+            self.playbackCompletedIndex = nil
+        }
+        self.rgManualVideoQuality = nil
+        self.rgGlobalQualityDisposable.set(nil)
+        self.content = newContent
+        self.playbackCompletedIndex = self.manager.addPlaybackCompleted(id: self.content.id, { [weak self] in
+            self?.playbackCompleted?()
+        })
+        self._status.set(self.manager.statusSignal(content: self.content))
+        self._bufferingStatus.set(self.manager.bufferingStatusSignal(content: self.content))
+        self._isNativePictureInPictureActive.set(self.manager.isNativePictureInPictureActiveSignal(content: self.content))
+        self.decoration.setStatus(self.status)
+        if wasAttached {
+            self.canAttachContent = true
+        }
+    }
+
     public func videoQualityState() -> (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])? {
         var result: (current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?
         self.manager.withUniversalVideoContent(id: self.content.id, { contentNode in
@@ -444,13 +482,8 @@ public final class UniversalVideoNode: ASDisplayNode {
     }
     
     public func videoQualityStateSignal() -> Signal<(current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?, NoError> {
-        var result: Signal<(current: Int, preferred: UniversalVideoContentVideoQuality, available: [Int])?, NoError>?
-        self.manager.withUniversalVideoContent(id: self.content.id, { contentNode in
-            if let contentNode {
-                result = contentNode.videoQualityStateSignal()
-            }
-        })
-        return result ?? .single(nil)
+        //mycode 见 _videoQualityState：早期订阅者跟随 attach/换 content
+        return self._videoQualityState.get()
     }
     
     public func continuePlayingWithoutSound(actionAtEnd: MediaPlayerPlayOnceWithSoundActionAtEnd = .loopDisablingSound) {

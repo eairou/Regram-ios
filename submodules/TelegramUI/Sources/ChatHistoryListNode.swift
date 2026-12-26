@@ -2458,6 +2458,14 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
 
         let startTime = CFAbsoluteTimeGetCurrent()
         var measure_isFirstTime = true
+        //mycode 聊天内 transition 合并的豁免判定状态（只在主线程读写）：只有全量快照帧可合并——HistoryView + Generic(.Generic) + 无 scrollPosition + location/ignore 未变；Loading、FillHole、Initial、UpdateVisible、带滚动目标的帧都是命令或一次性字段，立即投递。用户动作类输入（选择、跳转目标、清空标记、主题）变化同样立即投递，收消息突发不改变这几项
+        var rgCoalesceLastLocation: ChatHistoryLocationInput??
+        var rgCoalesceLastIgnoreRange: ClosedRange<Int32>??
+        var rgCoalesceLastIgnoreIds: Set<MessageId>?
+        var rgCoalesceLastSelectedMessages: Set<MessageId>??
+        var rgCoalesceLastScrollToMessageId: MessageIndex??
+        var rgCoalesceLastHistoryAppearsCleared: Bool?
+        var rgCoalesceLastPresentationData: ChatPresentationData?
         let messageViewQueue = Queue.mainQueue()
         let historyViewTransitionDisposable = (combineLatest(queue: messageViewQueue,
             self.context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.translationSettings]) |> take(1),
@@ -2487,7 +2495,37 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
             chatThemes |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_chatThemes"),
             deviceContactsNumbers |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_deviceContactsNumbers"),
             contentSettings |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_contentSettings")
-        ) |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_firstChatHistoryTransition")).startStrict(next: { [weak self] sharedData, /* MARK: Regram */ update, chatPresentationData, selectedMessages, updatingMedia, networkType, preferredStoryHighQuality, animatedEmojiAndGiftStickers, additionalAnimatedEmojiStickers, customChannelDiscussionReadState, customThreadOutgoingReadState, availableReactions, availableMessageEffects, savedMessageTags, defaultReaction, accountPeer, accountCountry, suggestAudioTranscription, promises, topicAuthorId, translationState, maxReadStoryId, recommendedChannels, audioTranscriptionTrial, chatThemes, deviceContactsNumbers, contentSettings in
+        ) |> coalesceLatestWins(immediate: { tuple in
+            //mycode tuple 下标与下面 combineLatest 输入顺序一一对应：1=history 更新，2=主题，3=选择，18=promises（0=清空标记，4=跳转目标）
+            let update = tuple.1
+            var immediate = false
+            switch update.0 {
+            case .Loading:
+                immediate = true
+            case let .HistoryView(_, type, scrollPosition, flashIndicators, _, _, _):
+                if scrollPosition != nil || flashIndicators {
+                    immediate = true
+                }
+                if case .Generic(.Generic) = type {
+                } else {
+                    immediate = true
+                }
+            }
+            if rgCoalesceLastLocation == nil || rgCoalesceLastLocation! != update.2 || rgCoalesceLastIgnoreRange == nil || rgCoalesceLastIgnoreRange! != update.3 || rgCoalesceLastIgnoreIds != update.4 {
+                immediate = true
+            }
+            if rgCoalesceLastSelectedMessages == nil || rgCoalesceLastSelectedMessages! != tuple.3 || rgCoalesceLastScrollToMessageId == nil || rgCoalesceLastScrollToMessageId! != tuple.18.4 || rgCoalesceLastHistoryAppearsCleared != tuple.18.0 || rgCoalesceLastPresentationData !== tuple.2 {
+                immediate = true
+            }
+            rgCoalesceLastLocation = update.2
+            rgCoalesceLastIgnoreRange = update.3
+            rgCoalesceLastIgnoreIds = update.4
+            rgCoalesceLastSelectedMessages = tuple.3
+            rgCoalesceLastScrollToMessageId = tuple.18.4
+            rgCoalesceLastHistoryAppearsCleared = tuple.18.0
+            rgCoalesceLastPresentationData = tuple.2
+            return immediate
+        }) |> debug_measureTimeToFirstEvent(label: "chatHistoryNode_firstChatHistoryTransition")).startStrict(next: { [weak self] sharedData, /* MARK: Regram */ update, chatPresentationData, selectedMessages, updatingMedia, networkType, preferredStoryHighQuality, animatedEmojiAndGiftStickers, additionalAnimatedEmojiStickers, customChannelDiscussionReadState, customThreadOutgoingReadState, availableReactions, availableMessageEffects, savedMessageTags, defaultReaction, accountPeer, accountCountry, suggestAudioTranscription, promises, topicAuthorId, translationState, maxReadStoryId, recommendedChannels, audioTranscriptionTrial, chatThemes, deviceContactsNumbers, contentSettings in
             let (animatedEmojiStickers, premiumGiftStickers, tonGiftStickers) = animatedEmojiAndGiftStickers
             let (historyAppearsCleared, pendingUnpinnedAllMessages, pendingRemovedMessages, currentlyPlayingMessageIdAndType, scrollToMessageId, chatHasBots, allAdMessages) = promises
             

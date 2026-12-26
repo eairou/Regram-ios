@@ -240,7 +240,7 @@ theorem clean_startPlain (s : State H) (h : RF s) : Clean s.startPlain := by
   split
   · split
     · exact clean_runPoll s h
-    · exact clean_timerForHead s 0 h
+    · exact clean_timerForHead s _ h
     · exact clean_timerForHead s _ h
     · exact clean_runBatch s _ _ h
     · exact clean_effectForHead s _ _ rfl rfl h

@@ -4,6 +4,7 @@ import Postbox
 internal import TelegramApi
 import NetworkLogging
 import ManagedFile
+import RGLogging // MARK: Regram
 
 private let queue = DispatchQueue(label: "org.telegram.Telegram.trace", qos: .utility)
 
@@ -110,6 +111,10 @@ public final class Logger {
             Logger.shared.shortLog("Postbox", s)
         }, sync: {
             Logger.shared.sync()
+        })
+        // mycode 诊断计数接明文 rg-diag.log，与 RG 日志同目录。
+        setPostboxDiagLogger({ s in
+            rgDiagLog(s)
         })
     }
     

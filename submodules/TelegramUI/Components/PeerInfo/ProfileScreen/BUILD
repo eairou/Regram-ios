@@ -63,6 +63,7 @@ swift_library(
         "//Reza/RGSettingsUI:RGSettingsUI", # MARK: Regram
         "//Reza/RGStrings:RGStrings", # MARK: Regram
         "//Reza/RGSimpleSettings:RGSimpleSettings", # MARK: Regram
+        "//Reza/RGLogging:RGLogging", # MARK: Regram
         "//Reza/RGRegDateScheme:RGRegDateScheme", # MARK: Regram
         "//submodules/LocalizedPeerData", # MARK: Regram
         "//submodules/AccountContext",

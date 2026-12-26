@@ -364,6 +364,21 @@ final class ChatVideoGalleryItemScrubberView: UIView {
         self.scrubberNode.bufferingStatus = status
     }
     
+    // mycode 进度条信息标签显示当前画质文件大小
+    // Chapters own this label; never overwrite them.
+    func setInfoText(_ text: String?) {
+        guard self.chapters.isEmpty else {
+            return
+        }
+        guard self.infoNode.attributedText?.string != text else {
+            return
+        }
+        self.infoNode.attributedText = text.map {
+            NSAttributedString(string: $0, font: textFont, textColor: .white)
+        }
+        self.requestLayout(transition: .animated(duration: 0.2, curve: .easeInOut))
+    }
+
     func setFetchStatusSignal(_ fetchStatus: Signal<EngineMediaResource.FetchStatus, NoError>?, strings: PresentationStrings, decimalSeparator: String, fileSize: Int64?) {
         let formatting = DataSizeStringFormatting(strings: strings, decimalSeparator: decimalSeparator)
         if let fileSize = fileSize {

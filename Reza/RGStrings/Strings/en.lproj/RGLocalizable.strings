@@ -131,7 +131,7 @@
 
 "Settings.ContextMenu" = "CONTEXT MENU";
 "Settings.ContextMenu.Customize" = "Customize Menu";
-"Settings.ContextMenu.Notice" = "Disabled entries will be available in \"Reza\" sub-menu.";
+"Settings.ContextMenu.Notice" = "Left switch collects into the More submenu, right switch shows or hides. Long-press to reorder.";
 
 
 "Settings.ChatSwipeOptions" = "Chat List Swipe Options";
@@ -309,6 +309,7 @@ Matching is case-insensitive.";
 "MessageFilter.Selection.TranslationFailed" = "Translation unavailable.";
 "Repeat.WithReply" = "Repeat (Forward)";
 "Repeat.Plain" = "Repeat (Copy)";
+"Repeat.ToSaved" = "Repeat to Saved Messages";
 "Repeat.ForwardNoQuote" = "Send Copy to Another Chat";
 
 "FreshInstall.Title" = "Data From a Previous Install";
@@ -364,6 +365,9 @@ Matching is case-insensitive.";
 "Settings.DefaultVideoQuality.automatic" = "Automatic";
 "Settings.DefaultVideoQuality.highest" = "Highest available";
 "Settings.DefaultVideoQuality.lowest" = "Lowest available";
+"Settings.DefaultVideoQuality.original" = "Original";
+"Storage.DeselectAll" = "Deselect All";
+"Storage.SelectAll" = "Select All";
 
 // MARK: Regram — Telegram 13 appearance controls.
 "Settings.Tabs.Width" = "Tab Bar Width";
@@ -1239,34 +1243,10 @@ Matching is case-insensitive.";
 "AppBadge.Preview" = "Preview";
 "AppBadge.Choose" = "Choose a style";
 
-"AppIcon.Name.fluffyGingerMint" = "Fluffy Ginger (Mint)";
-"AppIcon.Name.fluffyGingerSky" = "Fluffy Ginger (Sky)";
-"AppIcon.Name.fluffyGingerNight" = "Fluffy Ginger (Night)";
-"AppIcon.Name.sitOrange" = "Orange Tabby (Sitting)";
-"AppIcon.Name.sitSilver" = "Silver Tabby (Sitting)";
-"AppIcon.Name.sitBlack" = "Black Cat (Sitting)";
-"AppIcon.Name.sitCalico" = "Calico (Sitting)";
-"AppIcon.Name.sitMidnight" = "Midnight White";
-"AppIcon.Name.loafCalico" = "Calico (Loaf)";
-"AppIcon.Name.loafSiamese" = "Siamese (Loaf)";
-"AppIcon.Name.loafWhite" = "Odd-Eyed White";
-"AppIcon.Name.loafOrange" = "Orange Tabby (Loaf)";
-"AppIcon.Name.loafBlack" = "Black Cat (Loaf)";
-"AppIcon.Name.orangeTabby" = "Orange Tabby";
-"AppIcon.Name.calico" = "Calico";
-"AppIcon.Name.siamese" = "Siamese";
-"AppIcon.Name.tuxedo" = "Tuxedo";
 "AppIcon.Name.conversation" = "Whisper";
-"AppIcon.Name.gathering" = "Confluence";
 "AppIcon.Name.azure" = "Azure";
 "AppIcon.Name.iris" = "Iris";
 "AppIcon.Name.mint" = "Mint";
-"AppIcon.Name.amber" = "Amber";
-"AppIcon.Name.nebula" = "Nebula";
-"AppIcon.Name.xchat" = "XChat";
-"AppIcon.Name.telegram" = "Telegram Classic";
-"AppIcon.Name.jade" = "Jade";
-"AppIcon.Name.classic" = "Regram Classic";
 
 "AppBadge.Name.reza" = "Peeking Tabby";
 "AppBadge.Name.zhiqiu" = "Zhiqiu";
@@ -1477,6 +1457,7 @@ Matching is case-insensitive.";
 "AdSamples.ScopeNotice" = "Choose whether this correction applies only to this message, to matching snippets/buttons in this chat, or globally across all chats. Editing or deleting this record revokes it immediately.";
 "AdSamples.PerChat.Recording" = "Record ReSieve Samples";
 "AdSamples.PerChat.RecordingNotice" = "Exempt This Chat disables keyword filtering, ReSieve filtering, and sample recording here at once. Turning off sample recording keeps ReSieve filtering active without saving pending records for this chat.";
+"AdSamples.PerChat.GlobalDisabled" = "ReSieve is turned off in Message Filters, so this chat's ReSieve setting is not in effect.";
 
 "MessageFilter.ClearAll" = "Clear All Rules";
 "MessageFilter.ClearAllConfirm" = "Delete all %@ keyword and regex filter rules? This cannot be undone.";
@@ -1510,6 +1491,10 @@ Matching is case-insensitive.";
 "AppUpdate.FallbackNotice" = "Fetched via Cloudflare fallback mirror (SHA-256 verified).";
 
 "ContextMenu.ForceForward" = "Force Forward";
+"ContextMenu.ForwardLink" = "Forward Link";
+"ContextMenu.More" = "More";
+"Settings.ContextMenu.Show" = "Show";
+"Settings.ContextMenu.Submenu" = "Submenu";
 "ForceForward.Preparing" = "Preparing protected media for forwarding…";
 "ForceForward.Done" = "Forwarded as new message";
 "ForceForward.DoneSaved" = "Saved copy to Saved Messages";

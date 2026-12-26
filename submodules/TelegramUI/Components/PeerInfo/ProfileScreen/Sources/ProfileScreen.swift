@@ -20,6 +20,7 @@ import UndoUI
 import UIKitRuntimeUtils
 import PeerInfoVisualMediaPaneNode
 import RGSimpleSettings // MARK: Regram
+import RGLogging // MARK: Regram
 
 /// The v2 profile (spec §4): a ComponentFlow screen fed by today's `peerInfoScreenData`. It owns the actions' plumbing
 /// (spec §4.2.3): the environment the handlers act through, the router, and the one menu presenter.
@@ -42,6 +43,35 @@ private var profileGiftsDebugDidChangeOnFling = false
 #endif
 
 public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScreen {
+    // mycode 诊断用存活计数。
+    fileprivate static let rgAliveCount = Atomic<Int32>(value: 0)
+    // mycode 弱引用注册表：只登记不保活，每次开新页时报告仍存活的旧页 peer 与存活时长，
+    // 用来判别 deinit 没跑的是哪类页面（user/group/channel/bot、是否从聊天打开）。
+    fileprivate final class RGWeakBox {
+        weak var screen: ProfileScreen?
+        let peerId: EnginePeer.Id
+        let isOpenedFromChat: Bool
+        let createdAt: Double
+        init(screen: ProfileScreen, peerId: EnginePeer.Id, isOpenedFromChat: Bool, createdAt: Double) {
+            self.screen = screen
+            self.peerId = peerId
+            self.isOpenedFromChat = isOpenedFromChat
+            self.createdAt = createdAt
+        }
+    }
+    fileprivate static let rgWeakRegistryLock = NSLock()
+    fileprivate static var rgWeakRegistry: [RGWeakBox] = []
+    fileprivate static func rgRegisterAndReport(screen: ProfileScreen) {
+        let now = CFAbsoluteTimeGetCurrent()
+        ProfileScreen.rgWeakRegistryLock.lock()
+        ProfileScreen.rgWeakRegistry.removeAll { $0.screen == nil }
+        let survivors = ProfileScreen.rgWeakRegistry.map { box in
+            "peer=\(box.peerId) fromChat=\(box.isOpenedFromChat) age=\(Int(now - box.createdAt))s"
+        }
+        ProfileScreen.rgWeakRegistry.append(RGWeakBox(screen: screen, peerId: screen.peerId, isOpenedFromChat: screen.isOpenedFromChat, createdAt: now))
+        ProfileScreen.rgWeakRegistryLock.unlock()
+        rgDiagLog("RG-PROFILE survivors=\(survivors.count) \(survivors.joined(separator: "; "))")
+    }
     private let context: AccountContext
     public let peerId: EnginePeer.Id
     public let chatLocation: ChatLocation
@@ -191,6 +221,9 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     }
 
     init(context: AccountContext, peerId: EnginePeer.Id, entry: ProfileEntry, avatarInitiallyExpanded: Bool, isOpenedFromChat: Bool, initialData: ProfileScreenInitialData) {
+        // mycode 诊断：资料页存活计数，退出后不回落即页面被留住。
+        let alive = ProfileScreen.rgAliveCount.modify { $0 + 1 }
+        rgDiagLog("RG-PROFILE alive=\(alive)")
         let initialPresentationData = initialData.presentationData
         let chatLocation = initialData.chatLocation
         let chatLocationContextHolder = initialData.chatLocationContextHolder
@@ -307,6 +340,8 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         )
 
         actionEnvironment.controller = self
+        // mycode 弱引用登记并报告旧页存活情况。
+        ProfileScreen.rgRegisterAndReport(screen: self)
 
         selection.updated = { [weak self] transition in
             self?.pageView?.relayout(transition: transition)
@@ -469,7 +504,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
             // The island arriving, leaving or taking another track slides the page as today's strip did (P §2.2).
             if islandChanged && self.didAppear {
                 self.pageView?.beginContentShift()
-                self.updatePageComponent()
+                self.updatePageComponent(force: true)
                 self.pageView?.commitContentShift()
             } else {
                 self.updatePageComponent()
@@ -757,7 +792,37 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
 
     /// The page lays out again (a value it reads from the environment changed). While it is lent to the chat-title
     /// expansion its layout waits for the return: only the gifts' intro goes on.
+    //mycode 整页更新合并调度：数据管线几十路信号无去重直达主线程，每次发射整页重排版，后台切回收消息时一串发射同步级联、滑不动。调用方都是先改完状态再调用、执行时现读现建，所以推迟调用本身就是 latest-wins，不需存帧。用共用合并器，component 吸收 relayout（升级不降级）。pane 内部订阅与用户动作直达 pageView 的路径不在覆盖内
+    private enum PendingPageUpdate {
+        case relayout
+        case component
+    }
+    private var hasDeliveredPageComponent = false
+    private lazy var pageUpdateCoalescer = LatestWinsCoalescer<PendingPageUpdate> { [weak self] kind, _ in
+        self?.performPageUpdate(kind)
+    }
+
+    private func schedulePageUpdate(_ kind: PendingPageUpdate) {
+        self.pageUpdateCoalescer.enqueue(kind, immediate: !self.hasDeliveredPageComponent, merge: { pending, new in
+            return (pending == .component || new == .component) ? .component : .relayout
+        })
+    }
+
+    private func performPageUpdate(_ kind: PendingPageUpdate) {
+        switch kind {
+        case .relayout:
+            self.performRelayoutPage()
+        case .component:
+            self.hasDeliveredPageComponent = true
+            self.performUpdatePageComponent(transition: .immediate)
+        }
+    }
+
     func relayoutPage() {
+        self.schedulePageUpdate(.relayout)
+    }
+
+    private func performRelayoutPage() {
         if let pageView = self.pageView, pageView.isLentToExpansion {
             _ = pageView.updateGiftOrbits()
             return
@@ -781,7 +846,19 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         return profileShowsGiftOrbits(kind: self.orbitGiftsKind(data: data))
     }
 
-    private func updatePageComponent(transition: ComponentTransition = .immediate) {
+    //mycode force 仅供有同步依赖的调用方（music island 三段式滑动）；animated transition 同样不合并
+    private func updatePageComponent(transition: ComponentTransition = .immediate, force: Bool = false) {
+        if force || !transition.animation.isImmediate {
+            //mycode force/animated 直接执行并清 pending，避免丢 transition；pending 的需求已被这次更新吸收
+            self.pageUpdateCoalescer.noteExternalDelivery()
+            self.hasDeliveredPageComponent = true
+            self.performUpdatePageComponent(transition: transition)
+            return
+        }
+        self.schedulePageUpdate(.component)
+    }
+
+    private func performUpdatePageComponent(transition: ComponentTransition) {
         self.updateComponent(component: AnyComponent(ProfileScreenComponent(context: self.context, peerId: self.peerId, isOpenedFromChat: self.isOpenedFromChat, data: self.currentData, presentationData: self.presentationData, isContactForced: self.isContactForced, reaction: self.reactionState, callEntries: self.callEntries, accountIsFromUS: self.accountIsFromUS, translationSettings: self.translationSettings, storyListContext: self.storyListContext, storyState: self.firstStoryState, rgRevision: self.rgRevision)), transition: transition)
     }
 
@@ -796,6 +873,9 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     }
 
     deinit {
+        // mycode 诊断：与 init 计数配对。
+        let alive = ProfileScreen.rgAliveCount.modify { $0 - 1 }
+        rgDiagLog("RG-PROFILE alive=\(alive)")
         self.orbitGiftsDisposable?.dispose()
         self.forumTopicExceptionsDisposable?.dispose()
         self.personalChannelsDisposable?.dispose()
@@ -1404,14 +1484,10 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         page.update(geometry: ProfileWidgetPage.Geometry(size: layout.size, deviceSafeArea: device, rowCenterY: self.widgetPageRowCenterY(layout: layout), buttonSideInsets: UIEdgeInsets(top: 0.0, left: buttonSides.left, bottom: 0.0, right: buttonSides.right)))
     }
 
-    /// The bar's button row, as the profile's page finds it: the back button's centre, or where the bar puts its row
-    /// before it lays out (`ProfileScreenComponent`'s `rowCenterY`).
+    /// mycode：与资料页同一锚点，只用公式算，不读返回按钮实测框（未布局时会被误读，见
+    /// `profileRowCenterFallback`）。
     private func widgetPageRowCenterY(layout: ContainerViewLayout) -> CGFloat {
         let navigationHeight = self.navigationLayout(layout: layout).navigationFrame.maxY
-        let statusBar = layout.statusBarHeight ?? 0.0
-        if let navigationBar = self.navigationBar, let backButtonFrame = navigationBar.backButtonFrame(in: navigationBar.view), backButtonFrame.height > 0.0, backButtonFrame.midY > statusBar, backButtonFrame.midY < navigationHeight {
-            return backButtonFrame.midY
-        }
         return profileRowCenterFallback(navigationHeight: navigationHeight, barHeight: profileBarHeight(presentedInGlassModal: self._presentedInModal && self._hasGlassStyle))
     }
 

@@ -224,7 +224,7 @@ theorem startPlain_batchUpdates {c : State Unit} {gs : Array (UpdateGroup Unit)}
     {rest : List (Entry Unit)} (hq : c.queue = ⟨.batchUpdates gs src, none⟩ :: rest) :
     c.startPlain = { state := { c with nextToken := c.nextToken + 1,
                                        queue := ⟨.batchUpdates gs src, some (.timer ⟨c.nextToken⟩)⟩ :: rest },
-                     effects := #[.startTimer ⟨c.nextToken⟩ 0] } := by
+                     effects := #[.startTimer ⟨c.nextToken⟩ 40] } := by
   unfold State.startPlain; rw [hq]
   simp only [State.timerForHead, State.effectForHead, State.runHead, State.bump, State.token, hq]
 

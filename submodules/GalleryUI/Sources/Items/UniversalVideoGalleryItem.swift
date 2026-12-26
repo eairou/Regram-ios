@@ -966,6 +966,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
     private(set) var item: UniversalVideoGalleryItem?
     private var playbackRate: Double?
     private var videoQuality: UniversalVideoContentVideoQuality = .auto
+    // mycode HLS 原始文件播放状态与进度条大小订阅
+    private var rgIsOriginalPlayback = false
+    private let rgHLSFileSizeDisposable = MetaDisposable()
     private let playbackRatePromise = ValuePromise<Double>()
     private let videoQualityPromise = ValuePromise<UniversalVideoContentVideoQuality>()
     
@@ -1233,6 +1236,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         self.scrubbingFrameDisposable?.dispose()
         self.hideControlsDisposable?.dispose()
         self.automaticPictureInPictureDisposable?.dispose()
+        self.rgHLSFileSizeDisposable.dispose() //mycode
     }
 
     // MARK: Regram — also cancel a pending ownership autoplay and preserve the ordinary video's position.
@@ -1370,6 +1374,64 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                 
         if dismiss {
             self.dismiss()
+        }
+    }
+
+    // mycode 进度条显示实际播放画质的完整文件大小
+    //（原画模式显示原始大小）。单一订阅，换 content 后重挂
+    private func rgUpdateHLSFileSizeSubscription(videoNode: UniversalVideoNode, scrubberView: ChatVideoGalleryItemScrubberView, content: HLSVideoContent?) {
+        guard let content else {
+            self.rgHLSFileSizeDisposable.set(nil)
+            return
+        }
+        let fileSizesByQuality = content.qualityFileSizes
+        let originalFileSize = content.fileReference.media.size
+        let formatting = DataSizeStringFormatting(strings: self.presentationData.strings, decimalSeparator: self.presentationData.dateTimeFormat.decimalSeparator)
+        let update: (Int?) -> Void = { [weak self, weak scrubberView] currentQuality in
+            guard let self, let scrubberView else {
+                return
+            }
+            if self.rgIsOriginalPlayback {
+                scrubberView.setInfoText(originalFileSize.flatMap { $0 > 0 ? dataSizeString($0, forceDecimal: true, formatting: formatting) : nil })
+            } else if let currentQuality, let size = fileSizesByQuality[currentQuality] {
+                scrubberView.setInfoText(dataSizeString(size, forceDecimal: true, formatting: formatting))
+            } else {
+                scrubberView.setInfoText(nil)
+            }
+        }
+        update(videoNode.videoQualityState()?.current)
+        self.rgHLSFileSizeDisposable.set((videoNode.videoQualityStateSignal()
+        |> deliverOnMainQueue).start(next: { state in
+            update(state?.current)
+        }))
+    }
+
+    // mycode 原地在自适应 HLS 与原始文件播放间切换，
+    // 保留进度与播放状态，立即生效
+    private func rgSwitchOriginalPlayback(_ original: Bool, quality: UniversalVideoContentVideoQuality?) {
+        guard let item = self.item, let content = item.content as? HLSVideoContent, let videoNode = self.videoNode else {
+            return
+        }
+        if self.rgIsOriginalPlayback == original {
+            if let quality {
+                videoNode.setVideoQuality(quality)
+                self.videoQualityPromise.set(quality)
+            }
+            return
+        }
+        let timestamp = self.playerStatusValue?.timestamp ?? 0.0
+        let wasPlaying = self.isPlaying
+        self.rgIsOriginalPlayback = original
+        videoNode.rgReplaceContent(content.withForceOriginal(original, startTimestamp: timestamp > 0.0 ? timestamp : nil))
+        if let quality {
+            videoNode.setVideoQuality(quality)
+            self.videoQualityPromise.set(quality)
+        }
+        if let scrubberView = self.scrubberView {
+            self.rgUpdateHLSFileSizeSubscription(videoNode: videoNode, scrubberView: scrubberView, content: content)
+        }
+        if wasPlaying {
+            videoNode.play()
         }
     }
 
@@ -1609,6 +1671,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             })
             
             scrubberView.setBufferingStatusSignal(videoNode.bufferingStatus)
+            //mycode 记录是否原画播放并挂进度条大小订阅
+            self.rgIsOriginalPlayback = (item.content as? HLSVideoContent)?.forceOriginal ?? false
+            self.rgUpdateHLSFileSizeSubscription(videoNode: videoNode, scrubberView: scrubberView, content: item.content as? HLSVideoContent)
             
             self.requiresDownload = true
             var mediaFileStatus: Signal<MediaResourceStatus?, NoError> = .single(nil)
@@ -3599,7 +3664,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
         saveScreen.cancelled = { disposable.dispose() }
     }
 
-    private func contextMenuMainItems(isSettings: Bool, dismiss: @escaping () -> Void) -> Signal<(items: [ContextMenuItem], topItems: [ContextMenuItem]), NoError> {
+    private func contextMenuMainItems(isSettings: Bool, rgQualityOnly: Bool = false, dismiss: @escaping () -> Void) -> Signal<(items: [ContextMenuItem], topItems: [ContextMenuItem]), NoError> {
         guard let videoNode = self.videoNode, let item = self.item else {
             return .single(([], []))
         }
@@ -3618,6 +3683,7 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
             
             if isSettings {
                 let sliderValuePromise = ValuePromise<Double?>(nil)
+                if !rgQualityOnly { // mycode 画质页不带速度滑杆
                 topItems.append(.custom(SliderContextItem(title: strongSelf.presentationData.strings.Gallery_VideoSettings_SpeedControlTitle, minValue: 0.2, maxValue: 2.5, value: status.baseRate, valueChanged: { [weak self] newValue, _ in
                     guard let strongSelf = self, let videoNode = strongSelf.videoNode else {
                         return
@@ -3629,8 +3695,13 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     }
                     sliderValuePromise.set(newValue)
                 }), true))
+                }
                 
-                if let videoQualityState, !videoQualityState.available.isEmpty {
+                // mycode 原画模式没有 HLS 画质状态，档位列表改由
+                // content 推导，这样菜单能切回 HLS
+                let rgHLSContent = item.content as? HLSVideoContent
+                let rgAvailableQualities = videoQualityState?.available ?? rgHLSContent.map { Array($0.qualityFileSizes.keys).sorted(by: >) } ?? []
+                if !rgAvailableQualities.isEmpty {
                 } else {
                     items.append(.custom(SectionTitleContextItem(text: strongSelf.presentationData.strings.Gallery_VideoSettings_SpeedSectionTitle), false))
                     for (text, _, rate) in strongSelf.speedList(strings: strongSelf.presentationData.strings) {
@@ -3657,14 +3728,14 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                     }
                 }
                 
-                if let videoQualityState, !videoQualityState.available.isEmpty {
+                if !rgAvailableQualities.isEmpty {
                     items.append(.custom(SectionTitleContextItem(text: strongSelf.presentationData.strings.Gallery_VideoSettings_QualitySectionTitle), false))
                     
                     do {
-                        let isSelected = videoQualityState.preferred == .auto
+                        let isSelected = !strongSelf.rgIsOriginalPlayback && videoQualityState?.preferred == .auto //mycode
                         let qualityText: String = strongSelf.presentationData.strings.Gallery_VideoSettings_QualityAuto
                         let textLayout: ContextMenuActionItemTextLayout
-                        if videoQualityState.current != 0 {
+                        if let videoQualityState, videoQualityState.current != 0 {
                             textLayout = .secondLineWithValue("\(videoQualityState.current)p")
                         } else {
                             textLayout = .singleLine
@@ -3681,14 +3752,19 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                             guard let strongSelf, let videoNode = strongSelf.videoNode else {
                                 return
                             }
-                            videoNode.setVideoQuality(.auto)
-                            strongSelf.videoQualityPromise.set(.auto)
+                            // mycode 离开原画模式时换回 content
+                            if strongSelf.rgIsOriginalPlayback {
+                                strongSelf.rgSwitchOriginalPlayback(false, quality: .auto)
+                            } else {
+                                videoNode.setVideoQuality(.auto)
+                                strongSelf.videoQualityPromise.set(.auto)
+                            }
                         })))
                     }
                     
-                    if videoQualityState.available.count > 1 {
-                        for quality in videoQualityState.available {
-                            let isSelected = videoQualityState.preferred == .quality(quality)
+                    if rgAvailableQualities.count > 1 {
+                        for quality in rgAvailableQualities {
+                            let isSelected = !strongSelf.rgIsOriginalPlayback && videoQualityState?.preferred == .quality(quality) //mycode
                             let qualityTitle: String
                             if quality <= 360 {
                                 qualityTitle = strongSelf.presentationData.strings.Gallery_VideoSettings_QualityLow
@@ -3723,7 +3799,9 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                                     qualityDebugText += ", \(dataSizeString(size, formatting: DataSizeStringFormatting(presentationData: strongSelf.presentationData)))"
                                 }
                             }
-                            items.append(.action(ContextMenuActionItem(text: qualityTitle, textLayout: .secondLineWithValue("\(quality)p\(qualityDebugText)"), icon: { _ in
+                            //mycode 各档副行显示该档完整文件大小
+                            let rgQualitySizeText = rgHLSContent?.qualityFileSizes[quality].map { ", \(dataSizeString($0, forceDecimal: true, formatting: DataSizeStringFormatting(presentationData: strongSelf.presentationData)))" } ?? ""
+                            items.append(.action(ContextMenuActionItem(text: qualityTitle, textLayout: .secondLineWithValue("\(quality)p\(qualityDebugText.isEmpty ? rgQualitySizeText : qualityDebugText)"), icon: { _ in
                                 if isSelected {
                                     return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: .white)
                                 } else {
@@ -3735,14 +3813,33 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                                 guard let self, let videoNode = self.videoNode else {
                                     return
                                 }
-                                videoNode.setVideoQuality(.quality(quality))
-                                self.videoQualityPromise.set(.quality(quality))
+                                // mycode 离开原画模式时换回 content
+                                if self.rgIsOriginalPlayback {
+                                    self.rgSwitchOriginalPlayback(false, quality: .quality(quality))
+                                } else {
+                                    videoNode.setVideoQuality(.quality(quality))
+                                    self.videoQualityPromise.set(.quality(quality))
+                                }
                                 
                                 /*if let controller = strongSelf.galleryController() as? GalleryController {
                                  controller.updateSharedPlaybackRate(rate)
                                  }*/
                             })))
                         }
+                    }
+                    // mycode 原始文件播放，立即生效
+                    if let rgHLSContent {
+                        let originalSizeText = rgHLSContent.fileReference.media.size.flatMap { $0 > 0 ? dataSizeString($0, forceDecimal: true, formatting: DataSizeStringFormatting(presentationData: strongSelf.presentationData)) : nil }
+                        items.append(.action(ContextMenuActionItem(text: "Settings.DefaultVideoQuality.original".i18n(strongSelf.presentationData.strings.rgLanguageCode), textLayout: originalSizeText.map { .secondLineWithValue($0) } ?? .singleLine, icon: { _ in
+                            if strongSelf.rgIsOriginalPlayback {
+                                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Check"), color: .white)
+                            } else {
+                                return UIImage()
+                            }
+                        }, action: { [weak strongSelf] _, f in
+                            f(.default)
+                            strongSelf?.rgSwitchOriginalPlayback(true, quality: nil)
+                        })))
                     }
                 }
             } else {
@@ -3761,6 +3858,36 @@ final class UniversalVideoGalleryItemNode: ZoomableContentGalleryItemNode {
                         }
                         controller?.pushItems(items: settingsItems)
                     })))
+                    // mycode More 菜单里独立的播放画质入口，
+                    // 与保存至相册（下载）分开；这里切换画质只改播放，绝不下载/保存
+                    do {
+                        let rgHLSContent = item.content as? HLSVideoContent
+                        let rgHasQualities = !(videoQualityState?.available.isEmpty ?? true) || !(rgHLSContent?.qualityFileSizes.isEmpty ?? true)
+                        if rgHasQualities {
+                            let rgQualitySubtitle: String
+                            if strongSelf.rgIsOriginalPlayback {
+                                rgQualitySubtitle = "Settings.DefaultVideoQuality.original".i18n(strongSelf.presentationData.strings.rgLanguageCode)
+                            } else if let videoQualityState, case let .quality(quality) = videoQualityState.preferred {
+                                rgQualitySubtitle = "\(quality)p"
+                            } else if let videoQualityState, videoQualityState.current != 0 {
+                                rgQualitySubtitle = "\(strongSelf.presentationData.strings.Gallery_VideoSettings_QualityAuto) · \(videoQualityState.current)p"
+                            } else {
+                                rgQualitySubtitle = strongSelf.presentationData.strings.Gallery_VideoSettings_QualityAuto
+                            }
+                            items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_VideoSettings_QualitySectionTitle, textLayout: .secondLineWithValue(rgQualitySubtitle), icon: { theme in
+                                generateTintedImage(image: UIImage(systemName: "slider.horizontal.3"), color: theme.contextMenu.primaryColor)
+                            }, action: { [weak self] controller, _ in
+                                guard let self else { return }
+                                let qualityItems = self.contextMenuMainItems(isSettings: true, rgQualityOnly: true, dismiss: dismiss) |> map { value -> ContextController.Items in
+                                    let back = ContextMenuItem.action(ContextMenuActionItem(text: self.presentationData.strings.Common_Back, icon: { theme in
+                                        generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Back"), color: theme.contextMenu.primaryColor)
+                                    }, iconPosition: .left, action: { controller, _ in controller?.popItems() }))
+                                    return ContextController.Items(content: .list([back] + value.items))
+                                }
+                                controller?.pushItems(items: qualityItems)
+                            })))
+                        }
+                    }
                     if UIDevice.current.userInterfaceIdiom != .pad {
                         items.append(.action(ContextMenuActionItem(text: strongSelf.presentationData.strings.Gallery_VoiceOver_Fullscreen, icon: { theme in
                             generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Expand"), color: theme.contextMenu.primaryColor)

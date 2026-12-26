@@ -52,6 +52,7 @@ swift_library(
         "//submodules/TelegramUI/Components/LiquidLens",
         "//submodules/TelegramUI/Components/EdgeEffect",
         "//submodules/TelegramUI/Components/ChatMediaSend",
+        "//Reza/RGStrings:RGStrings",
     ],
     visibility = [
         "//visibility:public",

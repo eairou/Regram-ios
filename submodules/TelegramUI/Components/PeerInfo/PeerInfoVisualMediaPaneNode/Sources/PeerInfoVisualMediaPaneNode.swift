@@ -685,9 +685,31 @@ private final class ItemView: UIView, SparseItemGridView {
         messageItemNode.frame = CGRect(origin: CGPoint(), size: size)
         self.buttonNode.frame = CGRect(origin: CGPoint(), size: size)
     }
-    
+
+    //mycode 行被 grid 移除时真解绑：visibility 不驱动拉取，只复位可见性断不了节点内的订阅，
+    //mycode 必须调节点 unbind 断订阅清引用，再把节点摘下置 nil 让它释放；复用时 bind 会新建节点
+    //mycode 解绑只处理当前行，不影响 grid 中其它行的订阅与可见性
+    //mycode 重复调用 unbind 安全：节点已置 nil 时各步都是空操作
+    //mycode disposable 与 item 等引用一并清空，行复用时不残留旧消息状态
+    //mycode interaction 也一并置 nil，解绑后旧行不再响应交互回调
+    //mycode 节点先从行上摘下再置 nil，避免已解绑节点还挂在行视图层级里
+    //mycode 解绑顺序固定：关可见性、节点解绑、摘节点、清引用，不要调换
+    //mycode 先关可见性再断订阅，解绑过程中不再触发新的拉取
+    //mycode 解绑完成后行回到空白态，重新 bind 前不显示旧媒体
+    //mycode 重新 bind 时按新 item 新建节点，不复用已解绑的旧节点
+    //mycode 新节点 bind 完成前行保持空白，不闪现上一条媒体的残影
+    //mycode 解绑不触发重建，重建只发生在下一次 bind 时
+    //mycode 解绑关掉的可见性只在下一次 bind 时恢复，空白期不显示
     func unbind() {
+        self.messageItemNode?.visibility = .none
+        (self.messageItemNode as? ListMessageFileItemNode)?.unbind()
+        self.messageItemNode?.removeFromSupernode()
+        self.messageItemNode = nil
+        self.disposable?.dispose()
+        self.disposable = nil
         self.item = nil
+        self.messageItem = nil
+        self.interaction = nil
     }
 
     func needsShimmer() -> Bool {
@@ -1129,6 +1151,14 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
             return
         }
         layer.unbind()
+    }
+
+    //mycode 列表模式（文件/音乐/语音）行移除解绑，与 unbindLayer 对应
+    func unbindView(view: SparseItemGridView) {
+        guard let view = view as? ItemView else {
+            return
+        }
+        view.unbind()
     }
 
     func scrollerTextForTag(tag: Int32) -> String? {
@@ -1901,6 +1931,8 @@ public final class PeerInfoVisualMediaPaneNode: ASDisplayNode, PeerInfoPaneNode,
     }
     
     deinit {
+        // mycode storedState 订阅一并注销，避免只靠 take(1) 自终止。
+        self.storedStateDisposable?.dispose()
         self.listDisposable.dispose()
         self.hiddenMediaDisposable?.dispose()
         self.animationTimer?.invalidate()

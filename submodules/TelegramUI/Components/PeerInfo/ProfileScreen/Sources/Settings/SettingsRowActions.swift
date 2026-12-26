@@ -37,6 +37,13 @@ extension SettingsScreen {
             let _ = self.context.engine.notices.dismissServerProvidedSuggestion(suggestion: suggestion.id).startStandalone()
         case let .openBot(bot):
             self.openBotApp(bot)
+        case let .toggleGroup(isTelegram): //mycode 折叠组开关，翻状态后整页按新行集重排
+            if isTelegram {
+                self.rgTelegramExpanded.toggle()
+            } else {
+                self.rgMoreExpanded.toggle()
+            }
+            self.rgRefreshAfterGroupToggle()
         case let .copyProfileId(idText): // MARK: Regram
             UIPasteboard.general.string = idText
             let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }

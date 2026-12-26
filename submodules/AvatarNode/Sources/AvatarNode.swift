@@ -629,6 +629,10 @@ public final class AvatarNode: ASDisplayNode {
         
         private var params: Params?
         private var loadDisposable = MetaDisposable()
+        // mycode: 头像图是否已加载成功、上次发起加载的时间。加载挂住或失败后，
+        // 参数相同的重复 setPeerV2 也能隔一段时间重试，而不是一直露首字占位
+        private var avatarImageLoaded = false
+        private var avatarLoadStartedAt: CFAbsoluteTime = 0.0
         
         var clipStyle: AvatarNodeClipStyle {
             if let params = self.params {
@@ -966,8 +970,13 @@ public final class AvatarNode: ASDisplayNode {
                 displayDimensions: displayDimensions,
                 clipStyle: clipStyle
             )
-            if self.params == params {
+            // mycode: 参数相同但图还没加载成功时不要早退；距上次发起不足 10 秒才跳过，
+            // 避免每次布局都重启拉取。拉取失败时 loadSignal 不会结束，只能靠这里重试
+            if self.params == params && (self.avatarImageLoaded || CFAbsoluteTimeGetCurrent() - self.avatarLoadStartedAt < 10.0) {
                 return
+            }
+            if self.params != params {
+                self.avatarImageLoaded = false
             }
             let previousSize = self.params?.displayDimensions
             self.params = params
@@ -1008,9 +1017,12 @@ public final class AvatarNode: ASDisplayNode {
             }
             
             if let imageCache = genericContext.imageCache as? DirectMediaImageCache, let peer, let smallProfileImage = peer.smallProfileImage, let peerReference = PeerReference(peer) {
+                self.avatarLoadStartedAt = CFAbsoluteTimeGetCurrent()
                 if let result = imageCache.getAvatarImage(peer: peerReference, resource: MediaResourceReference.avatar(peer: peerReference, resource: smallProfileImage.resource), immediateThumbnail: peer.profileImageRepresentations.first?.immediateThumbnailData, size: Int(displayDimensions.width * UIScreenScale), synchronous: synchronousLoad) {
                     if let image = result.image {
                         self.imageNode.contents = image.cgImage
+                        // mycode: 同步拿到图（缓存或即时缩略图）就算加载成功，不再重试
+                        self.avatarImageLoaded = true
                     }
                     if let loadSignal = result.loadSignal {
                         self.loadDisposable.set((loadSignal |> deliverOnMainQueue).start(next: { [weak self] image in
@@ -1018,6 +1030,10 @@ public final class AvatarNode: ASDisplayNode {
                                 return
                             }
                             self.imageNode.contents = image?.cgImage
+                            // mycode: 只有真拿到图才标记成功，收到 nil 仍允许后续重试
+                            if image != nil {
+                                self.avatarImageLoaded = true
+                            }
                         }).strict())
                     }
                 }

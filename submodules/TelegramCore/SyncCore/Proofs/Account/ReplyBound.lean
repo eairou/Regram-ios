@@ -130,7 +130,7 @@ theorem cb_startPlain (s : State H) (h : RB B s) : CB B s.startPlain := by
   split
   · split
     · exact cb_runPoll s h
-    · exact cb_timerForHead s 0 h
+    · exact cb_timerForHead s _ h
     · exact cb_timerForHead s _ h
     · exact cb_runBatch s _ _ h
     · exact cb_effectForHead s _ _ (fun _ hP => by cases hP) (fun _ _ he => by cases he) h

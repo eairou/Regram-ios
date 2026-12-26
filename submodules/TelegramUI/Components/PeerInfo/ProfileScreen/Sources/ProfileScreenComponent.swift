@@ -1249,14 +1249,9 @@ final class ProfileScreenComponent: Component {
             transition.setFrame(view: self.pageScroller, frame: CGRect(origin: CGPoint(), size: availableSize))
             self.isUpdating = false
 
-            // Every y is rebased on the bar's button row (spec §4.4): the back button's centre in the bar's own space (the
-            // bar sits at the screen's top), read there because the page itself is transformed while the chat's
-            // expansion lands it. Before the bar lays out, or while its button is lent away, where the bar puts the row:
-            // its 44 pt row is centred in its 60 pt content, 2 pt under the status bar (`NavigationBarNode`).
-            var rowCenterY = profileRowCenterFallback(navigationHeight: environment.navigationHeight, barHeight: profileBarHeight(controller: environment.controller()))
-            if let navigationBar = environment.controller()?.navigationBar, let backButtonFrame = navigationBar.backButtonFrame(in: navigationBar.view), backButtonFrame.height > 0.0, backButtonFrame.midY > environment.statusBarHeight, backButtonFrame.midY < environment.navigationHeight {
-                rowCenterY = backButtonFrame.midY
-            }
+            // mycode：所有 y 都以导航栏按钮行中心为锚。只用公式算（与稳定后的实测值一致），不读返回按钮
+            // 实测框：按钮未布局时框在顶部会被误读，进页后切换来源整页跳约 30 pt（小头像资料页上跳）。
+            let rowCenterY = profileRowCenterFallback(navigationHeight: environment.navigationHeight, barHeight: profileBarHeight(controller: environment.controller()))
 
             var contentHeight = availableSize.height
             if let snapshot = self.snapshot {

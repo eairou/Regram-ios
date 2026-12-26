@@ -173,6 +173,9 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
     }
     private var rgFeatureShowCallsTab: Bool = false
     private var rgRevision: Int = 0
+    //mycode 设置页两组折叠状态，默认收起
+    var rgTelegramExpanded: Bool = false
+    var rgMoreExpanded: Bool = false
     private var rgLastAppliedSnapshot: RGRezaStateSnapshot?
     private var rgPendingRezaRefresh: Bool = false
     private var rgPendingForceRezaRefresh: Bool = false
@@ -488,6 +491,17 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         }
     }
 
+    //mycode 折叠组开关后按新行集刷新整页。用 immediate 不用弹簧：新出现的卡片/行 frame 为零，弹簧会让它从页面顶部飞到目标位置，展开 Telegram 时整张卡扫过屏幕就是闪跳
+    func rgRefreshAfterGroupToggle() {
+        guard let data = self.currentData else {
+            return
+        }
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        let rows = settingsSections(settingsFacts(data: data, context: self.context, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded))
+        self.appliedRowsKey = rows.map { SettingsRowsKey(section: $0.section, rows: $0.rows.map(SettingsRowsKey.kind)) }
+        self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: self.context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded)), transition: .immediate)
+    }
+
     private func rgRefreshRezaStateIfNeeded(force: Bool) {
         let snapshot = self.rgCurrentRezaStateSnapshot()
         if !force && snapshot == self.rgLastAppliedSnapshot {
@@ -500,9 +514,9 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         guard let data = self.currentData else {
             return
         }
-        let rows = settingsSections(settingsFacts(data: data, context: self.context, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab))
+        let rows = settingsSections(settingsFacts(data: data, context: self.context, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded))
         self.appliedRowsKey = rows.map { SettingsRowsKey(section: $0.section, rows: $0.rows.map(SettingsRowsKey.kind)) }
-        self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: self.context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision)), transition: .immediate)
+        self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: self.context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded)), transition: .immediate)
     }
 
     override public func displayNodeDidLoad() {
@@ -769,7 +783,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
             self.applyStatusBarStyle()
             // Today's: a change of the rows themselves (a suggestion dismissed, a mini app or an account added or removed)
             // animates; the first data and value-only changes apply at once.
-            let rows = settingsSections(settingsFacts(data: data, context: context, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab))
+            let rows = settingsSections(settingsFacts(data: data, context: context, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded))
             let rowsKey = rows.map { SettingsRowsKey(section: $0.section, rows: $0.rows.map(SettingsRowsKey.kind)) }
             let transition: ComponentTransition
             if let previous = self.appliedRowsKey, previous != rowsKey {
@@ -784,7 +798,7 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
                 self.navigationItem.backBarButtonItem = UIBarButtonItem(title: presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
             }
             self.rgLastAppliedSnapshot = self.rgCurrentRezaStateSnapshot() // MARK: Regram
-            self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision)), transition: transition)
+            self.updateComponent(component: AnyComponent(SettingsScreenComponent(context: context, data: data, presentationData: presentationData, rgFeatureShowCallsTab: self.rgFeatureShowCallsTab, rgRevision: self.rgRevision, rgTelegramExpanded: self.rgTelegramExpanded, rgMoreExpanded: self.rgMoreExpanded)), transition: transition)
             // Today's `ready`: on the first data, so a tab switch waits for the filled page.
             if !self.didSetReady {
                 self.didSetReady = true

@@ -11,10 +11,13 @@ public func profileContentOffsetAfterRelayout(offset: CGFloat, previousPinnedOff
     return max(0.0, min(offset, maxOffset))
 }
 
-/// Where the bar's button row is centred before the bar has laid out. The glass bar puts its 44 pt row in a 60 pt
-/// nominal row 2 pt under the status bar, whatever its own height (60, or 68 for a modal; `NavigationBarNode`).
+/// mycode：导航栏按钮行的中心位置，单一来源只用公式算，不读返回按钮的实测框——按钮还没布局时框在
+/// 顶部（44 高、中心 22），会被误读成锚点，进页后布局完成再切回真实值，整页跳约 30 pt。
+/// 公式与稳定后的实测值一致：状态栏下 2 pt 起 60 pt 名义行、44 pt 按钮行居中，中心为状态栏 + 32；
+/// 弹窗栏高 68 且内容再下移 8（`ViewController.applyNavigationBarLayout`），中心为状态栏 + 40。
+/// 两种情况都等于 navigationHeight - 28（navigationHeight = 状态栏 + barHeight）。
 public func profileRowCenterFallback(navigationHeight: CGFloat, barHeight: CGFloat) -> CGFloat {
-    return navigationHeight - barHeight + 2.0 + 30.0
+    return navigationHeight - barHeight + 32.0 + (barHeight - 60.0)
 }
 
 /// The bar's height as `ViewController.navigationLayout` chooses it: 68 pt in a modal for a glass controller, which the

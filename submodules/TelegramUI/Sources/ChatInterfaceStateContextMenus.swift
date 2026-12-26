@@ -1092,6 +1092,53 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             rgManaged[id] = item
         }
 
+        // mycode 按用户顺序组装：显示关的隐藏；收进二级的只放本次实际出现且已启用的项，
+        // 消息不支持的操作根本不在 rgManaged 里，不会进二级；二级为空不显示“更多”入口。
+        // “更多”入口本身是排序表里的一项（.more，默认在删除键之前），它在表里的位置就是
+        // 它在一级菜单里的位置，可在设置页拖动；与被收项排在哪无关。
+        func rgOrderedActions() -> [ContextMenuItem] {
+            var primary: [ContextMenuItem] = []
+            var submenu: [ContextMenuItem] = []
+            var moreIndex: Int? = nil
+            for id in RGSimpleSettings.shared.contextMenuOrder {
+                if id == .more {
+                    if moreIndex == nil {
+                        moreIndex = primary.count
+                    }
+                    continue
+                }
+                guard RGSimpleSettings.shared.contextMenuItemIsEnabled(id), let item = rgManaged[id] else {
+                    continue
+                }
+                if RGSimpleSettings.shared.contextMenuItemIsInSubmenu(id) {
+                    submenu.append(item)
+                } else {
+                    primary.append(item)
+                }
+            }
+            guard !submenu.isEmpty else {
+                return primary
+            }
+            // mycode 排序表经修复后必含 .more；万一缺失就放末尾，不丢入口
+            let insertIndex = moreIndex ?? primary.count
+            let submenuItems = submenu
+            let moreItem = ContextMenuItem.action(ContextMenuActionItem(text: "ContextMenu.More".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Customize"), color: theme.contextMenu.primaryColor)
+            }, action: { c, _ in
+                var subItems: [ContextMenuItem] = []
+                subItems.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.Common_Back, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Back"), color: theme.contextMenu.primaryColor)
+                }, iconPosition: .left, action: { c, _ in
+                    c?.popItems()
+                })))
+                subItems.append(.separator)
+                subItems.append(contentsOf: submenuItems)
+                c?.pushItems(items: .single(ContextController.Items(content: .list(subItems))))
+            }))
+            primary.insert(moreItem, at: min(insertIndex, primary.count))
+            return primary
+        }
+
         if isSharedMediaPolls && messages.count == 1 {
             actions.append(.action(ContextMenuActionItem(text: chatPresentationInterfaceState.strings.SharedMedia_ViewInChat, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/GoToMessage"), color: theme.actionSheet.primaryTextColor)
@@ -2024,6 +2071,35 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     repeatAfterDismissingMenu(controller, dismiss: dismiss, send: rgSendCopy)
                 })))
             }
+            // mycode 复读到我的收藏：内容抄成自己的新消息发到收藏，开头拼原消息链接（可点击）保留出处。
+            // 不是转发，原频道被封后内容仍在。不要求当前聊天可发送；已在收藏里时不显示，免得原地复制。
+            // 链接只有频道/超级群组拿得到，私聊等拿不到就只复读内容。
+            if rgCanRepeat, !isCopyProtected, peerId != context.account.peerId {
+                // mycode 受保护/限制转发时文字和图标变红，一眼看出是限制内容
+                rgCollect(.repeatCopyToSaved, .action(ContextMenuActionItem(text: "Repeat.ToSaved".i18n(rgLang), textColor: rgForwardRestricted ? .destructive : .primary, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/AddCircle"), color: rgForwardRestricted ? theme.actionSheet.destructiveActionTextColor : theme.contextMenu.primaryColor)
+                }, action: { controller, dismiss in
+                    repeatAfterDismissingMenu(controller, dismiss: dismiss) {
+                        guard let rgRepeatItems else { return }
+                        let sendToSaved: (String?) -> Void = { link in
+                            rgSendRepeatCopy(context: context, peerId: context.account.peerId, threadId: nil, items: rgRepeatItems, sourceLink: link, enqueued: {
+                                let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                                controllerInteraction.displayUndo(.info(title: nil, text: presentationData.strings.Conversation_ForwardTooltip_SavedMessages_One, timeout: nil, customUndoText: nil))
+                            }, failed: {
+                                controllerInteraction.displayUndo(.info(title: nil, text: chatPresentationInterfaceState.strings.Login_UnknownError, timeout: nil, customUndoText: nil))
+                            })
+                        }
+                        if message.peers[message.id.peerId] is TelegramChannel {
+                            let _ = (context.engine.messages.exportMessageLink(peerId: message.id.peerId, messageId: message.id, isThread: rgThreadId != nil) // mycode 话题里链接带 isThread，避免跳错到主聊天。
+                            |> deliverOnMainQueue).startStandalone(next: { link in
+                                sendToSaved(link)
+                            })
+                        } else {
+                            sendToSaved(nil)
+                        }
+                    }
+                })))
+            }
         }
 
         var threadId: Int64?
@@ -2326,6 +2402,69 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
             })))
             // MARK: Regram
             rgCollectLast(.copyLink)
+            // mycode 转发链接：和复制链接同一可用条件，拿到链接后走原有转发的选聊天界面，
+            // 选好后把链接作为文本消息发过去，而不是转发消息本身。
+            rgCollect(.forwardLink, .action(ContextMenuActionItem(text: i18n("ContextMenu.ForwardLink", chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.dismissWithoutContent)
+                var threadMessageId: EngineMessage.Id?
+                if case let .replyThread(replyThreadMessage) = chatPresentationInterfaceState.chatLocation, copyLinkKind != .directMessages {
+                    threadMessageId = replyThreadMessage.effectiveMessageId
+                }
+                let _ = (context.engine.messages.exportMessageLink(peerId: message.id.peerId, messageId: message.id, isThread: threadMessageId != nil)
+                |> map { result -> String? in
+                    switch copyLinkKind {
+                    case .channelMessage:
+                        return result
+                    case .directMessages:
+                        return directMessagesMessageLink(exportedLink: result, messageId: message.id)
+                    }
+                }
+                |> deliverOnMainQueue).startStandalone(next: { link in
+                    guard let link = link else {
+                        return
+                    }
+                    let controller = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displaySearchPeerDetails, .displayChatListRows], hasFilters: true, multipleSelection: true, selectForumThreads: true))
+                    // mycode 把链接发到选中的聊天；多选时附言先发、链接后发，和转发附言顺序一致。
+                    let sendLink: ([EnginePeer], Int64?, String?) -> Void = { peers, threadId, comment in
+                        for peer in peers {
+                            var result: [EnqueueMessage] = []
+                            if let comment = comment, !comment.isEmpty {
+                                result.append(.message(text: comment, attributes: [], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+                            }
+                            let linkEntity = MessageTextEntity(range: 0 ..< link.utf16.count, type: .Url)
+                            result.append(.message(text: link, attributes: [TextEntitiesMessageAttribute(entities: [linkEntity])], inlineStickers: [:], mediaReference: nil, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: []))
+                            let _ = enqueueMessages(account: context.account, peerId: peer.id, messages: result).startStandalone()
+                        }
+                        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+                        let text: String
+                        if peers.count == 1, let peer = peers.first {
+                            if peer.id == context.account.peerId {
+                                text = presentationData.strings.Conversation_ForwardTooltip_SavedMessages_One
+                            } else {
+                                let peerName = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder).replacingOccurrences(of: "**", with: "")
+                                text = presentationData.strings.Conversation_ForwardTooltip_Chat_One(peerName).string
+                            }
+                        } else if let peer = peers.first {
+                            let peerName = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder).replacingOccurrences(of: "**", with: "")
+                            text = presentationData.strings.Conversation_ForwardTooltip_ManyChats_One(peerName, "\(peers.count - 1)").string
+                        } else {
+                            text = ""
+                        }
+                        controllerInteraction.displayUndo(.info(title: nil, text: text, timeout: nil, customUndoText: nil))
+                    }
+                    controller.peerSelected = { [weak controller] peer, threadId in
+                        controller?.dismiss()
+                        sendLink([peer], threadId, nil)
+                    }
+                    controller.multiplePeersSelected = { [weak controller] peers, _, messageText, _, _, _ in
+                        controller?.dismiss()
+                        sendLink(peers, nil, messageText.string)
+                    }
+                    controllerInteraction.navigationController()?.pushViewController(controller)
+                })
+            })))
         }
         
         var isUnremovableAction = false
@@ -2488,16 +2627,18 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 rgCollect(.forwardNoQuote, action)
             } else if rgForwardRestricted && RGSimpleSettings.shared.allowSavingProtectedContent && !messages.contains(where: { $0.containsSecretMedia }) {
                 // MARK: Regram — force-forward copy-protected messages by materializing media locally and re-sending as fresh messages.
-                let forceForwardAction: ContextMenuItem = .action(ContextMenuActionItem(text: "ContextMenu.ForceForward".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
-                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor)
+                // mycode 强制转发只在受保护时出现，文字和图标变红提示限制内容
+                let forceForwardAction: ContextMenuItem = .action(ContextMenuActionItem(text: "ContextMenu.ForceForward".i18n(chatPresentationInterfaceState.strings.rgLanguageCode), textColor: .destructive, icon: { theme in
+                    return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.actionSheet.destructiveActionTextColor)
                 }, action: { _, f in
                     interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "rgForceForward")
                     f(.dismissWithoutContent)
                 }))
                 rgCollect(.forward, forceForwardAction)
                 if message.id.peerId != context.account.peerId {
-                    let saveToCloudAction: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SaveToCloud", chatPresentationInterfaceState.strings.rgLanguageCode), icon: { theme in
-                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.contextMenu.primaryColor)
+                    // mycode 受保护时保存到收藏夹文字和图标变红；非受保护分支保持原色
+                    let saveToCloudAction: ContextMenuItem = .action(ContextMenuActionItem(text: i18n("ContextMenu.SaveToCloud", chatPresentationInterfaceState.strings.rgLanguageCode), textColor: .destructive, icon: { theme in
+                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Fave"), color: theme.actionSheet.destructiveActionTextColor)
                     }, action: { _, f in
                         interfaceInteraction.forwardMessages(selectAll || isImage ? messages : [message], "rgForceForwardToCloud")
                         f(.dismissWithoutContent)
@@ -2827,9 +2968,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
         }
 
         // MARK: Regram — apply visibility and order to every managed native/Regram action.
-        let orderedActions = RGSimpleSettings.shared.contextMenuOrder.compactMap { id -> ContextMenuItem? in
-            return RGSimpleSettings.shared.contextMenuItemIsEnabled(id) ? rgManaged[id] : nil
-        }
+        let orderedActions = rgOrderedActions() // mycode 含二级收纳
         actions.insert(contentsOf: orderedActions, at: min(rgManagedAnchor ?? actions.count, actions.count))
         // Removed actions must not leave empty separator rows.
         var cleanedActions: [ContextMenuItem] = []
@@ -3156,9 +3295,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     rgCollectLast(.delete)
                 }
                 // MARK: Regram
-                actions = RGSimpleSettings.shared.contextMenuOrder.compactMap { id in
-                    RGSimpleSettings.shared.contextMenuItemIsEnabled(id) ? rgManaged[id] : nil
-                }
+                actions = rgOrderedActions() // mycode 含二级收纳
             case .businessLinkSetup:
                 actions.removeAll()
                 rgManaged.removeAll()

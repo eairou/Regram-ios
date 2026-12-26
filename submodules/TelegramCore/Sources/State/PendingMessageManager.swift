@@ -70,7 +70,9 @@ private final class PendingMessageContext {
     var status: PendingMessageStatus?
     var error: PendingMessageFailureReason?
     var statusSubscribers = Bag<(PendingMessageStatus?, PendingMessageFailureReason?) -> Void>()
-    var forcedReuploadOnce: Bool = false
+    // mycode 阶段：0 直发存的引用，1 重验证新引用；被拒也不下载重传。
+    var rgRetryStage: Int = 0
+    var forcedReuploadOnce: Bool { rgRetryStage > 0 }
     let postponeDisposable = MetaDisposable()
     var postponeSending = false
 }
@@ -788,7 +790,8 @@ public final class PendingMessageManager {
                 }) {
                     if case let .collectingInfo(message) = messageContext.state {
                         let passFetchProgress = shouldPassFetchProgressForMessage(message)
-                        let contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
+                        // MARK: Regram — mycode 待发送消息里的云端媒体只引用发送，不下载重传；本地新媒体照常上传。
+                        let contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, forceDownloadReupload: false, rgReferenceOnly: true, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
                         messageContext.contentType = contentToUpload.type
                         switch contentToUpload {
                         case let .immediate(result, type):
@@ -1093,6 +1096,18 @@ public final class PendingMessageManager {
         }
     }
 
+    // MARK: Regram — mycode 相册一张上传/重验证失败整组失败，避免剩下的凑成残缺相册发出去；整组可手动重试。
+    private func rgUploadFailureMessageIds(id: MessageId, groupId: Int64?) -> [MessageId] {
+        guard let groupId else {
+            return [id]
+        }
+        var ids = self.messageContexts.filter { $0.value.state.groupId == groupId }.map { $0.key }
+        if !ids.contains(id) {
+            ids.append(id)
+        }
+        return ids.sorted()
+    }
+
     private func beginUploadingMessage(messageContext: PendingMessageContext, id: MessageId, threadId: Int64?, groupId: Int64?, uploadSignal: Signal<PendingMessageUploadedContentResult, PendingMessageUploadError>) {
         messageContext.state = .uploading(groupId: groupId)
         
@@ -1118,8 +1133,9 @@ public final class PendingMessageManager {
             guard let self else {
                 return .complete()
             }
-            self.notifyMessageFailure(ids: [id], code: "internal")
-            return failMessages(postbox: self.postbox, ids: [id])
+            let failureIds = self.rgUploadFailureMessageIds(id: id, groupId: groupId)
+            self.notifyMessageFailure(ids: failureIds, code: "internal")
+            return failMessages(postbox: self.postbox, ids: failureIds)
             |> mapToSignal { _ in
                 return .complete()
             }
@@ -1182,6 +1198,19 @@ public final class PendingMessageManager {
                     self.addContextActivityIfNeeded(context, peerId: PeerActivitySpace(peerId: peerId, category: activityCategory))
                     self.updatePendingMediaUploads()
                     context.uploadDisposable.set((uploadSignal
+                    |> deliverOn(self.queue)
+                    |> `catch` { [weak self] _ -> Signal<PendingMessageUploadedContentResult, NoError> in
+                        // MARK: Regram — mycode 排队中的相册消息失败也要整组失败，原代码这里没接错误会一直转圈。
+                        guard let self else {
+                            return .complete()
+                        }
+                        let failureIds = self.rgUploadFailureMessageIds(id: contextId, groupId: groupId)
+                        self.notifyMessageFailure(ids: failureIds, code: "internal")
+                        return failMessages(postbox: self.postbox, ids: failureIds)
+                        |> mapToSignal { _ in
+                            return .complete()
+                        }
+                    }
                     |> deliverOn(self.queue)).start(next: { [weak self] next in
                         if let strongSelf = self {
                             assert(strongSelf.queue.isCurrent())
@@ -1572,7 +1601,7 @@ public final class PendingMessageManager {
                                         let message = messages[i].0
                                         if let context = strongSelf.messageContexts[message.id] {
                                             if selectiveIndices.contains(i) {
-                                                if context.forcedReuploadOnce {
+                                                if context.rgRetryStage >= 1 {
                                                     allFoundAndValid = false
                                                     break
                                                 }
@@ -1585,7 +1614,7 @@ public final class PendingMessageManager {
                                             let message = messages[i].0
                                             if selectiveIndices.contains(i) {
                                                 if let context = strongSelf.messageContexts[message.id] {
-                                                    context.forcedReuploadOnce = true
+                                                    context.rgRetryStage = 1 // mycode 相册只重验证，不下载。
                                                 }
                                             }
                                         }
@@ -1594,16 +1623,11 @@ public final class PendingMessageManager {
                                         return .complete()
                                     }
                                 } else {
-                                    var canRetry = rgShouldForceReupload ? false : true
+                                    var canRetry = false // mycode 任一未重验证即可重试。
                                     for (message, _) in messages {
                                         if let context = strongSelf.messageContexts[message.id] {
-                                            if rgShouldForceReupload {
-                                                if !context.forcedReuploadOnce {
-                                                    canRetry = true
-                                                }
-                                            } else if context.forcedReuploadOnce {
-                                                canRetry = false
-                                                break
+                                            if context.rgRetryStage < 1 {
+                                                canRetry = true
                                             }
                                         } else {
                                             canRetry = false
@@ -1614,7 +1638,7 @@ public final class PendingMessageManager {
                                     if canRetry {
                                         for (message, _) in messages {
                                             if let context = strongSelf.messageContexts[message.id] {
-                                                context.forcedReuploadOnce = true
+                                                context.rgRetryStage = 1 // mycode 相册只重验证，不下载。
                                             }
                                         }
                                         
@@ -2176,8 +2200,10 @@ public final class PendingMessageManager {
                         }
                         let rgShouldForceReupload = rgIsMediaSend && (error.errorDescription == "CHAT_FORWARDS_RESTRICTED" || error.errorDescription == "MEDIA_INVALID" || error.errorDescription == "PHOTO_INVALID" || error.errorDescription == "PHOTO_SAVE_FILE_INVALID" || error.errorDescription == "DOCUMENT_INVALID")
                         if error.errorDescription.hasPrefix("FILEREF_INVALID") || error.errorDescription.hasPrefix("FILE_REFERENCE_") || rgShouldForceReupload {
-                            if !context.forcedReuploadOnce {
-                                context.forcedReuploadOnce = true
+                            // mycode 被拒只重验证一次。
+                            let nextStage = 1 // mycode 只重验证一次，还被拒就失败，不下载。
+                            if nextStage > context.rgRetryStage {
+                                context.rgRetryStage = nextStage
                                 strongSelf.beginSendingMessages([messageId])
                                 return
                             }

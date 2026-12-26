@@ -25,6 +25,8 @@ enum SettingsRowAction {
     case dismissSuggestion(ServerProvidedSuggestion)
     case openBot(AttachMenuBot)
     case copyProfileId(String) // MARK: Regram
+    //mycode 折叠组开关，参数 true 是 Telegram 组、false 是帐号相关设置组
+    case toggleGroup(Bool)
 }
 
 /// The Settings rows as card rows (`ProfileSectionStackView`), with today's titles, icons and labels
@@ -262,6 +264,13 @@ enum SettingsRowBuilder {
                     cardRows.append(disclosure("faq", icon: PresentationResourcesSettings.faq, title: strings.Settings_FAQ, destination: .faq))
                 case .features:
                     cardRows.append(disclosure("tips", icon: PresentationResourcesSettings.tips, title: strings.Settings_Tips, destination: .tips))
+                //mycode 两组折叠入口，点开/收起组内行
+                case let .rgTelegramGroup(expanded):
+                    actions["rgTelegramGroup"] = .toggleGroup(true)
+                    cardRows.append(ProfileScreenComponent.disclosureRow(id: "rgTelegramGroup", icon: PresentationResourcesSettings.premium, title: "Telegram", value: .text(expanded ? "收起" : "展开"), rowsContext: c, contents: &contents))
+                case let .rgMoreGroup(expanded):
+                    actions["rgMoreGroup"] = .toggleGroup(false)
+                    cardRows.append(ProfileScreenComponent.disclosureRow(id: "rgMoreGroup", icon: PresentationResourcesSettings.savedMessages, title: "帐号相关设置", value: .text(expanded ? "收起" : "展开"), rowsContext: c, contents: &contents))
                 }
             }
             if !cardRows.isEmpty {
@@ -273,7 +282,7 @@ enum SettingsRowBuilder {
 }
 
 /// The facts the Settings model needs, from the settings data (today's `settingsItems` reads).
-func settingsFacts(data: PeerInfoScreenData, context: AccountContext, rgFeatureShowCallsTab: Bool = false) -> SettingsFacts {
+func settingsFacts(data: PeerInfoScreenData, context: AccountContext, rgFeatureShowCallsTab: Bool = false, rgTelegramExpanded: Bool = false, rgMoreExpanded: Bool = false) -> SettingsFacts {
     var f = SettingsFacts()
     if case let .user(user) = data.peer {
         // MARK: Regram — expose emoji status for real or local Premium, and profile color for real Premium or Local Gifts.
@@ -336,6 +345,9 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext, rgFeatureS
         f.profileIdText = String(peer.id.id._internalGetInt64Value())
     }
     f.alwaysShowAddAccount = true
+    //mycode 两组折叠状态
+    f.rgTelegramExpanded = rgTelegramExpanded
+    f.rgMoreExpanded = rgMoreExpanded
     #if DEBUG
     // `SIMCTL_CHILD_TG_SETTINGS_V2_FAKE_ROWS=1`: a password check's notice and this account again as another account (its
     // actions only log), to see those rows on a simulator with one account and no suggestion.

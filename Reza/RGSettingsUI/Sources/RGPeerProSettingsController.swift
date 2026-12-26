@@ -139,7 +139,8 @@ private enum RGPeerProSettingsEntry: ItemListNodeEntry {
     case hideSenderFooter(String)
     case exemptChat(String, Bool)
     case messageFilter(String, Bool)
-    case adFilter(String, Bool)
+    //mycode 第三个值是总开关是否开着：总关时单聊开关置灰，显示值仍是单聊自身值
+    case adFilter(String, Bool, Bool)
     case adRecording(String, Bool, Bool)
     case adRecords(String)
     case filtersFooter(String)
@@ -202,8 +203,8 @@ private enum RGPeerProSettingsEntry: ItemListNodeEntry {
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: arguments.toggleExemptChat)
         case let .messageFilter(title, value):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: arguments.toggleMessageFilter)
-        case let .adFilter(title, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, sectionId: self.section, style: .blocks, updated: arguments.toggleAdFilter)
+        case let .adFilter(title, value, enabled):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: enabled, sectionId: self.section, style: .blocks, updated: arguments.toggleAdFilter)
         case let .adRecording(title, value, enabled):
             return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: title, value: value, enabled: enabled, sectionId: self.section, style: .blocks, updated: arguments.toggleAdRecording)
         case let .adRecords(title):
@@ -353,10 +354,14 @@ public func rgPeerProSettingsController(context: AccountContext, peer: EnginePee
                 let isExempt = !keywordEnabled && !adEnabled && !recordingEnabled
                 entries.append(.exemptChat("Profile.RezaPro.ExemptChat".i18n(lang), isExempt))
                 entries.append(.messageFilter("MessageFilter.PerChat.Title".i18n(lang), keywordEnabled))
-                entries.append(.adFilter("AdSamples.PerChat.Title".i18n(lang), adEnabled))
-                entries.append(.adRecording("AdSamples.PerChat.Recording".i18n(lang), recordingEnabled, adEnabled))
+                //mycode 总开关关时单聊 ReSieve 开关置灰不可拨，单聊值不改写，重开总开关后单独设置还在
+                let globalAdEnabled = RGAdFilterSession.get(context).isEnabled
+                entries.append(.adFilter("AdSamples.PerChat.Title".i18n(lang), adEnabled, globalAdEnabled))
+                //mycode 样本收集是过滤的下游，总开关关时同样置灰不可拨，值不改写
+                entries.append(.adRecording("AdSamples.PerChat.Recording".i18n(lang), recordingEnabled, adEnabled && globalAdEnabled))
                 entries.append(.adRecords("AdSamples.PerChat.Records".i18n(lang)))
-                entries.append(.filtersFooter("AdSamples.PerChat.RecordingNotice".i18n(lang)))
+                let filtersFooter = globalAdEnabled ? "AdSamples.PerChat.RecordingNotice".i18n(lang) : "AdSamples.PerChat.GlobalDisabled".i18n(lang) + "\n" + "AdSamples.PerChat.RecordingNotice".i18n(lang)
+                entries.append(.filtersFooter(filtersFooter))
             } else {
                 entries.append(.messageFilter("MessageFilter.PerChat.Title".i18n(lang), keywordEnabled))
                 entries.append(.filtersFooter("MessageFilter.PerChat.Notice".i18n(lang)))

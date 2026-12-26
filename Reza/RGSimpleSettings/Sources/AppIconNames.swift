@@ -2,70 +2,23 @@ import Foundation
 
 // MARK: Regram
 public enum RGAppIconNames {
-    public static let primaryName = "RGCatFluffyMint"
-    public static let alternateName = "RGGathering"
+    // mycode：只保留占用最小的四套矢量图标，默认图标改为絮语；已选被删图标的用户由 canonicalName 回落默认并触发系统重置
+    public static let primaryName = "RGConversation"
+    public static let alternateName = "RGAzure"
     public static let alternateNames = [
-        "RGCatFluffySky",
-        "RGCatFluffyNight",
-        "RGCatSitOrange",
-        "RGCatSitSilver",
-        "RGCatSitBlack",
-        "RGCatSitCalico",
-        "RGCatSitMidnight",
-        "RGCatLoafCalico",
-        "RGCatLoafSiamese",
-        "RGCatLoafWhite",
-        "RGCatLoafOrange",
-        "RGCatLoafBlack",
-        "RGCatOrange",
-        "RGCatCalico",
-        "RGCatSiamese",
-        "RGCatTuxedo",
-        "RGConversation",
-        "RGAzure",
         "RGIris",
-        "RGMint",
         alternateName,
-        "RGAmber",
-        "RGNebula",
-        "RGJade",
-        "RGClassic",
-        "RGXChat",
-        "RGTelegram"
+        "RGMint"
     ]
     public static let allNames = [primaryName] + alternateNames
 
     private static let titleNames = [
-        primaryName: "fluffyGingerMint",
-        "RGCatFluffySky": "fluffyGingerSky",
-        "RGCatFluffyNight": "fluffyGingerNight",
-        "RGCatSitOrange": "sitOrange",
-        "RGCatSitSilver": "sitSilver",
-        "RGCatSitBlack": "sitBlack",
-        "RGCatSitCalico": "sitCalico",
-        "RGCatSitMidnight": "sitMidnight",
-        "RGCatLoafCalico": "loafCalico",
-        "RGCatLoafSiamese": "loafSiamese",
-        "RGCatLoafWhite": "loafWhite",
-        "RGCatLoafOrange": "loafOrange",
-        "RGCatLoafBlack": "loafBlack",
-        "RGCatOrange": "orangeTabby",
-        "RGCatCalico": "calico",
-        "RGCatSiamese": "siamese",
-        "RGCatTuxedo": "tuxedo",
-        "RGConversation": "conversation",
-        "RGAzure": "azure",
+        primaryName: "conversation",
         "RGIris": "iris",
-        "RGMint": "mint",
-        alternateName: "gathering",
-        "RGAmber": "amber",
-        "RGNebula": "nebula",
-        "RGJade": "jade",
-        "RGClassic": "classic",
-        "RGXChat": "xchat",
-        "RGTelegram": "telegram"
+        alternateName: "azure",
+        "RGMint": "mint"
     ]
-    public static func titleKey(_ name: String) -> String { "AppIcon.Name." + (titleNames[name] ?? "fluffyGingerMint") }
+    public static func titleKey(_ name: String) -> String { "AppIcon.Name." + (titleNames[name] ?? "conversation") }
 
     /// UIKit represents the primary icon with nil. Retired artwork falls back to it.
     public static func canonicalName(_ name: String?) -> String? {

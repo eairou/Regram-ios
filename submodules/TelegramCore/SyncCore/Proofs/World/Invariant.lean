@@ -485,7 +485,7 @@ theorem emits_startPlain {s : Server} {c : State Unit} {P : WritePlan Unit → P
     have hne : c.queue ≠ [] := by rw [hq]; simp
     split
     · exact emits_runPoll h hne
-    · exact emits_forHead h hne _ (.startTimer ⟨c.nextToken⟩ 0) (by simp [Effect.token?]) rfl (by intro t p hp; cases hp)
+    · exact emits_forHead h hne _ (.startTimer ⟨c.nextToken⟩ 40) (by simp [Effect.token?]) rfl (by intro t p hp; cases hp)
     · exact emits_forHead h hne _ (.startTimer ⟨c.nextToken⟩ c.policy.gapWaitMillis) (by simp [Effect.token?]) rfl
         (by intro t p hp; cases hp)
     · exact emits_runBatch hP h hq

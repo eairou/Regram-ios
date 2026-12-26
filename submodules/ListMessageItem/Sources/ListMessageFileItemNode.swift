@@ -408,9 +408,7 @@ public final class ListMessageFileItemNode: ListMessageNode {
     private var fetchStatus: EngineMediaResourceStatus?
     private var resourceStatus: FileMediaResourceMediaStatus?
     private let fetchDisposable = MetaDisposable()
-    private let playbackStatusDisposable = MetaDisposable()
-    private let playbackStatus = Promise<MediaPlayerStatus>()
-    
+
     private var downloadStatusIconNode: DownloadIconNode?
     private var linearProgressNode: LinearProgressNode?
     
@@ -697,7 +695,6 @@ public final class ListMessageFileItemNode: ListMessageNode {
             var iconImage: FileIconImage?
             var updateIconImageSignal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>?
             var updatedStatusSignal: Signal<FileMediaResourceStatus, NoError>?
-            var updatedPlaybackStatusSignal: Signal<MediaPlayerStatus, NoError>?
             var updatedFetchControls: FetchControls?
             var reorderControlSizeAndApply: (CGFloat, (CGFloat, Bool, ContainedViewLayoutTransition) -> ItemListEditableReorderControlNode)?
             
@@ -822,7 +819,8 @@ public final class ListMessageFileItemNode: ListMessageNode {
                             }
                             
                             descriptionText = NSAttributedString(string: descriptionString, font: descriptionFont, textColor: item.presentationData.theme.theme.list.itemSecondaryTextColor)
-                            iconImage = .roundVideo(file)
+                            //mycode 只有圆视频才取首帧图；语音图标本来就是 accent 圆加 play，之前也走 roundVideo 会对 ogg 语音抽帧，拉取永不完成、逐行累积
+                            iconImage = isInstantVideo ? .roundVideo(file) : nil
                         } else if !isAudio {
                             var fileName: String = file.fileName ?? "File"
                             if file.isVideo {
@@ -1004,9 +1002,7 @@ public final class ListMessageFileItemNode: ListMessageNode {
                                 }
                             }
                         }
-                        if isVoice {
-                            updatedPlaybackStatusSignal = messageFileMediaPlaybackStatus(context: item.context, file: file, message: EngineMessage(message), isRecentActions: false, isGlobalSearch: item.isGlobalSearchResult, isDownloadList: item.isDownloadList, isSavedMusic: false, richMessageQueueId: item.richMessageQueueId)
-                        }
+                        //mycode 语音播放状态已包含在上面的 status 信号里（mediaStatus 的 playbackStatus），不再单独订阅一份没人消费的播放状态
                     } else if let image = selectedMedia as? TelegramMediaImage {
                         updatedStatusSignal = messageImageMediaResourceStatus(context: item.context, image: image, message: EngineMessage(message), isRecentActions: false, isSharedMedia: true, isGlobalSearch: item.isGlobalSearchResult || item.isDownloadList)
                         |> mapToSignal { value -> Signal<FileMediaResourceStatus, NoError> in
@@ -1415,9 +1411,13 @@ public final class ListMessageFileItemNode: ListMessageNode {
                         if strongSelf.extensionIconText.supernode != nil {
                             strongSelf.extensionIconText.removeFromSupernode()
                         }
-                    } else if strongSelf.iconImageNode.supernode != nil {
-                        strongSelf.iconImageNode.removeFromSupernode()
-                        
+                    } else {
+                        //mycode 无图标时 reset 断掉上一行留下的图标拉取订阅，只摘节点不断订阅会让拉取继续累积
+                        strongSelf.iconImageNode.reset()
+                        if strongSelf.iconImageNode.supernode != nil {
+                            strongSelf.iconImageNode.removeFromSupernode()
+                        }
+
                         if strongSelf.extensionIconNode.supernode == nil {
                             strongSelf.offsetContainerNode.insertSubnode(strongSelf.extensionIconNode, belowSubnode: strongSelf.iconStatusNode)
                         }
@@ -1445,17 +1445,6 @@ public final class ListMessageFileItemNode: ListMessageNode {
                         let _ = strongSelf.fetchControls.swap(updatedFetchControls)
                     }
                     
-                    if let updatedPlaybackStatusSignal = updatedPlaybackStatusSignal {
-                        strongSelf.playbackStatus.set(updatedPlaybackStatusSignal)
-                        /*strongSelf.playbackStatusDisposable.set((updatedPlaybackStatusSignal |> deliverOnMainQueue).start(next: { [weak strongSelf] status in
-                            displayLinkDispatcher.dispatch {
-                                if let strongSelf = strongSelf {
-                                    strongSelf.playerStatus = status
-                                }
-                            }
-                        }))*/
-                    }
-
                     // A row reused for an item with no voice file (or no media) leaves the voice button's tint circle
                     // now: the status update below waits for a media and its status, and kept the circle until then.
                     if (strongSelf.currentMedia as? TelegramMediaFile)?.isVoice != true {
@@ -1658,6 +1647,40 @@ public final class ListMessageFileItemNode: ListMessageNode {
 
     public func cancelPreviewGesture() {
         self.containerNode.cancelGesture()
+    }
+
+    //mycode 真解绑：行被移除时断掉全部订阅并清引用。visibility 不驱动拉取，之前只复位可见性等于没解绑，
+    //mycode 订阅只能靠 deinit，而节点又被 ItemView 一直持有，浏览越久累积越多
+    //mycode 用 set(nil) 不用 dispose：dispose 是终态，之后再 set 新订阅会被立刻丢弃；set(nil) 后复用 bind 能重新订阅
+    //mycode currentMedia/message/currentIconImage 必须一起清：asyncLayout 靠它们判断要不要重建订阅，
+    //mycode 只断订阅不清它们，复用绑同一条消息时会以为没变化、永远不再订阅
+    //mycode interaction 不清：updateNode 复用路径不重设它，清了复用后点行打不开消息；节点摘除后它随节点一起释放
+    public func unbind() {
+        self.statusDisposable.set(nil)
+        self.fetchDisposable.set(nil)
+        self.iconImageNode.reset()
+        //mycode iconStatusNode 背景图（音乐封面 playerAlbumArt）也要显式断：SemanticStatusNode 没有 reset，
+        //mycode 它的 disposable 是私有的，只在 setBackgroundImage 换订阅和 deinit 时 dispose，
+        //mycode 行不释放就一直拉封面前缀。喂一个立即发 nil 的信号借 setBackgroundImage 先 dispose 旧订阅、
+        //mycode 再把背景图清成 nil；不用 .complete()，它不发值，旧封面图会留在 appearanceContext 里复用时还画出来
+        self.iconStatusNode.setBackgroundImage(Signal<(TransformImageArguments) -> DrawingContext?, NoError>.single({ _ in return nil }), size: CGSize(width: 40.0, height: 40.0))
+        let _ = self.fetchControls.swap(nil)
+        self.fetchStatus = nil
+        self.resourceStatus = nil
+        self.currentIconImage = nil
+        self.currentMedia = nil
+        self.message = nil
+        self.context = nil
+        self.appliedItem = nil
+        self.item = nil
+        self.cachedSearchResult = nil
+        self.layoutParams = nil
+        self.contentSizeValue = nil
+        self.pendingTintTransition = nil
+        self.absoluteLocation = nil
+        self.currentIsRestricted = true
+        self.removeIconStatusTint()
+        self.iconStatusNode.transitionToState(.none)
     }
     
     /// Out of `tintsText`'s voice play button: the circle goes, the status node draws its colours again.

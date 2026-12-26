@@ -21,13 +21,25 @@ import RGSimpleSettings
 /// A verdict depends on the rules and the message's filter inputs. A replacement body or an
 /// updated sender can arrive without a new version of the original message. Reactions and view
 /// counts can change its version without changing any of those inputs.
+// mycode 判定缓存只留文本指纹不留全文：8192 条全文会把本该随窗口释放的文本永久钉住，
+// 长帖频道满载可达十几 MB 且内存警告不清；指纹定长，锁内比对也不再扫全文。
 private struct RGContentFilterInput: Equatable {
-    let text: String
+    let textLength: Int
+    let textHash: UInt64
     let authorId: EnginePeer.Id?
     let isIncoming: Bool
 
-    static func ==(lhs: Self, rhs: Self) -> Bool {
-        return lhs.authorId == rhs.authorId && lhs.isIncoming == rhs.isIncoming && lhs.text.utf8.elementsEqual(rhs.text.utf8)
+    init(text: String, authorId: EnginePeer.Id?, isIncoming: Bool) {
+        self.textLength = text.utf8.count
+        // mycode FNV-1a 64 位，构造候选时在锁外扫一遍，与原全文比对同为 O(文本长)。
+        var hash: UInt64 = 14695981039346656037
+        for byte in text.utf8 {
+            hash ^= UInt64(byte)
+            hash &*= 1099511628211
+        }
+        self.textHash = hash
+        self.authorId = authorId
+        self.isIncoming = isIncoming
     }
 }
 
@@ -76,8 +88,9 @@ private final class RGContentFilterVerdictCache {
         }
         if self.generation != generation {
             self.generation = generation
-            self.entries.removeAll(keepingCapacity: true)
-            self.insertionOrder.removeAll(keepingCapacity: true)
+            // mycode 规则变更整表失效时连桶容量一起放掉，不永久占着。
+            self.entries.removeAll(keepingCapacity: false)
+            self.insertionOrder.removeAll(keepingCapacity: false)
             self.nextEviction = 0
         }
         let key = Key(accountPeerId: accountPeerId, messageId: id)
@@ -113,7 +126,8 @@ private final class RGContentFilterVerdictCache {
 /// can be handed to a background queue.
 public struct RGContentFilterCandidate {
     public let id: EngineMessage.Id
-    public var text: String { self.input.text }
+    // mycode 全文只活在候选里供规则判定，入缓存的 input 只有指纹。
+    public let text: String
     public var authorId: EnginePeer.Id? { self.input.authorId }
     public var isIncoming: Bool { self.input.isIncoming }
     fileprivate let input: RGContentFilterInput
@@ -121,6 +135,7 @@ public struct RGContentFilterCandidate {
 
     public init(id: EngineMessage.Id, text: String, authorId: EnginePeer.Id?, isIncoming: Bool, isSponsored: Bool = false) {
         self.id = id
+        self.text = text
         self.isSponsored = isSponsored
         self.input = RGContentFilterInput(text: text, authorId: authorId, isIncoming: isIncoming)
     }

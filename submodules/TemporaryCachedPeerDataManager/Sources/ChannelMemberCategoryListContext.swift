@@ -4,7 +4,8 @@ import Postbox
 import SwiftSignalKit
 
 private let initialBatchSize: Int32 = 64
-private let defaultEmptyTimeout: Double = 2.0 * 60.0
+// mycode 空闲保留由 120 秒缩到 30 秒：连开多个资料页时成员列表订阅叠加 replay，低内存设备上明显卡顿。
+private let defaultEmptyTimeout: Double = 30.0
 private let headUpdateTimeout: Double = 30.0
 private let requestBatchSize: Int32 = 64
 
@@ -825,6 +826,10 @@ final class PeerChannelMemberCategoriesContext {
             assert(Queue.mainQueue().isCurrent())
             if let strongSelf = self {
                 strongSelf.contexts.removeValue(forKey: key)
+                // mycode 内层删空后通知外层 manager 移除 per-peer 空壳，否则每个看过的群/频道永久留一个。
+                if strongSelf.contexts.isEmpty {
+                    strongSelf.becameEmpty(true)
+                }
             }
         })
         self.contexts[key] = contextWithSubscribers

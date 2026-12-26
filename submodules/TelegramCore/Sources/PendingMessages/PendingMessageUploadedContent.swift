@@ -132,11 +132,11 @@ enum MessageContentToUpload {
     }
 }
 
-func messageContentToUpload(accountPeerId: PeerId, network: Network, postbox: Postbox, auxiliaryMethods: AccountAuxiliaryMethods, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, revalidationContext: MediaReferenceRevalidationContext, forceReupload: Bool, isGrouped: Bool, passFetchProgress: Bool = false, message: Message) -> MessageContentToUpload {
-    return messageContentToUpload(accountPeerId: accountPeerId, network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, revalidationContext: revalidationContext, forceReupload: forceReupload, isGrouped: isGrouped, passFetchProgress: passFetchProgress, forceNoBigParts: false, peerId: message.id.peerId, messageId: message.id, attributes: message.attributes, text: message.text, media: message.media)
+func messageContentToUpload(accountPeerId: PeerId, network: Network, postbox: Postbox, auxiliaryMethods: AccountAuxiliaryMethods, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, revalidationContext: MediaReferenceRevalidationContext, forceReupload: Bool, forceDownloadReupload: Bool = false, rgReferenceOnly: Bool = false, isGrouped: Bool, passFetchProgress: Bool = false, message: Message) -> MessageContentToUpload {
+    return messageContentToUpload(accountPeerId: accountPeerId, network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, revalidationContext: revalidationContext, forceReupload: forceReupload, forceDownloadReupload: forceDownloadReupload, rgReferenceOnly: rgReferenceOnly, isGrouped: isGrouped, passFetchProgress: passFetchProgress, forceNoBigParts: false, peerId: message.id.peerId, messageId: message.id, attributes: message.attributes, text: message.text, media: message.media)
 }
 
-func messageContentToUpload(accountPeerId: PeerId, network: Network, postbox: Postbox, auxiliaryMethods: AccountAuxiliaryMethods, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, revalidationContext: MediaReferenceRevalidationContext, forceReupload: Bool, isGrouped: Bool, passFetchProgress: Bool, forceNoBigParts: Bool, peerId: PeerId, messageId: MessageId?, attributes: [MessageAttribute], text: String, media: [Media], mediaReference: AnyMediaReference? = nil) -> MessageContentToUpload {
+func messageContentToUpload(accountPeerId: PeerId, network: Network, postbox: Postbox, auxiliaryMethods: AccountAuxiliaryMethods, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, revalidationContext: MediaReferenceRevalidationContext, forceReupload: Bool, forceDownloadReupload: Bool = false, rgReferenceOnly: Bool = false, isGrouped: Bool, passFetchProgress: Bool, forceNoBigParts: Bool, peerId: PeerId, messageId: MessageId?, attributes: [MessageAttribute], text: String, media: [Media], mediaReference: AnyMediaReference? = nil) -> MessageContentToUpload {
     var contextResult: OutgoingChatContextResultMessageAttribute?
     var autoremoveMessageAttribute: AutoremoveTimeoutMessageAttribute?
     var autoclearMessageAttribute: AutoclearTimeoutMessageAttribute?
@@ -192,7 +192,7 @@ func messageContentToUpload(accountPeerId: PeerId, network: Network, postbox: Po
             return .content(PendingMessageUploadedContentAndReuploadInfo(content: .media(.inputMediaWebPage(.init(flags: flags, url: content.url)), text), reuploadInfo: nil, cacheReferenceKey: nil))
         }
         |> castError(PendingMessageUploadError.self), .text)
-    } else if let media = media.first, let mediaResult = mediaContentToUpload(accountPeerId: accountPeerId, network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, revalidationContext: revalidationContext, forceReupload: forceReupload, isGrouped: isGrouped, passFetchProgress: passFetchProgress, forceNoBigParts: forceNoBigParts, peerId: peerId, media: media, text: text, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, messageId: messageId, attributes: attributes, mediaReference: mediaReference, explicitPartialReference: explicitPartialReference) {
+    } else if let media = media.first, let mediaResult = mediaContentToUpload(accountPeerId: accountPeerId, network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, revalidationContext: revalidationContext, forceReupload: forceReupload, forceDownloadReupload: forceDownloadReupload, rgReferenceOnly: rgReferenceOnly, isGrouped: isGrouped, passFetchProgress: passFetchProgress, forceNoBigParts: forceNoBigParts, peerId: peerId, media: media, text: text, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, messageId: messageId, attributes: attributes, mediaReference: mediaReference, explicitPartialReference: explicitPartialReference) {
         return .signal(mediaResult, .media)
     } else if peerId.namespace != Namespaces.Peer.SecretChat,
               let richAttribute = attributes.first(where: { $0 is RichTextMessageAttribute }) as? RichTextMessageAttribute,
@@ -203,7 +203,7 @@ func messageContentToUpload(accountPeerId: PeerId, network: Network, postbox: Po
     }
 }
 
-func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Postbox, auxiliaryMethods: AccountAuxiliaryMethods, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, revalidationContext: MediaReferenceRevalidationContext, forceReupload: Bool, isGrouped: Bool, passFetchProgress: Bool, forceNoBigParts: Bool, peerId: PeerId, media: Media, text: String, autoremoveMessageAttribute: AutoremoveTimeoutMessageAttribute?, autoclearMessageAttribute: AutoclearTimeoutMessageAttribute?, messageId: MessageId?, attributes: [MessageAttribute], mediaReference: AnyMediaReference?, explicitPartialReference: PartialMediaReference?) -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError>? {
+func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Postbox, auxiliaryMethods: AccountAuxiliaryMethods, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, revalidationContext: MediaReferenceRevalidationContext, forceReupload: Bool, forceDownloadReupload: Bool = false, rgReferenceOnly: Bool = false, isGrouped: Bool, passFetchProgress: Bool, forceNoBigParts: Bool, peerId: PeerId, media: Media, text: String, autoremoveMessageAttribute: AutoremoveTimeoutMessageAttribute?, autoclearMessageAttribute: AutoclearTimeoutMessageAttribute?, messageId: MessageId?, attributes: [MessageAttribute], mediaReference: AnyMediaReference?, explicitPartialReference: PartialMediaReference?) -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError>? {
     if let paidContent = media as? TelegramMediaPaidContent {
         var signals: [Signal<PendingMessageUploadedContentResult, PendingMessageUploadError>] = []
         var mediaIds: [MediaId] = []
@@ -257,6 +257,74 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
         if peerId.namespace == Namespaces.Peer.SecretChat, let resource = largest.resource as? SecretFileMediaResource {
             return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .secretMedia(.inputEncryptedFile(.init(id: resource.fileId, accessHash: resource.accessHash)), resource.decryptedSize, resource.key), reuploadInfo: nil, cacheReferenceKey: nil)))
         }
+        // MARK: Regram — mycode 待发送消息里的云端图片只引用发送，永不下载原图重传；本地新图 reference 为 nil，不受影响，照常上传。
+        // mycode 优先用本次发送记录的原消息引用，图片自带的旧 partialReference 可能指向别处，只作兜底。
+        let rgPartialReference = mediaReference?.partial ?? explicitPartialReference ?? image.partialReference
+        if rgReferenceOnly, peerId.namespace != Namespaces.Peer.SecretChat, let reference = image.reference, case let .cloud(id, accessHash, maybeFileReference) = reference {
+            var flags: Int32 = 0
+            var ttlSeconds: Int32?
+            if let autoclearMessageAttribute = autoclearMessageAttribute {
+                flags |= 1 << 0
+                ttlSeconds = autoclearMessageAttribute.timeout
+            }
+            for attribute in attributes {
+                if let _ = attribute as? MediaSpoilerMessageAttribute {
+                    flags |= 1 << 1
+                }
+            }
+            if image.video != nil {
+                flags |= 1 << 2 // mycode inputMediaPhoto 的 live_photo 标志，video 字段带 video document 引用。
+            }
+            let rgMakeContent: (Data, Api.InputDocument?) -> PendingMessageUploadedContentResult = { photoFileReference, video in
+                return .content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaPhoto(.init(flags: flags, id: Api.InputPhoto.inputPhoto(.init(id: id, accessHash: accessHash, fileReference: Buffer(data: photoFileReference))), ttlSeconds: ttlSeconds, video: video)), text), reuploadInfo: nil, cacheReferenceKey: nil))
+            }
+            let rgVideoResource = image.video?.resource as? CloudDocumentMediaResource
+            if image.video != nil && rgVideoResource == nil {
+                // mycode Live Photo 的 video 不是云端 document 时无法引用发送，直接失败，不下载照片和 video 重传。
+                return .fail(.generic)
+            }
+            let rgPhotoFileReference: Data? = maybeFileReference.flatMap { $0.isEmpty ? nil : $0 }
+            let rgVideoFileReference: Data? = rgVideoResource?.fileReference.flatMap { $0.isEmpty ? nil : $0 }
+            if !forceReupload, let rgPhotoFileReference, image.video == nil || rgVideoFileReference != nil {
+                // mycode 引用齐全就直发，不下载；被拒后 PendingMessageManager 会以 forceReupload 重试走下面重验证。
+                var video: Api.InputDocument?
+                if let rgVideoResource, let rgVideoFileReference {
+                    video = Api.InputDocument.inputDocument(.init(id: rgVideoResource.fileId, accessHash: rgVideoResource.accessHash, fileReference: Buffer(data: rgVideoFileReference)))
+                }
+                return .single(rgMakeContent(rgPhotoFileReference, video))
+            }
+            guard let rgPartialReference else {
+                // mycode 没有原消息引用就没法重验证拿新 fileReference，直接失败等手动重试，不下载。
+                return .fail(.generic)
+            }
+            // mycode fileReference 为空或已被拒时，先重验证拿新引用再发；重验证失败直接失败，不落下载上传。
+            // mycode 把图片自带 partialReference 换成本次的，避免重验证被旧引用覆盖、去拉别处的消息。
+            let rgAnyReference = rgPartialReference.mediaReference(image.withUpdatedPartialReference(rgPartialReference))
+            let rgPhotoSignal = revalidateMediaResourceReference(accountPeerId: accountPeerId, postbox: postbox, network: network, revalidationContext: revalidationContext, info: TelegramCloudMediaResourceFetchInfo(reference: rgAnyReference.resourceReference(largest.resource), preferBackgroundReferenceRevalidation: false, continueInBackground: false), resource: largest.resource)
+            |> mapError { _ -> PendingMessageUploadError in .generic }
+            let rgVideoSignal: Signal<RevalidatedMediaResource?, PendingMessageUploadError>
+            if let rgVideoResource {
+                rgVideoSignal = revalidateMediaResourceReference(accountPeerId: accountPeerId, postbox: postbox, network: network, revalidationContext: revalidationContext, info: TelegramCloudMediaResourceFetchInfo(reference: rgAnyReference.resourceReference(rgVideoResource), preferBackgroundReferenceRevalidation: false, continueInBackground: false), resource: rgVideoResource)
+                |> mapError { _ -> PendingMessageUploadError in .generic }
+                |> map { validated -> RevalidatedMediaResource? in validated }
+            } else {
+                rgVideoSignal = .single(nil)
+            }
+            return combineLatest(rgPhotoSignal, rgVideoSignal)
+            |> mapToSignal { photoValidated, videoValidated -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> in
+                guard let updatedPhoto = photoValidated.updatedResource as? TelegramCloudMediaResourceWithFileReference, let photoFileReference = updatedPhoto.fileReference, !photoFileReference.isEmpty else {
+                    return .fail(.generic)
+                }
+                var video: Api.InputDocument?
+                if image.video != nil {
+                    guard let updatedVideo = videoValidated?.updatedResource as? CloudDocumentMediaResource, let videoFileReference = updatedVideo.fileReference, !videoFileReference.isEmpty else {
+                        return .fail(.generic)
+                    }
+                    video = Api.InputDocument.inputDocument(.init(id: updatedVideo.fileId, accessHash: updatedVideo.accessHash, fileReference: Buffer(data: videoFileReference)))
+                }
+                return .single(rgMakeContent(photoFileReference, video))
+            }
+        }
         // MARK: Regram — honor forceReupload, preserve spoiler/TTL flags, and re-upload cloud photos whose fileReference is empty/expired or restricted (e.g. no-quote repeat).
         if !forceReupload, image.video == nil, peerId.namespace != Namespaces.Peer.SecretChat, let reference = image.reference, case let .cloud(id, accessHash, maybeFileReference) = reference, let fileReference = maybeFileReference, !fileReference.isEmpty {
             var flags: Int32 = 0
@@ -271,8 +339,23 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                 }
             }
             return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaPhoto(.init(flags: flags, id: Api.InputPhoto.inputPhoto(.init(id: id, accessHash: accessHash, fileReference: Buffer(data: fileReference))), ttlSeconds: ttlSeconds, video: nil)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
+        } else if forceReupload, !forceDownloadReupload, image.video == nil, peerId.namespace != Namespaces.Peer.SecretChat, let reference = image.reference, case let .cloud(id, accessHash, _) = reference, let partial = mediaReference?.partial ?? explicitPartialReference ?? image.partialReference {
+            // mycode 图片重验证拿新 fileReference 再发；失败直接失败，不下载。
+            let anyReference = partial.mediaReference(image.withUpdatedPartialReference(partial))
+            return revalidateMediaResourceReference(accountPeerId: accountPeerId, postbox: postbox, network: network, revalidationContext: revalidationContext, info: TelegramCloudMediaResourceFetchInfo(reference: anyReference.resourceReference(largest.resource), preferBackgroundReferenceRevalidation: false, continueInBackground: false), resource: largest.resource)
+            |> mapError { _ -> PendingMessageUploadError in .generic }
+            |> mapToSignal { validated -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> in
+                if let updated = validated.updatedResource as? TelegramCloudMediaResourceWithFileReference, let fileReference = updated.fileReference {
+                    var flags: Int32 = 0
+                    var ttlSeconds: Int32?
+                    if let autoclearMessageAttribute { flags |= 1 << 0; ttlSeconds = autoclearMessageAttribute.timeout }
+                    for attribute in attributes where attribute is MediaSpoilerMessageAttribute { flags |= 1 << 1 }
+                    return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaPhoto(.init(flags: flags, id: Api.InputPhoto.inputPhoto(.init(id: id, accessHash: accessHash, fileReference: Buffer(data: fileReference))), ttlSeconds: ttlSeconds, video: nil)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
+                }
+                return .fail(.generic)
+            }
         } else {
-            return uploadedMediaImageContent(network: network, postbox: postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: forceReupload, isGrouped: isGrouped, peerId: peerId, image: image, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, auxiliaryMethods: auxiliaryMethods, explicitPartialReference: mediaReference?.partial ?? image.partialReference ?? explicitPartialReference)
+            return uploadedMediaImageContent(network: network, postbox: postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: forceReupload, isGrouped: isGrouped, peerId: peerId, image: image, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, auxiliaryMethods: auxiliaryMethods, explicitPartialReference: mediaReference?.partial ?? explicitPartialReference ?? image.partialReference)
         }
     } else if let file = media as? TelegramMediaFile {
         if let resource = file.resource as? CloudDocumentMediaResource {
@@ -312,7 +395,8 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                     // MARK: Regram — when a non-sticker cloud document copy is retried with forceReupload
                     // (e.g. after CHAT_FORWARDS_RESTRICTED from a copy-protected chat), re-upload bytes directly
                     // instead of revalidating the restricted document reference into inputMediaDocument again.
-                    if !file.isSticker && !file.isCustomEmoji && (explicitPartialReference != nil || mediaReference != nil) {
+                    // mycode forceReupload 先重验证拿新引用；被拒也不下载重传。
+                    if forceDownloadReupload && !file.isSticker && !file.isCustomEmoji && (explicitPartialReference != nil || mediaReference != nil) {
                         return finalMediaReference
                         |> castError(PendingMessageUploadError.self)
                         |> mapToSignal { finalMediaReference in
@@ -354,11 +438,7 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                             }
                         }
                         |> `catch` { _ -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> in
-                            // MARK: Regram — fall back to re-uploading non-sticker cloud documents when reference revalidation fails.
-                            if !file.isSticker && !file.isCustomEmoji {
-                                let reuploadFile = file.partialReference != nil ? file : file.withUpdatedPartialReference(finalMediaReference.partial)
-                                return uploadedMediaFileContent(network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: true, isGrouped: isGrouped, isPaid: false, passFetchProgress: passFetchProgress, forceNoBigParts: forceNoBigParts, peerId: peerId, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, file: reuploadFile)
-                            }
+                            // mycode 重验证失败直接失败，不下载原文件重传。
                             return .fail(.generic)
                         }
                     }

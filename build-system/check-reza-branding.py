@@ -13,28 +13,8 @@ import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / 'Reza/RGBranding'
-VECTOR_NAMES = ('RGConversation', 'RGAzure', 'RGIris', 'RGMint', 'RGGathering', 'RGAmber', 'RGNebula', 'RGJade')
-LEGACY_NAMES = VECTOR_NAMES + ('RGClassic', 'RGXChat', 'RGTelegram')
-CAT_NAMES = (
-    'RGCatFluffyMint',
-    'RGCatFluffySky',
-    'RGCatFluffyNight',
-    'RGCatSitOrange',
-    'RGCatSitSilver',
-    'RGCatSitBlack',
-    'RGCatSitCalico',
-    'RGCatSitMidnight',
-    'RGCatLoafCalico',
-    'RGCatLoafSiamese',
-    'RGCatLoafWhite',
-    'RGCatLoafOrange',
-    'RGCatLoafBlack',
-    'RGCatOrange',
-    'RGCatCalico',
-    'RGCatSiamese',
-    'RGCatTuxedo',
-)
-NAMES = CAT_NAMES + LEGACY_NAMES
+# mycode：只保留占用最小的四套矢量图标，首个为默认图标
+NAMES = ('RGConversation', 'RGIris', 'RGAzure', 'RGMint')
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--compiled-icons-plist', type=Path, help='Optional actool partial Info.plist to validate iPhone/iPad icon declarations')
 parser.add_argument('--compiled-catalog', type=Path, help='Optional Assets.car to validate the compiled appearance renditions')
@@ -83,16 +63,7 @@ for entry in peek_slots:
     scale = int(entry['scale'][0])
     assert png(reza_badge / entry['filename']) == (48 * scale, 28 * scale, 8, 6)
 
-for name in CAT_NAMES:
-    for mode in ('light', 'dark'):
-        assert (BRAND / 'Artwork' / f'{name}-{mode}.png').is_file()
-    for folder, size in [(f'AppIcons.xcassets/{name}.appiconset', 1024), (f'Images.xcassets/{name}Preview.imageset', 256)]:
-        path = BRAND / folder
-        for image in catalog(path, {'light', 'dark'}):
-            assert png(path / image['filename']) == (size, size, 8, 2), (name, image)
-        assert (path / f'{name}-light.png').read_bytes() != (path / f'{name}-dark.png').read_bytes(), path
-
-for name in LEGACY_NAMES:
+for name in NAMES:
     iconset = BRAND / 'AppIcons.xcassets' / (name + '.appiconset')
     for image in catalog(iconset, {'light', 'dark'}):
         width, height, depth, kind = png(iconset / image['filename'])
@@ -100,21 +71,13 @@ for name in LEGACY_NAMES:
     preview = BRAND / 'Images.xcassets' / (name + 'Preview.imageset')
     for image in catalog(preview, {'light', 'dark'}):
         assert png(preview / image['filename'])[:2] == (256, 256)
-    if name in ('RGXChat', 'RGTelegram'):
-        # These original icons use the same artwork in both appearances.
-        for imageset in (iconset, preview):
-            assert (imageset / f'{name}-light.png').read_bytes() == (imageset / f'{name}-dark.png').read_bytes(), imageset
-        continue
     assert (iconset / f'{name}-light.png').read_bytes() != (iconset / f'{name}-dark.png').read_bytes(), name
-    if name == 'RGClassic':
-        continue
-
     for mode, expected in [('light', '#F3EADC'), ('dark', '#242426')]:
         vector = ET.parse(BRAND / f'Artwork/{name}-{mode}.svg').getroot()
         background = next(element.attrib['fill'] for element in vector if element.tag.endswith('rect'))
         assert background == expected, (name, mode, 'background must use the requested palette')
 
-assert {path.name for path in (BRAND / 'Artwork').glob('*.svg')} == {f'{name}-{mode}.svg' for name in VECTOR_NAMES for mode in ('light', 'dark')} | {'PeekingTabby.svg'}
+assert {f'{name}-{mode}.svg' for name in NAMES for mode in ('light', 'dark')} <= {path.name for path in (BRAND / 'Artwork').glob('*.svg')}
 for name, size in [('Zhiqiu', (235, 66))]:
     imageset = badge_root / f'{name}AppBadge.imageset'
     images = json.loads((imageset / 'Contents.json').read_text())['images']
@@ -171,17 +134,12 @@ if args.compiled_catalog is not None:
 
 for lang in ('en', 'zh-hans', 'zh-hant'):
     strings = (ROOT / f'Reza/RGStrings/Strings/{lang}.lproj/RGLocalizable.strings').read_text()
-    for kind in ('conversation', 'azure', 'iris', 'mint', 'gathering', 'amber', 'nebula', 'jade'):
+    for kind in ('conversation', 'iris', 'azure', 'mint'):
         assert f'"AppIcon.Name.{kind}"' in strings
-    for key in ('AppIcon.Name.classic', 'AppIcon.Name.xchat', 'AppIcon.Name.telegram', 'AppBadge.Name.zhiqiu', 'AppBadge.Enable', 'AppBadge.Preview'):
-        assert f'"{key}"' in strings
-    assert '"AppBadge.Name.regram"' not in strings
-    for key in ('AppIcon.Name.fluffyGingerMint', 'AppIcon.Name.fluffyGingerSky', 'AppIcon.Name.fluffyGingerNight',
-                'AppIcon.Name.sitOrange', 'AppIcon.Name.sitSilver', 'AppIcon.Name.sitBlack', 'AppIcon.Name.sitCalico', 'AppIcon.Name.sitMidnight',
-                'AppIcon.Name.loafCalico', 'AppIcon.Name.loafSiamese', 'AppIcon.Name.loafWhite', 'AppIcon.Name.loafOrange', 'AppIcon.Name.loafBlack',
-                'AppIcon.Name.orangeTabby', 'AppIcon.Name.calico', 'AppIcon.Name.siamese', 'AppIcon.Name.tuxedo',
+    for key in ('AppBadge.Name.zhiqiu', 'AppBadge.Enable', 'AppBadge.Preview',
                 'AppBadge.Name.reza', 'AdSamples.PerChat.Records', 'AdSamples.PerChat.Empty'):
         assert f'"{key}"' in strings
+    assert '"AppBadge.Name.regram"' not in strings
     assert '"AppBadge.Name.default"' not in strings
 
 print(f'Branding checks passed: {len(NAMES)} app icons with explicit light/dark slots from shared sources, '

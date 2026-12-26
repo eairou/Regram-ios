@@ -16,6 +16,7 @@ public enum RGContextMenuItemId: String, CaseIterable, Hashable {
     case sendMoney
     case repeatForward
     case repeatCopy
+    case repeatCopyToSaved // mycode 复读到我的收藏
     case retry
     case sendScheduledNow
     case editScheduledTime
@@ -41,6 +42,7 @@ public enum RGContextMenuItemId: String, CaseIterable, Hashable {
     case pin
     case stopPoll
     case copyLink
+    case forwardLink // mycode 转发链接
     case saveGif
     case editSticker
     case viewStickerPack
@@ -58,6 +60,7 @@ public enum RGContextMenuItemId: String, CaseIterable, Hashable {
     case select
     case selectFromUser
     case selectAll
+    case more // mycode “更多”二级入口本身也是一项，可在设置页拖动排序；默认在删除键之前
     case delete
     case json
     case addFilter
@@ -67,10 +70,10 @@ public enum RGContextMenuItemId: String, CaseIterable, Hashable {
     /// Regular message actions implemented by Regram. Conditional actions are added only after
     /// the account actually produces them; diagnostics and wallet actions stay out of this UI.
     public static let standardItems: Set<RGContextMenuItemId> = [
-        .reply, .repeatForward, .repeatCopy, .copy, .translate, .speak, .edit, .editHistory, .bookmark, .summarize, .messageScreenshot,
-        .pin, .unpin, .copyLink, .forward, .forwardNoQuote, .saveToCloud, .saveMedia,
+        .reply, .repeatForward, .repeatCopy, .repeatCopyToSaved, .copy, .translate, .speak, .edit, .editHistory, .bookmark, .summarize, .messageScreenshot,
+        .pin, .unpin, .copyLink, .forwardLink, .forward, .forwardNoQuote, .saveToCloud, .saveMedia,
         .saveToFiles, .favoriteSticker, .saveStickerToCameraRoll, .saveGif, .viewStickerPack,
-        .select, .selectFromUser, .delete, .report, .json, .addFilter, .adSample
+        .select, .selectFromUser, .more, .delete, .report, .json, .addFilter, .adSample // mycode 更多入口常驻设置页，可预先拖好位置
     ]
 
     public var canBeCustomized: Bool {

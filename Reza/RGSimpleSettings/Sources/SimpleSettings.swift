@@ -302,6 +302,7 @@ public class RGSimpleSettings {
         case contextShowEditHistory
         case contextMenuOrder
         case contextMenuDisabledItems
+        case contextMenuSubmenuItems // mycode 二级收纳
         case profileDefaultTabGroupsInCommon
         case mentionAsUserIdLink
         case localPremium
@@ -564,6 +565,7 @@ public class RGSimpleSettings {
         Keys.contextShowRepeatForward.rawValue: true,
         Keys.contextShowRepeatCopy.rawValue: true,
         Keys.contextMenuDisabledItems.rawValue: [String](),
+        Keys.contextMenuSubmenuItems.rawValue: [String](), // mycode 默认不收任何项
         Keys.contextMenuOrder.rawValue: RGContextMenuItemId.allCases.map { $0.rawValue },
         Keys.profileDefaultTabGroupsInCommon.rawValue: false,
         Keys.mentionAsUserIdLink.rawValue: false,
@@ -1366,6 +1368,26 @@ public class RGSimpleSettings {
             for id in RGContextMenuItemId.allCases where !seen.contains(id) {
                 result.append(id)
             }
+            // mycode 旧存档里没有“复读到我的收藏”时，默认紧跟无引用复读，而不是追加到末尾；
+            // 用户拖过之后存档里就有它，位置原样保留。
+            if !seen.contains(.repeatCopyToSaved), let savedIndex = result.firstIndex(of: .repeatCopyToSaved) {
+                result.remove(at: savedIndex)
+                if let copyIndex = result.firstIndex(of: .repeatCopy) {
+                    result.insert(.repeatCopyToSaved, at: copyIndex + 1)
+                } else {
+                    result.append(.repeatCopyToSaved)
+                }
+            }
+            // mycode 旧存档里没有“更多”项时，默认把它放到删除键之前（置低），而不是按新项惯例
+            // 追加到末尾；用户拖过之后存档里就有它，位置原样保留，不再挪动。
+            if !seen.contains(.more), let moreIndex = result.firstIndex(of: .more) {
+                result.remove(at: moreIndex)
+                if let deleteIndex = result.firstIndex(of: .delete) {
+                    result.insert(.more, at: deleteIndex)
+                } else {
+                    result.append(.more)
+                }
+            }
             return result
         }
         set {
@@ -1398,8 +1420,27 @@ public class RGSimpleSettings {
     @UserDefault(key: Keys.contextMenuDisabledItems.rawValue)
     public var contextMenuDisabledItems: [String]
 
+    // mycode 收进二级菜单的项；默认空。显示开关关时仍隐藏，收纳标记保留。
+    @UserDefault(key: Keys.contextMenuSubmenuItems.rawValue)
+    public var contextMenuSubmenuItems: [String]
+
+    public func contextMenuItemIsInSubmenu(_ id: RGContextMenuItemId) -> Bool {
+        // mycode “更多”入口本身不能再收进二级，否则被收项无处可达
+        if id == .more { return false }
+        return self.contextMenuSubmenuItems.contains(id.rawValue)
+    }
+
+    public func setContextMenuItemIsInSubmenu(_ id: RGContextMenuItemId, _ value: Bool) {
+        if id == .more { return } // mycode 同上，设置页拨动开关不生效、自动弹回
+        var items = Set(self.contextMenuSubmenuItems)
+        if value { items.insert(id.rawValue) } else { items.remove(id.rawValue) }
+        self.contextMenuSubmenuItems = items.sorted()
+    }
+
     /// Disabled actions are omitted from the message menu.
     public func contextMenuItemIsEnabled(_ id: RGContextMenuItemId) -> Bool {
+        // mycode “更多”入口不能关，关了被收项就没入口；没有被收项时它本就不显示
+        if id == .more { return true }
         switch id {
         case .repeatForward: return self.contextShowRepeatForward
         case .repeatCopy: return self.contextShowRepeatCopy
@@ -1419,6 +1460,7 @@ public class RGSimpleSettings {
     }
 
     public func setContextMenuItemIsEnabled(_ id: RGContextMenuItemId, _ value: Bool) {
+        if id == .more { return } // mycode 同上，设置页拨动开关不生效、自动弹回
         switch id {
         case .repeatForward: self.contextShowRepeatForward = value
         case .repeatCopy: self.contextShowRepeatCopy = value

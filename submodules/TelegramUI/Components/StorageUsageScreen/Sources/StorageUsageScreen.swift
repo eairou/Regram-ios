@@ -29,6 +29,7 @@ import GlassBackgroundComponent
 import EdgeEffect
 import MessageWidgetStorage
 import ChatMediaSend
+import RGStrings //mycode 全选按钮文案
 
 #if DEBUG
 import os.signpost
@@ -524,6 +525,39 @@ final class StorageUsageScreenComponent: Component {
             self.refreshSelectionStats()
         }
         
+        //mycode 编辑模式全选：所有可清理的频道/群组
+        var allPeerIds: Set<EnginePeer.Id> {
+            return Set((self.peerItems?.items ?? []).map { $0.peer.id })
+        }
+
+        var isAllPeersSelected: Bool {
+            let allPeerIds = self.allPeerIds
+            return !allPeerIds.isEmpty && allPeerIds.isSubset(of: self.selectionState.selectedPeers)
+        }
+
+        func toggleSelectAllPeers() {
+            let allPeerIds = self.allPeerIds
+            guard !allPeerIds.isEmpty else {
+                return
+            }
+            var selectedPeers = self.selectionState.selectedPeers
+            var selectedMessages = self.selectionState.selectedMessages
+            if self.isAllPeersSelected {
+                //mycode 取消全选：只去掉这些频道/群组及其消息，与逐个取消一致
+                selectedPeers.subtract(allPeerIds)
+                for (messageId, _) in self.messages where allPeerIds.contains(messageId.peerId) {
+                    selectedMessages.remove(messageId)
+                }
+            } else {
+                selectedPeers.formUnion(allPeerIds)
+                for (messageId, _) in self.messages where allPeerIds.contains(messageId.peerId) {
+                    selectedMessages.insert(messageId)
+                }
+            }
+            self.selectionState = SelectionState(selectedPeers: selectedPeers, selectedMessages: selectedMessages)
+            self.refreshSelectionStats()
+        }
+
         func toggleMessageSelection(id: EngineMessage.Id) {
             self.selectionState = self.selectionState.toggleMessage(id: id)
             
@@ -755,6 +789,7 @@ final class StorageUsageScreenComponent: Component {
         private let navigationRightButtonsBackground: GlassBackgroundView
         private let navigationEditButton = ComponentView<Empty>()
         private let navigationDoneButton = ComponentView<Empty>()
+        private let navigationSelectAllButton = ComponentView<Empty>() //mycode 编辑模式全选按钮
         
         private let edgeEffectView: EdgeEffectView
         
@@ -1245,6 +1280,31 @@ final class StorageUsageScreenComponent: Component {
                 transition.setFrame(view: navigationDoneButtonView, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: navigationDoneButtonSize))
             }
             
+            //mycode 编辑模式全选/取消全选按钮，放在完成按钮左侧
+            let rgIsAllPeersSelected = self.aggregatedData?.isAllPeersSelected ?? false
+            let navigationSelectAllButtonSize = self.navigationSelectAllButton.update(
+                transition: transition,
+                component: AnyComponent(Button(
+                    content: AnyComponent(Text(text: (rgIsAllPeersSelected ? "Storage.DeselectAll" : "Storage.SelectAll").i18n(environment.strings.rgLanguageCode), font: Font.regular(17.0), color: environment.theme.chat.inputPanel.panelControlColor)),
+                    contentInsets: UIEdgeInsets(top: 0.0, left: 6.0, bottom: 0.0, right: 6.0),
+                    action: { [weak self] in
+                        guard let self, let aggregatedData = self.aggregatedData, aggregatedData.isSelectingPeers else {
+                            return
+                        }
+                        aggregatedData.toggleSelectAllPeers()
+                        self.state?.updated(transition: ComponentTransition(animation: .curve(duration: 0.4, curve: .spring)))
+                    }
+                ).minSize(CGSize(width: 44.0, height: 44.0))),
+                environment: {},
+                containerSize: CGSize(width: 180.0, height: 44.0)
+            )
+            if let navigationSelectAllButtonView = self.navigationSelectAllButton.view {
+                if navigationSelectAllButtonView.superview == nil {
+                    self.navigationRightButtonsBackground.contentView.addSubview(navigationSelectAllButtonView)
+                }
+                transition.setFrame(view: navigationSelectAllButtonView, frame: CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: navigationSelectAllButtonSize))
+            }
+
             let navigationRightButtonMaxWidth: CGFloat = max(navigationEditButtonSize.width, navigationDoneButtonSize.width)
             
             var rightButtonsWidth: CGFloat = 0.0
@@ -1255,9 +1315,17 @@ final class StorageUsageScreenComponent: Component {
                 }
                 transition.setAlpha(view: navigationEditButtonView, alpha: isSelectingPeers ? 0.0 : 1.0)
             }
+            if let navigationSelectAllButtonView = self.navigationSelectAllButton.view {
+                if isSelectingPeers {
+                    rightButtonsWidth += navigationSelectAllButtonSize.width
+                }
+                transition.setAlpha(view: navigationSelectAllButtonView, alpha: isSelectingPeers ? 1.0 : 0.0)
+            }
             if let navigationDoneButtonView = self.navigationDoneButton.view {
                 if isSelectingPeers {
                     rightButtonsWidth += navigationDoneButtonSize.width
+                    //mycode 完成按钮右移，给全选按钮让位
+                    transition.setFrame(view: navigationDoneButtonView, frame: CGRect(origin: CGPoint(x: navigationSelectAllButtonSize.width, y: 0.0), size: navigationDoneButtonSize))
                 }
                 transition.setAlpha(view: navigationDoneButtonView, alpha: isSelectingPeers ? 1.0 : 0.0)
             }

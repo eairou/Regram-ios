@@ -272,7 +272,7 @@ private final class VisualMediaItemNode: ASDisplayNode {
                 self.resourceStatus = nil
             } else if let file = media as? TelegramMediaFile, file.isVideo {
                 mediaDimensions = file.dimensions?.cgSize
-                self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(item.message.id.peerId), videoReference: .message(message: MessageReference(item.message), media: file), synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: true), attemptSynchronously: synchronousLoad)
+                self.imageNode.setSignal(mediaGridMessageVideo(postbox: context.account.postbox, userLocation: .peer(item.message.id.peerId), videoReference: .message(message: MessageReference(item.message), media: file), synchronousLoad: synchronousLoad, autoFetchFullSizeThumbnail: true, rgDisableHLSPreload: file.isAnimated), attemptSynchronously: synchronousLoad) //mycode gif 格借用该开关：首帧只用缓存、不触发抽帧尝试（未缓存时每格一条 ffmpeg 线程阻塞等数据，预载约 36 格滚动时不断新建销毁）；服务器预览图照常拉，普通视频不受影响
                 
                 self.mediaBadgeNode.isHidden = file.isAnimated
                 
@@ -705,6 +705,10 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
     private var currentView: EngineRawMessageHistoryView?
     private var isRequestingView: Bool = false
     private var isFirstHistoryView: Bool = true
+    //mycode gif/媒体格更新合并：每帧全量重建 mediaItems 数组并遍历可见格，收消息突发时逐帧重跑；Generic 帧是全量快照可合并，首帧与分页落地帧（Initial）立即投递
+    private lazy var historyCoalescer = LatestWinsCoalescer<(view: EngineRawMessageHistoryView, updateType: EngineViewUpdateType)> { [weak self] value, _ in
+        self?.performUpdateHistory(view: value.view, updateType: value.updateType)
+    }
     
     private var decelerationAnimator: ConstantDisplayLinkAnimator?
 
@@ -822,6 +826,8 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         if self.isRequestingView {
             return
         }
+        //mycode 换订阅前先投掉 pending，避免旧 count 帧在新订阅首帧前 flush 造成内容高度先缩后长
+        self.historyCoalescer.flush()
         self.isRequestingView = true
         self.listDisposable.set((self.context.account.viewTracker.aroundMessageHistoryViewForLocation(.peer(peerId: self.peerId, threadId: self.chatLocation.threadId), index: .upperBound, anchorIndex: .upperBound, count: self.numberOfItemsToRequest, fixedCombinedReadStates: nil, tag: .tag(tagMaskForType(self.contentType)))
         |> deliverOnMainQueue).start(next: { [weak self] (view, updateType, _) in
@@ -834,15 +840,35 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
     }
     
     private func updateHistory(view: EngineRawMessageHistoryView, updateType: EngineViewUpdateType) {
+        //mycode currentView 入槽时就更新（分页判断读它，要最新）；mediaItems 只在真正投递时动
+        self.currentView = view
+        var immediate = self.isFirstHistoryView
+        if case .Generic = updateType {
+        } else {
+            immediate = true
+        }
+        self.historyCoalescer.enqueue((view, updateType), immediate: immediate)
+    }
+
+    private func performUpdateHistory(view: EngineRawMessageHistoryView, updateType: EngineViewUpdateType) {
         self.currentView = view
         
         switch updateType {
         case .FillHole:
             self.requestHistoryAroundVisiblePosition()
         default:
+            //mycode 分页/更新时按 stableId 复用未变的 VisualMediaItem（stableVersion 相同）：否则每条消息新建对象使节点 === 早退失效，可见格逐个在主线程重跑 update 全流程；消息被编辑时 stableVersion 变化、照常新建
+            var previousItems: [UInt32: VisualMediaItem] = [:]
+            for item in self.mediaItems {
+                previousItems[item.message.stableId] = item
+            }
             self.mediaItems.removeAll()
             for entry in view.entries.reversed() {
-                self.mediaItems.append(VisualMediaItem(message: entry.message))
+                if let previous = previousItems[entry.message.stableId], previous.message.stableVersion == entry.message.stableVersion {
+                    self.mediaItems.append(previous)
+                } else {
+                    self.mediaItems.append(VisualMediaItem(message: entry.message))
+                }
             }
             self.itemsLayout = nil
             
@@ -976,7 +1002,7 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         }
         
         self.scrollNode.view.contentSize = CGSize(width: size.width, height: itemsLayout.contentHeight)
-        self.updateVisibleItems(size: size, sideInset: sideInset, bottomInset: bottomInset, visibleHeight: visibleHeight, theme: presentationData.theme, strings: presentationData.strings, synchronousLoad: synchronous)
+        self.updateVisibleItems(size: size, topInset: topInset, sideInset: sideInset, bottomInset: bottomInset, visibleHeight: visibleHeight, theme: presentationData.theme, strings: presentationData.strings, synchronousLoad: synchronous)
         
         if isScrollingLockedAtTop {
             if self.scrollNode.view.contentOffset.y > .ulpOfOne {
@@ -1000,8 +1026,8 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
     private var previousDidScrollTimestamp: Double = 0.0
     
     public func scrollViewDidScroll(_ scrollView: UIScrollView) {        
-        if let (size, _, sideInset, bottomInset, _, visibleHeight, _, _, _, presentationData) = self.currentParams {
-            self.updateVisibleItems(size: size, sideInset: sideInset, bottomInset: bottomInset, visibleHeight: visibleHeight, theme: presentationData.theme, strings: presentationData.strings, synchronousLoad: false)
+        if let (size, topInset, sideInset, bottomInset, _, visibleHeight, _, _, _, presentationData) = self.currentParams {
+            self.updateVisibleItems(size: size, topInset: topInset, sideInset: sideInset, bottomInset: bottomInset, visibleHeight: visibleHeight, theme: presentationData.theme, strings: presentationData.strings, synchronousLoad: false)
             
             if scrollView.contentOffset.y >= scrollView.contentSize.height - scrollView.bounds.height * 2.0, let currentView = self.currentView, currentView.earlierId != nil {
                 if !self.isRequestingView {
@@ -1029,7 +1055,7 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         self.updateHeaderFlashing(animated: true)
     }
     
-    private func updateVisibleItems(size: CGSize, sideInset: CGFloat, bottomInset: CGFloat, visibleHeight: CGFloat, theme: PresentationTheme, strings: PresentationStrings, synchronousLoad: Bool) {
+    private func updateVisibleItems(size: CGSize, topInset: CGFloat, sideInset: CGFloat, bottomInset: CGFloat, visibleHeight: CGFloat, theme: PresentationTheme, strings: PresentationStrings, synchronousLoad: Bool) {
         guard let itemsLayout = self.itemsLayout else {
             return
         }
@@ -1085,7 +1111,8 @@ public final class PeerInfoGifPaneNode: ASDisplayNode, PeerInfoPaneNode, ASScrol
         if let headerItem = headerItem {
             let (year, month) = listMessageDateHeaderInfo(timestamp: headerItem.timestamp)
             let headerSize = self.floatingHeaderNode.update(constrainedWidth: size.width, year: year, month: month, theme: theme, strings: strings)
-            self.floatingHeaderNode.frame = CGRect(origin: CGPoint(x: floor((size.width - headerSize.width) / 2.0), y: 7.0), size: headerSize)
+            // mycode 浮动日期放在标签条下方：pane 顶被容器上移了 navigationHeight，y 写死 7 会落到状态栏并被顶部渐变挡住；topInset 已含导航栏+标签条高度
+            self.floatingHeaderNode.frame = CGRect(origin: CGPoint(x: floor((size.width - headerSize.width) / 2.0), y: topInset + 7.0), size: headerSize)
             self.floatingHeaderNode.isHidden = false
         } else {
             self.floatingHeaderNode.isHidden = true

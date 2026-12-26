@@ -54,5 +54,24 @@ git -C build-system/bazel-rules/rules_apple apply ../../patches/rules_apple-loca
   --//Telegram:disableExtensions=false --//Reza/RGAppGroupIdentifier:sandboxOnly=false \
   --//Reza/RGSimpleSettings:mediaLoadingExperimentDefault=true
 
+# mycode ci-cache 不设上限、不裁剪：之前按未压缩大小裁到 4.8GiB 是口径错了，
+# actions/cache 在 macOS runner 上存时用 zstd 压缩，GitHub 10GB 配额占的是
+# 压缩后的大小（实测未压缩 4.8GiB 存出来约 1.4GB），原始缓存不到 10GiB
+# 压缩后远低于配额，裁掉反而让下次构建多重编。构建后关 server，
+# 只打印原始大小供对照存出来的压缩大小，不删任何缓存条目。
+"$bazel_path" --nohome_rc shutdown || true
+python3 - <<'PYEOF'
+import os
+root = os.path.join(os.getcwd(), 'build-input', 'ci-cache')
+total = 0
+for dirpath, _dirnames, filenames in os.walk(root):
+    for name in filenames:
+        try:
+            total += os.stat(os.path.join(dirpath, name)).st_size
+        except OSError:
+            continue
+print(f'mycode ci-cache 原始大小 {total / 1024 ** 3:.2f} GiB（未压缩，不裁剪）')
+PYEOF
+
 python3 build-system/ci/package.py --ipa bazel-bin/Telegram/Reza.ipa \
   --symbols bazel-bin/Telegram --output build/artifacts --build-number "$build_number"

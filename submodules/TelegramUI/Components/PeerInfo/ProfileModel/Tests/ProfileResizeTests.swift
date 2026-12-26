@@ -47,10 +47,11 @@ final class ProfileResizeTests: XCTestCase {
     }
 
     func test_rowCenterFallback() {
-        // The glass bar puts its 44 pt row 2 pt under the status bar in a 60 pt nominal row, whatever the bar's height
-        // (`NavigationBarNode`): 86 on 402 × 874, and in a modal's 68 pt bar too.
+        // mycode：公式与稳定后的实测按钮中心一致——状态栏 54 时普通栏中心 86；弹窗栏高 68 且内容
+        // 下移 8，中心 94。SE3 状态栏 20、栏高 60 时中心 52，未布局按钮框的误读值 22 不再被采用。
         XCTAssertEqual(profileRowCenterFallback(navigationHeight: 114.0, barHeight: 60.0), 86.0)
-        XCTAssertEqual(profileRowCenterFallback(navigationHeight: 122.0, barHeight: 68.0), 86.0)
+        XCTAssertEqual(profileRowCenterFallback(navigationHeight: 122.0, barHeight: 68.0), 94.0)
+        XCTAssertEqual(profileRowCenterFallback(navigationHeight: 80.0, barHeight: 60.0), 52.0)
     }
 
     func test_barHeight_glassModal() {

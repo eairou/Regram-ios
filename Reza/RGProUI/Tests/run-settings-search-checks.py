@@ -110,7 +110,7 @@ final class ApplicationBindings {
     struct Icon { let name: String; let imageName: String; let isDefault: Bool }
     var name: String?
     func getAlternateIconName() -> String? { name }
-    func getAvailableAlternateIcons() -> [Icon] { [Icon(name: "RGCatFluffyMint", imageName: "RGCatFluffyMintPreview", isDefault: true), Icon(name: "RGCatOrange", imageName: "RGCatOrangePreview", isDefault: false), Icon(name: "RGCatCalico", imageName: "RGCatCalicoPreview", isDefault: false), Icon(name: "RGCatSiamese", imageName: "RGCatSiamesePreview", isDefault: false), Icon(name: "RGCatTuxedo", imageName: "RGCatTuxedoPreview", isDefault: false)] }
+    func getAvailableAlternateIcons() -> [Icon] { [Icon(name: "RGConversation", imageName: "RGConversationPreview", isDefault: true), Icon(name: "RGIris", imageName: "RGIrisPreview", isDefault: false), Icon(name: "RGAzure", imageName: "RGAzurePreview", isDefault: false), Icon(name: "RGMint", imageName: "RGMintPreview", isDefault: false)] }
 }
 public final class AccountContext { let sharedContext: Shared; init(_ language: String) { sharedContext = Shared(language) } }
 ICONS
@@ -234,15 +234,15 @@ final class Promise { var values: [String] = []; func set(_ value: String) { val
             precondition(node.transitions.count == 3 && node.transitions[1].entries.isEmpty && node.transitions[1].isSearching && !node.transitions[2].isSearching, "Native empty search removes old results, then clearing restores idle state")
             node.receive(("regram", [items[0]]), data: data)
             let initial = node.transitions.last!.entries[0]
-            node.context.sharedContext.applicationBindings.name = "RGCatCalico"
+            node.context.sharedContext.applicationBindings.name = "RGIris"
             node.receive(("regram", [items[0]]), data: data)
             let changed = node.transitions.last!.entries[0]
             precondition(initial != changed, "The same result ID must update when its selected icon changes")
-            if case let .result(_, _, image) = changed { precondition(image?.name == "RGCatCalicoPreview" && image?.dark == false) }
+            if case let .result(_, _, image) = changed { precondition(image?.name == "RGIrisPreview" && image?.dark == false) }
             node.receive(("regram", [items[0]]), data: PresentationData(strings: data.strings, dark: true))
             let dark = node.transitions.last!.entries[0]
             precondition(changed != dark, "Theme changes must replace the result thumbnail")
-            if case let .result(_, _, image) = dark { precondition(image?.name == "RGCatCalicoPreview" && image?.dark == true) }
+            if case let .result(_, _, image) = dark { precondition(image?.name == "RGIrisPreview" && image?.dark == true) }
         }
         let searchPromise = Promise()
         var searchGeneration = 0

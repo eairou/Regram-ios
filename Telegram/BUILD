@@ -2111,7 +2111,7 @@ ios_application(
         ":UrlTypesInfoPlist",
     ],
     # MARK: Regram — actool declares the cat and legacy appiconsets and their native appearance variants.
-    primary_app_icon = "RGCatFluffyMint",
+    primary_app_icon = "RGConversation",
     app_icons = ["//Reza/RGBranding:AppIcons"],
     resources = [
         ":LaunchScreen",

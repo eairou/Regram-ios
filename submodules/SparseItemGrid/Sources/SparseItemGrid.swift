@@ -37,6 +37,8 @@ public protocol SparseItemGridBinding: AnyObject {
     func createShimmerLayer() -> SparseItemGridShimmerLayer?
     func bindLayers(items: [SparseItemGrid.Item], layers: [SparseItemGridDisplayItem], size: CGSize, insets: UIEdgeInsets, synchronous: SparseItemGrid.Synchronous)
     func unbindLayer(layer: SparseItemGridLayer)
+    //mycode 列表模式行是 view 不是 layer，移除时同样要通知宿主解绑（停可见性驱动的媒体拉取/订阅），否则行释放只靠 dealloc、被异步链保留时累积
+    func unbindView(view: SparseItemGridView)
     func scrollerTextForTag(tag: Int32) -> String?
     func loadHole(anchor: SparseItemGrid.HoleAnchor, at location: SparseItemGrid.HoleLocation) -> Signal<Never, NoError>
     func reorderIfPossible(item: SparseItemGrid.Item, toIndex: Int)
@@ -55,6 +57,10 @@ public protocol SparseItemGridBinding: AnyObject {
 }
 
 public extension SparseItemGridBinding {
+    //mycode 默认空实现：只有列表模式宿主需要解绑 view，其余宿主不受影响
+    func unbindView(view: SparseItemGridView) {
+    }
+
     func accessibilityItem(item: SparseItemGrid.Item) -> SparseItemGrid.AccessibilityItem? {
         return nil
     }
@@ -862,7 +868,8 @@ public final class SparseItemGrid: ASDisplayNode {
                 self.flightTargetOffset = flight.timeline.finalState.first
                 self.flightBeginTime = flight.timeline.beginTime
                 // Bind the flight's destination now: the render server presents the content ahead of the main thread.
-                self.updateVisibleItems(resetScrolling: false, synchronous: .none, restoreScrollPosition: nil, transition: .immediate)
+                //mycode 列表模式例外：启动帧同步 bind 目的地±1屏新行会把提交推过 beginTime、首帧相位跳变（文件/音乐/语音松手跳），启动帧只绑核心区，预载行在后续 tick 按预算分片补（见 updateVisibleItems 的 preloadBindBudget）
+                self.updateVisibleItems(resetScrolling: false, synchronous: .none, restoreScrollPosition: nil, transition: .immediate, preloadBindBudget: 0.0)
             } else {
                 // A flight that reached its end rests on its target; a halt (a catch, a write, the chain's or a host's
                 // halt) stops it short, and reports this from inside the engine's halt, whose teardown goes on after it.
@@ -1462,7 +1469,9 @@ public final class SparseItemGrid: ASDisplayNode {
             self.updateVisibleItems(resetScrolling: false, synchronous: .none, restoreScrollPosition: nil, transition: .immediate)
         }
 
-        private func updateVisibleItems(resetScrolling: Bool, synchronous: SparseItemGrid.Synchronous, restoreScrollPosition: (y: CGFloat, index: Int)?, transition: ComponentTransition) {
+        //mycode preloadBindBudget：列表模式飞行中新建预载行的每 pass 时间预算（秒），0 表示本 pass 不新建预载行（飞行启动帧）；瓦片/故事模式忽略
+        private func updateVisibleItems(resetScrolling: Bool, synchronous: SparseItemGrid.Synchronous, restoreScrollPosition: (y: CGFloat, index: Int)?, transition: ComponentTransition, preloadBindBudget: TimeInterval = 0.004) {
+            let passStart = CACurrentMediaTime()
             guard let layout = self.layout, let items = self.items else {
                 return
             }
@@ -1534,6 +1543,13 @@ public final class SparseItemGrid: ASDisplayNode {
             let rowHeight = layout.itemSize.height + layout.itemSpacing
             let bindingBounds = isMoving ? visibleBounds.insetBy(dx: 0.0, dy: -visibleBounds.height) : CGRect(x: visibleBounds.minX, y: visibleBounds.minY - rowHeight, width: visibleBounds.width, height: visibleBounds.height + rowHeight)
             let visibleRange = layout.visibleItemRange(for: bindingBounds, count: items.count)
+            //mycode 列表模式（固定行高）飞行中分片 bind：核心区=静止公式（可见±1行）照常同步绑，核心区外的新行只收集候选、稍后按预算逐行建；已绑行与 hole 占位不受影响。无待 bind 队列——未绑候选下一 tick 按当时范围重算，抓停/反向/换代自动失效
+            let slicePreloadBinds = layout.containerLayout.fixedItemHeight != nil && isMoving
+            let coreBounds = CGRect(x: visibleBounds.minX, y: visibleBounds.minY - rowHeight, width: visibleBounds.width, height: visibleBounds.height + rowHeight)
+            let coreRange = layout.visibleItemRange(for: coreBounds, count: items.count)
+            var expandedPreloadCandidates: [Int] = []
+            var targetPreloadCandidates: [Int] = []
+            var processItem: ((Int) -> Void)?
             var targetRange: (minIndex: Int, maxIndex: Int)?
             if let flightTargetOffset = self.flightTargetOffset, flightTargetOffset.isFinite {
                 targetRange = layout.visibleItemRange(for: CGRect(origin: CGPoint(x: 0.0, y: flightTargetOffset), size: visibleBounds.size), count: items.count)
@@ -1672,14 +1688,33 @@ public final class SparseItemGrid: ASDisplayNode {
                         usedPlaceholderCount += 1
                     }
                 }
-                for index in visibleRange.minIndex ... visibleRange.maxIndex {
-                    processItemAtIndex(index)
+                //mycode 分片时判断一行是否可延后：核心区外、尚未绑、且不是 hole（hole 占位便宜，保持 shimmer 覆盖）
+                let isDeferrablePreload: (Int) -> Bool = { index in
+                    guard slicePreloadBinds, index < coreRange.minIndex || index > coreRange.maxIndex else {
+                        return false
+                    }
+                    guard let item = items.item(at: index) else {
+                        return false
+                    }
+                    return self.visibleItems[item.id] == nil
                 }
-                if let targetRange, targetRange.maxIndex >= targetRange.minIndex {
-                    for index in targetRange.minIndex ... targetRange.maxIndex where index < visibleRange.minIndex || index > visibleRange.maxIndex {
+                for index in visibleRange.minIndex ... visibleRange.maxIndex {
+                    if isDeferrablePreload(index) {
+                        expandedPreloadCandidates.append(index)
+                    } else {
                         processItemAtIndex(index)
                     }
                 }
+                if let targetRange, targetRange.maxIndex >= targetRange.minIndex {
+                    for index in targetRange.minIndex ... targetRange.maxIndex where index < visibleRange.minIndex || index > visibleRange.maxIndex {
+                        if isDeferrablePreload(index) {
+                            targetPreloadCandidates.append(index)
+                        } else {
+                            processItemAtIndex(index)
+                        }
+                    }
+                }
+                processItem = processItemAtIndex
                 if let reorderingItem = self.reorderingItem, let items = self.items {
                     var reorderingItemIndex: Int?
                     for item in items.items {
@@ -1697,6 +1732,8 @@ public final class SparseItemGrid: ASDisplayNode {
 
             if !bindItems.isEmpty {
                 items.itemBinding.bindLayers(items: bindItems, layers: bindLayers, size: layout.containerLayout.size, insets: layout.containerLayout.insets, synchronous: synchronous)
+                bindItems.removeAll()
+                bindLayers.removeAll()
             }
 
             for (item, index) in updateLayers {
@@ -1716,7 +1753,35 @@ public final class SparseItemGrid: ASDisplayNode {
                         }
                     }
                 } else if let view = item.view {
-                    view.update(size: view.layer.bounds.size, insets: layout.containerLayout.insets)
+                    //mycode 列表模式飞行中跳过核心区外已绑行的逐 tick 全量重排版（约 3 屏行每帧重排是第二笔成本）；主题/选中刷新走 forEachVisibleItem 直绑、行内状态靠节点自身信号，不依赖这条路径
+                    if !(slicePreloadBinds && (index < coreRange.minIndex || index > coreRange.maxIndex)) {
+                        view.update(size: view.layer.bounds.size, insets: layout.containerLayout.insets)
+                    }
+                }
+            }
+
+            //mycode 第二阶段分片 bind 预载候选：飞行方向一侧最近优先，其次目的地屏，最后反方向；每 pass 至少绑一行（预算为 0 的启动帧除外），超预算停、剩余下一 tick 重算。逐行 process 后立即单行 bind（宿主 bind 逐行独立、无跨行状态，frame 已在 process 内设好）
+            if slicePreloadBinds, preloadBindBudget > 0.0, let processItem {
+                let flyingForward = (self.flightTargetOffset ?? visibleBounds.minY) >= visibleBounds.minY
+                let distanceToCore: (Int) -> Int = { index in
+                    index < coreRange.minIndex ? coreRange.minIndex - index : index - coreRange.maxIndex
+                }
+                let forwardCandidates = expandedPreloadCandidates.filter { flyingForward ? $0 > coreRange.maxIndex : $0 < coreRange.minIndex }.sorted { distanceToCore($0) < distanceToCore($1) }
+                let backwardCandidates = expandedPreloadCandidates.filter { flyingForward ? $0 < coreRange.minIndex : $0 > coreRange.maxIndex }.sorted { distanceToCore($0) < distanceToCore($1) }
+                let sortedTargetCandidates = targetPreloadCandidates.sorted { distanceToCore($0) < distanceToCore($1) }
+                var boundPreloadCount = 0
+                for index in forwardCandidates + sortedTargetCandidates + backwardCandidates {
+                    if boundPreloadCount > 0 && CACurrentMediaTime() > passStart + preloadBindBudget {
+                        break
+                    }
+                    processItem(index)
+                    //mycode 每 process 一行就计数：只在产生新 bind 时计数的话，重复 id 等不产生 bind 的行会绕过预算、一 pass 处理全部候选
+                    boundPreloadCount += 1
+                    if !bindItems.isEmpty {
+                        items.itemBinding.bindLayers(items: bindItems, layers: bindLayers, size: layout.containerLayout.size, insets: layout.containerLayout.insets, synchronous: synchronous)
+                        bindItems.removeAll()
+                        bindLayers.removeAll()
+                    }
                 }
             }
 
@@ -1736,6 +1801,8 @@ public final class SparseItemGrid: ASDisplayNode {
                         items.itemBinding.unbindLayer(layer: layer)
                         layer.removeFromSuperlayer()
                     } else if let view = item.view {
+                        //mycode 列表行移除前先解绑：复位可见性、停订阅/媒体拉取，不再只靠 dealloc 释放
+                        items.itemBinding.unbindView(view: view)
                         view.removeFromSuperview()
                     }
                     item.shimmerLayer?.removeFromSuperlayer()
