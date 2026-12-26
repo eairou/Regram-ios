@@ -49,7 +49,7 @@ func rgRepeatCopyItems(_ messages: [EngineRawMessage]) -> [(message: EngineRawMe
 
 /// Re-sends the messages' own content into `peerId` under your name. Unlike a forward this produces
 /// an ordinary message with no link back to the original, which is the point of 无引用复读.
-// mycode sourceLink 非空时把原消息链接拼到第一条文本末尾（可点击），和内容合为一条；
+// mycode sourceLink 非空时把原消息链接拼到第一条文本开头（可点击），和内容合为一条；
 // 复读到我的收藏用它保留出处，原频道被封后内容仍在、链接只是记录。
 func rgSendRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], sourceLink: String? = nil, enqueued: @escaping () -> Void, failed: @escaping () -> Void) {
     guard !items.isEmpty else { return }
@@ -75,20 +75,25 @@ private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id,
     let groupingKey: Int64? = items.count > 1 ? Int64.random(in: Int64.min ... Int64.max) : nil
     for (index, item) in items.enumerated() {
         var attributes: [EngineMessage.Attribute] = []
-        // mycode 链接只拼第一条，避免相册每张都带一份；原文为空（纯媒体）时链接就是说明文字。
+        // mycode 链接只拼第一条开头，避免相册每张都带一份；原文为空（纯媒体）时链接就是说明文字。
         var text = item.message.text
-        let appendedLink = index == 0 ? sourceLink : nil
+        let prependedLink = index == 0 ? sourceLink : nil
         if let rich = richPages[item.message.id] {
             // Keep authored blocks and embedded media on the normal rich-message send path.
             attributes.append(RichTextMessageAttribute(instantPage: rich.fullInstantPage ?? rich.instantPage, fullInstantPage: nil))
         }
         var entities = (item.message.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
-        if let appendedLink, !appendedLink.isEmpty {
+        if let prependedLink, !prependedLink.isEmpty {
+            // mycode 链接放开头醒目、和原文区分；原文 entity 整体后移前缀长度，范围同步偏移。
             let separator = text.isEmpty ? "" : "\n\n"
-            let linkStart = text.utf16.count + separator.utf16.count
-            text += separator + appendedLink
-            // mycode Url entity 让链接可点击；原有 entity 在拼接点之前，范围不变。
-            entities.append(MessageTextEntity(range: linkStart ..< linkStart + appendedLink.utf16.count, type: .Url))
+            let prefix = prependedLink + separator
+            let offset = prefix.utf16.count
+            entities = entities.map { entity in
+                MessageTextEntity(range: entity.range.lowerBound + offset ..< entity.range.upperBound + offset, type: entity.type)
+            }
+            text = prefix + text
+            // mycode Url entity 让链接可点击。
+            entities.insert(MessageTextEntity(range: 0 ..< prependedLink.utf16.count, type: .Url), at: 0)
             // mycode 不要链接预览卡片：内容已经复读过来了，预览只是重复，且原频道被封后会变空卡。
             attributes.append(OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews]))
         }
