@@ -51,43 +51,26 @@ git -C build-system/bazel-rules/rules_apple apply ../../patches/rules_apple-loca
   --jobs=2 --local_resources=memory=4096 --local_resources=cpu=2 \
   --@build_bazel_rules_swift//swift:copt=-num-threads --@build_bazel_rules_swift//swift:copt=2 \
   --disk_cache="$PWD/build-input/ci-cache" \
-  --experimental_disk_cache_gc_max_size=4915M \
   --//Telegram:disableExtensions=false --//Reza/RGAppGroupIdentifier:sandboxOnly=false \
   --//Reza/RGSimpleSettings:mediaLoadingExperimentDefault=true
 
-# mycode 缓存上限 4.8GB：GC 参数 4915M 约等于 4.8GiB。GC 只在 server 空闲时跑，
-# CI 单次构建存缓存前未必触发，所以构建后先关 server，再按最旧优先把 ci-cache
-# 裁到 4.8GiB 以内，两份新旧缓存同时在也不超 GitHub 每仓库 10GB 配额、留有余量，
-# 避免互相挤掉导致基本冷编译。删掉的只是缓存，缺失部分下次重编，
-# 不影响本次产物（bazel-bin 输出不在 ci-cache 里）。
+# mycode ci-cache 不设上限、不裁剪：之前按未压缩大小裁到 4.8GiB 是口径错了，
+# actions/cache 在 macOS runner 上存时用 zstd 压缩，GitHub 10GB 配额占的是
+# 压缩后的大小（实测未压缩 4.8GiB 存出来约 1.4GB），原始缓存不到 10GiB
+# 压缩后远低于配额，裁掉反而让下次构建多重编。构建后关 server，
+# 只打印原始大小供对照存出来的压缩大小，不删任何缓存条目。
 "$bazel_path" --nohome_rc shutdown || true
 python3 - <<'PYEOF'
 import os
 root = os.path.join(os.getcwd(), 'build-input', 'ci-cache')
-limit = int(4.8 * 1024 ** 3)
-files = []
 total = 0
 for dirpath, _dirnames, filenames in os.walk(root):
     for name in filenames:
-        path = os.path.join(dirpath, name)
         try:
-            stat = os.stat(path)
+            total += os.stat(os.path.join(dirpath, name)).st_size
         except OSError:
             continue
-        files.append((stat.st_mtime, stat.st_size, path))
-        total += stat.st_size
-print(f'mycode ci-cache 裁剪前 {total / 1024 ** 3:.2f} GiB')
-if total > limit:
-    files.sort()
-    for _mtime, size, path in files:
-        if total <= limit:
-            break
-        try:
-            os.remove(path)
-            total -= size
-        except OSError:
-            pass
-    print(f'mycode ci-cache 裁剪后 {total / 1024 ** 3:.2f} GiB')
+print(f'mycode ci-cache 原始大小 {total / 1024 ** 3:.2f} GiB（未压缩，不裁剪）')
 PYEOF
 
 python3 build-system/ci/package.py --ipa bazel-bin/Telegram/Reza.ipa \

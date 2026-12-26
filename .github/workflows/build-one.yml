@@ -68,8 +68,9 @@ jobs:
       # 现在 restore 时 key 带本次 sha 基本不会 exact hit，
       # 靠 restore-keys 前缀接上最近存的那份（同工具链优先），
       # 构建完再按本次 sha 存一份新的，下次就接这份最新的。
-      # 单份由 build.sh 裁到 4.8GB 以内，新旧两份同时在也不超
-      # GitHub 每仓库 10GB 配额，更老的会被自动淘汰，不会再堆到 9GB。
+      # ci-cache 不裁剪：actions/cache 存时 zstd 压缩，配额占的是压缩后大小，
+      # 原始不到 10GiB 压缩后远低于每仓库 10GB 配额；新旧两份同时在，
+      # 更老的会被自动淘汰。之前按未压缩口径裁到 4.8GB 是错的，已去掉。
       - name: Restore Bazel output cache
         id: bazel-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
