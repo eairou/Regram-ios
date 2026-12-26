@@ -19,7 +19,10 @@ private func rgRepeatableMedia(of message: EngineRawMessage) -> [EngineRawMedia]
         if media is TelegramMediaWebpage {
             continue
         }
-        if media is TelegramMediaImage || media is TelegramMediaFile || media is TelegramMediaMap || media is TelegramMediaContact {
+        if let map = media as? TelegramMediaMap {
+            // mycode 实时位置复读成静态位置，不能变成自己在共享实时位置。
+            result.append(TelegramMediaMap(latitude: map.latitude, longitude: map.longitude, heading: map.heading, accuracyRadius: map.accuracyRadius, venue: map.venue, address: map.address, liveBroadcastingTimeout: nil, liveProximityNotificationRadius: nil))
+        } else if media is TelegramMediaImage || media is TelegramMediaFile || media is TelegramMediaContact {
             result.append(media)
         } else {
             return nil
@@ -66,13 +69,14 @@ func rgSendRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: 
             guard let rich = pages[index], (rich.fullInstantPage ?? rich.instantPage).isComplete else { failed(); return }
             resolved[item.message.id] = rich
         }
-        rgEnqueueRepeatCopy(context: context, peerId: peerId, threadId: threadId, items: items, richPages: resolved, sourceLink: sourceLink, completion: enqueued)
+        rgEnqueueRepeatCopy(context: context, peerId: peerId, threadId: threadId, items: items, richPages: resolved, sourceLink: sourceLink, completion: enqueued, failed: failed)
     })
 }
 
-private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], richPages: [EngineMessage.Id: RichTextMessageAttribute], sourceLink: String?, completion: @escaping () -> Void) {
+private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], richPages: [EngineMessage.Id: RichTextMessageAttribute], sourceLink: String?, completion: @escaping () -> Void, failed: @escaping () -> Void) {
     var enqueued: [EnqueueMessage] = []
-    let groupingKey: Int64? = items.count > 1 ? Int64.random(in: Int64.min ... Int64.max) : nil
+    // mycode 只有整组都是媒体才当相册分组，混纯文本分组会整组发送失败。
+    let groupingKey: Int64? = items.count > 1 && items.allSatisfy({ $0.media != nil }) ? Int64.random(in: Int64.min ... Int64.max) : nil
     for (index, item) in items.enumerated() {
         var attributes: [EngineMessage.Attribute] = []
         // mycode 链接只拼第一条开头，避免相册每张都带一份；原文为空（纯媒体）时链接就是说明文字。
@@ -83,7 +87,9 @@ private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id,
             attributes.append(RichTextMessageAttribute(instantPage: rich.fullInstantPage ?? rich.instantPage, fullInstantPage: nil))
         }
         var entities = (item.message.attributes.first(where: { $0 is TextEntitiesMessageAttribute }) as? TextEntitiesMessageAttribute)?.entities ?? []
-        if let prependedLink, !prependedLink.isEmpty {
+        // mycode 富文本走 richMessage 发送，链接拼进 text 可能丢失或重复，富文本时不拼链接、保正文完整。
+        let effectiveLink = richPages[item.message.id] == nil ? prependedLink : nil
+        if let prependedLink = effectiveLink, !prependedLink.isEmpty {
             // mycode 链接放开头醒目、和原文区分；原文 entity 整体后移前缀长度，范围同步偏移。
             let separator = text.isEmpty ? "" : "\n\n"
             let prefix = prependedLink + separator
@@ -117,10 +123,40 @@ private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id,
         // A `.message` reference (rather than `.standalone`) records where the media came from,
         // which is what lets an expired file reference be revalidated instead of failing the send —
         // and it is what makes sending into *another* chat work at all.
+        // mycode 超长处理：媒体说明上限 maxCaptionLength、纯文本 maxMessageLength，超了先丢链接、还超就截断原文并同步裁 entity，避免服务器拒绝整条。
+        let limit = Int(item.media != nil ? context.userLimits.maxCaptionLength : context.userLimits.maxMessageLength)
+        if text.utf16.count > limit {
+            if let effectiveLink, !effectiveLink.isEmpty {
+                let prefixLength = effectiveLink.utf16.count + (item.message.text.isEmpty ? 0 : 2)
+                text = String(text.dropFirst(prefixLength))
+                entities = entities.compactMap { entity in
+                    let lower = entity.range.lowerBound - prefixLength
+                    let upper = entity.range.upperBound - prefixLength
+                    return lower >= 0 && upper > lower ? MessageTextEntity(range: lower ..< upper, type: entity.type) : nil
+                }
+                attributes.removeAll(where: { $0 is OutgoingContentInfoMessageAttribute })
+            }
+            if text.utf16.count > limit {
+                while text.utf16.count > limit { text.removeLast() } // mycode 按字符截断避免切坏 UTF-16 代理对。
+                entities = entities.compactMap { entity in
+                    entity.range.lowerBound < limit ? MessageTextEntity(range: entity.range.lowerBound ..< min(entity.range.upperBound, limit), type: entity.type) : nil
+                }
+                // mycode entity 已裁剪，重建属性避免旧范围残留。
+                attributes.removeAll(where: { $0 is TextEntitiesMessageAttribute })
+                if !entities.isEmpty {
+                    attributes.append(TextEntitiesMessageAttribute(entities: entities))
+                }
+            } else {
+                attributes.removeAll(where: { $0 is TextEntitiesMessageAttribute })
+                if !entities.isEmpty {
+                    attributes.append(TextEntitiesMessageAttribute(entities: entities))
+                }
+            }
+        }
         let mediaReference: AnyMediaReference? = item.media.flatMap { AnyMediaReference.message(message: MessageReference(item.message), media: $0) }
         enqueued.append(.message(text: text, attributes: attributes, inlineStickers: inlineStickers, mediaReference: mediaReference, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: []))
     }
-    rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: completion)
+    rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: completion, failed: failed)
 }
 
 /// 复读: a plain forward straight back into `peerId`, attribution intact.
@@ -131,14 +167,18 @@ func rgSendRepeatForward(context: AccountContext, peerId: EnginePeer.Id, threadI
     rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: completion)
 }
 
-private func rgEnqueueRepeatedMessages(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage], completion: @escaping () -> Void) {
+private func rgEnqueueRepeatedMessages(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage], completion: @escaping () -> Void, failed: @escaping () -> Void = {}) {
     guard !messages.isEmpty else {
+        failed()
         return
     }
+    // mycode 入队全失败必须回调 failed，不能点了没反应。
     let _ = (enqueueMessages(account: context.account, peerId: peerId, messages: messages)
     |> deliverOnMainQueue).startStandalone(next: { ids in
         if ids.contains(where: { $0 != nil }) {
             completion()
+        } else {
+            failed()
         }
     })
 }

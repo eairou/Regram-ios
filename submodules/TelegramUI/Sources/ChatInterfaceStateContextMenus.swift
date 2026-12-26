@@ -2071,7 +2071,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                     repeatAfterDismissingMenu(controller, dismiss: dismiss, send: rgSendCopy)
                 })))
             }
-            // mycode 复读到我的收藏：内容抄成自己的新消息发到收藏，末尾拼原消息链接（可点击）保留出处。
+            // mycode 复读到我的收藏：内容抄成自己的新消息发到收藏，开头拼原消息链接（可点击）保留出处。
             // 不是转发，原频道被封后内容仍在。不要求当前聊天可发送；已在收藏里时不显示，免得原地复制。
             // 链接只有频道/超级群组拿得到，私聊等拿不到就只复读内容。
             if rgCanRepeat, !isCopyProtected, peerId != context.account.peerId {
@@ -2090,7 +2090,7 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                             })
                         }
                         if message.peers[message.id.peerId] is TelegramChannel {
-                            let _ = (context.engine.messages.exportMessageLink(peerId: message.id.peerId, messageId: message.id)
+                            let _ = (context.engine.messages.exportMessageLink(peerId: message.id.peerId, messageId: message.id, isThread: rgThreadId != nil) // mycode 话题里链接带 isThread，避免跳错到主聊天。
                             |> deliverOnMainQueue).startStandalone(next: { link in
                                 sendToSaved(link)
                             })
