@@ -1355,6 +1355,14 @@ public final class TelegramMediaFile: Media, Equatable, Codable {
     public func withUpdatedImmediateThumnailData(_ immediateThumbnailData: Data?) -> TelegramMediaFile {
         return TelegramMediaFile(fileId: self.fileId, partialReference: self.partialReference, resource: self.resource, previewRepresentations: self.previewRepresentations, videoThumbnails: self.videoThumbnails, videoCover: self.videoCover, immediateThumbnailData: immediateThumbnailData, mimeType: self.mimeType, size: self.size, attributes: self.attributes, alternativeRepresentations: self.alternativeRepresentations)
     }
+
+    // MARK: Regram mycode 新版本没有 HLS 多画质数据（alternativeRepresentations 为空）而旧版本有时保留旧的：复读抄内容重发的副本不带 altDocuments，和原消息共用同一份共享媒体，空值覆盖会让原消息也变非 HLS
+    public func mergedWithPreviousMedia(_ previous: Media) -> Media {
+        guard self.alternativeRepresentations.isEmpty, let previous = previous as? TelegramMediaFile, !previous.alternativeRepresentations.isEmpty else {
+            return self
+        }
+        return TelegramMediaFile(fileId: self.fileId, partialReference: self.partialReference, resource: self.resource, previewRepresentations: self.previewRepresentations, videoThumbnails: self.videoThumbnails, videoCover: self.videoCover, immediateThumbnailData: self.immediateThumbnailData, mimeType: self.mimeType, size: self.size, attributes: self.attributes, alternativeRepresentations: previous.alternativeRepresentations)
+    }
 }
 
 public func ==(lhs: TelegramMediaFile, rhs: TelegramMediaFile) -> Bool {

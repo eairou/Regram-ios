@@ -709,6 +709,8 @@ final class MessageHistoryTable: Table {
             return self.embeddedMediaForIndex(index, id: id)
         }) {
             if let media = media {
+                // MARK: Regram mycode 覆盖共享媒体前先合并，保留旧版本独有数据（如 HLS 多画质），避免引用同一文件的副本把原消息的数据冲掉
+                let media = media.mergedWithPreviousMedia(previousMedia)
                 if !previousMedia.isEqual(to: media) {
                     self.messageMediaTable.update(id, media: media, messageHistoryTable: self, operationsByPeerId: &operationsByPeerId)
                     updatedMedia[id] = media
