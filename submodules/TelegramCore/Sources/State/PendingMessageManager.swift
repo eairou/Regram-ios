@@ -790,7 +790,8 @@ public final class PendingMessageManager {
                 }) {
                     if case let .collectingInfo(message) = messageContext.state {
                         let passFetchProgress = shouldPassFetchProgressForMessage(message)
-                        let contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, forceDownloadReupload: false, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
+                        // MARK: Regram — mycode 待发送消息里的云端媒体只引用发送，不下载重传；本地新媒体照常上传。
+                        let contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, forceDownloadReupload: false, rgReferenceOnly: true, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
                         messageContext.contentType = contentToUpload.type
                         switch contentToUpload {
                         case let .immediate(result, type):
@@ -1095,6 +1096,18 @@ public final class PendingMessageManager {
         }
     }
 
+    // MARK: Regram — mycode 相册一张上传/重验证失败整组失败，避免剩下的凑成残缺相册发出去；整组可手动重试。
+    private func rgUploadFailureMessageIds(id: MessageId, groupId: Int64?) -> [MessageId] {
+        guard let groupId else {
+            return [id]
+        }
+        var ids = self.messageContexts.filter { $0.value.state.groupId == groupId }.map { $0.key }
+        if !ids.contains(id) {
+            ids.append(id)
+        }
+        return ids.sorted()
+    }
+
     private func beginUploadingMessage(messageContext: PendingMessageContext, id: MessageId, threadId: Int64?, groupId: Int64?, uploadSignal: Signal<PendingMessageUploadedContentResult, PendingMessageUploadError>) {
         messageContext.state = .uploading(groupId: groupId)
         
@@ -1120,8 +1133,9 @@ public final class PendingMessageManager {
             guard let self else {
                 return .complete()
             }
-            self.notifyMessageFailure(ids: [id], code: "internal")
-            return failMessages(postbox: self.postbox, ids: [id])
+            let failureIds = self.rgUploadFailureMessageIds(id: id, groupId: groupId)
+            self.notifyMessageFailure(ids: failureIds, code: "internal")
+            return failMessages(postbox: self.postbox, ids: failureIds)
             |> mapToSignal { _ in
                 return .complete()
             }
@@ -1184,6 +1198,19 @@ public final class PendingMessageManager {
                     self.addContextActivityIfNeeded(context, peerId: PeerActivitySpace(peerId: peerId, category: activityCategory))
                     self.updatePendingMediaUploads()
                     context.uploadDisposable.set((uploadSignal
+                    |> deliverOn(self.queue)
+                    |> `catch` { [weak self] _ -> Signal<PendingMessageUploadedContentResult, NoError> in
+                        // MARK: Regram — mycode 排队中的相册消息失败也要整组失败，原代码这里没接错误会一直转圈。
+                        guard let self else {
+                            return .complete()
+                        }
+                        let failureIds = self.rgUploadFailureMessageIds(id: contextId, groupId: groupId)
+                        self.notifyMessageFailure(ids: failureIds, code: "internal")
+                        return failMessages(postbox: self.postbox, ids: failureIds)
+                        |> mapToSignal { _ in
+                            return .complete()
+                        }
+                    }
                     |> deliverOn(self.queue)).start(next: { [weak self] next in
                         if let strongSelf = self {
                             assert(strongSelf.queue.isCurrent())
