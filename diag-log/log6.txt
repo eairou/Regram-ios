@@ -1,0 +1,543 @@
+2026-12-27 13:09:54.554 RG-REPEAT sess=4 t+62191ms fetch start contentType=sticker ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.555 RG-REPEAT sess=4 t+62192ms fetch disposed elapsedMs=0 contentType=sticker ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.555 RG-REPEAT sess=4 t+62192ms fetch done elapsedMs=0 contentType=sticker ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.570 RG-REPEAT sess=4 t+62207ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.570 RG-REPEAT sess=4 t+62207ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.570 RG-REPEAT sess=4 t+62207ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.570 RG-REPEAT sess=4 t+62207ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.570 RG-REPEAT sess=4 t+62207ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.570 RG-REPEAT sess=4 t+62207ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.570 RG-REPEAT sess=4 t+62207ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.570 RG-REPEAT sess=4 t+62207ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.571 RG-REPEAT sess=4 t+62207ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.571 RG-REPEAT sess=4 t+62208ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.571 RG-REPEAT sess=4 t+62208ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.571 RG-REPEAT sess=4 t+62208ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.578 RG-REPEAT sess=4 t+62214ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.578 RG-REPEAT sess=4 t+62215ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.578 RG-REPEAT sess=4 t+62215ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.578 RG-REPEAT sess=4 t+62215ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.579 RG-REPEAT sess=4 t+62216ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.579 RG-REPEAT sess=4 t+62216ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.579 RG-REPEAT sess=4 t+62216ms fetch disposed elapsedMs=1 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.580 RG-REPEAT sess=4 t+62217ms fetch disposed elapsedMs=1 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.580 RG-REPEAT sess=4 t+62217ms fetch disposed elapsedMs=1 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.608 RG-REPEAT sess=4 t+62245ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:54.609 RG-REPEAT sess=4 t+62246ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:59.764 RG-REPEAT sess=4 t+67401ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:59.764 RG-REPEAT sess=4 t+67401ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:59.765 RG-REPEAT sess=4 t+67402ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:59.765 RG-REPEAT sess=4 t+67402ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:59.765 RG-REPEAT sess=4 t+67402ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:59.765 RG-REPEAT sess=4 t+67402ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:09:59.783 RG-REPEAT sess=4 t+67420ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:09:59.793 RG-REPEAT sess=4 t+67430ms fetch disposed elapsedMs=9 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:00.564 RG-REPEAT sess=4 t+68201ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:00.564 RG-REPEAT sess=4 t+68201ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:00.564 RG-REPEAT sess=4 t+68201ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:00.564 RG-REPEAT sess=4 t+68201ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:00.564 RG-REPEAT sess=4 t+68201ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:00.564 RG-REPEAT sess=4 t+68201ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68732ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms revalidate message-start background=false
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms revalidate message-start background=false
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:01.096 RG-REPEAT sess=4 t+68733ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:01.097 RG-REPEAT sess=4 t+68733ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:01.097 RG-REPEAT sess=4 t+68733ms revalidate message-start background=false
+2026-12-27 13:10:01.579 RG-REPEAT sess=4 t+69216ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:01.580 RG-REPEAT sess=4 t+69216ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:01.587 RG-REPEAT sess=4 t+69224ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:01.588 RG-REPEAT sess=4 t+69225ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:01.593 RG-REPEAT sess=4 t+69230ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:01.593 RG-REPEAT sess=4 t+69230ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:01.617 RG-REPEAT sess=4 t+69254ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:01.619 RG-REPEAT sess=4 t+69256ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:01.960 RG-REPEAT sess=4 t+69596ms fetchv2 part-data offset=0 bytes=9312
+2026-12-27 13:10:01.970 RG-REPEAT sess=4 t+69607ms fetch done elapsedMs=2205 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:01.970 RG-REPEAT sess=4 t+69607ms fetch disposed elapsedMs=2205 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.660 RG-REPEAT sess=4 t+70297ms fetchv2 part-data offset=0 bytes=6160
+2026-12-27 13:10:02.669 RG-REPEAT sess=4 t+70306ms fetch done elapsedMs=2904 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.669 RG-REPEAT sess=4 t+70306ms fetch disposed elapsedMs=2904 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.672 RG-REPEAT sess=4 t+70309ms fetchv2 part-data offset=0 bytes=10253
+2026-12-27 13:10:02.676 RG-REPEAT sess=4 t+70312ms fetch done elapsedMs=2910 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.676 RG-REPEAT sess=4 t+70312ms fetch disposed elapsedMs=2910 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.798 RG-REPEAT sess=4 t+70435ms fetchv2 part-data offset=0 bytes=4096
+2026-12-27 13:10:02.800 RG-REPEAT sess=4 t+70437ms fetch next source=local elapsedMs=1183 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:02.800 RG-REPEAT sess=4 t+70437ms fetch done elapsedMs=1183 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:02.800 RG-REPEAT sess=4 t+70437ms fetch disposed elapsedMs=1183 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:02.800 RG-REPEAT sess=4 t+70437ms fetch next source=local elapsedMs=1181 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:02.801 RG-REPEAT sess=4 t+70437ms fetch done elapsedMs=1181 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:02.801 RG-REPEAT sess=4 t+70437ms fetch disposed elapsedMs=1181 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:02.858 RG-REPEAT sess=4 t+70495ms fetchv2 part-data offset=0 bytes=7787
+2026-12-27 13:10:02.859 RG-REPEAT sess=4 t+70496ms fetchv2 part-data offset=0 bytes=9910
+2026-12-27 13:10:02.865 RG-REPEAT sess=4 t+70502ms fetch done elapsedMs=2301 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.865 RG-REPEAT sess=4 t+70502ms fetch disposed elapsedMs=2301 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.871 RG-REPEAT sess=4 t+70508ms fetch done elapsedMs=2307 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.872 RG-REPEAT sess=4 t+70508ms fetch disposed elapsedMs=2307 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.894 RG-REPEAT sess=4 t+70531ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.894 RG-REPEAT sess=4 t+70531ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.894 RG-REPEAT sess=4 t+70531ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.894 RG-REPEAT sess=4 t+70531ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.894 RG-REPEAT sess=4 t+70531ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:02.894 RG-REPEAT sess=4 t+70531ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:03.009 RG-REPEAT sess=4 t+70646ms fetchv2 part-data offset=0 bytes=11833
+2026-12-27 13:10:03.013 RG-REPEAT sess=4 t+70650ms fetch done elapsedMs=2448 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:03.013 RG-REPEAT sess=4 t+70650ms fetch disposed elapsedMs=2448 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:03.302 RG-REPEAT sess=4 t+70938ms fetchv2 part-data offset=0 bytes=8244
+2026-12-27 13:10:03.311 RG-REPEAT sess=4 t+70948ms fetch done elapsedMs=417 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:03.311 RG-REPEAT sess=4 t+70948ms fetch disposed elapsedMs=417 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:03.579 RG-REPEAT sess=4 t+71216ms fetchv2 part-data offset=0 bytes=12633
+2026-12-27 13:10:03.587 RG-REPEAT sess=4 t+71224ms fetch done elapsedMs=692 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:03.587 RG-REPEAT sess=4 t+71224ms fetch disposed elapsedMs=692 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:03.621 RG-REPEAT sess=4 t+71258ms fetchv2 part-data offset=0 bytes=8648
+2026-12-27 13:10:03.624 RG-REPEAT sess=4 t+71261ms fetch done elapsedMs=729 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:03.624 RG-REPEAT sess=4 t+71261ms fetch disposed elapsedMs=729 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.658 RG-REPEAT sess=4 t+72295ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.658 RG-REPEAT sess=4 t+72295ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.658 RG-REPEAT sess=4 t+72295ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.659 RG-REPEAT sess=4 t+72295ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.659 RG-REPEAT sess=4 t+72296ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.659 RG-REPEAT sess=4 t+72296ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.659 RG-REPEAT sess=4 t+72296ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.659 RG-REPEAT sess=4 t+72296ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.659 RG-REPEAT sess=4 t+72296ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.659 RG-REPEAT sess=4 t+72296ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.660 RG-REPEAT sess=4 t+72296ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.660 RG-REPEAT sess=4 t+72297ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.660 RG-REPEAT sess=4 t+72297ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.660 RG-REPEAT sess=4 t+72297ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.660 RG-REPEAT sess=4 t+72297ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.660 RG-REPEAT sess=4 t+72297ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.660 RG-REPEAT sess=4 t+72297ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:04.661 RG-REPEAT sess=4 t+72297ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:05.007 RG-REPEAT sess=4 t+72644ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:05.007 RG-REPEAT sess=4 t+72644ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:05.007 RG-REPEAT sess=4 t+72644ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:05.007 RG-REPEAT sess=4 t+72644ms revalidate message-start background=false
+2026-12-27 13:10:05.049 RG-REPEAT sess=4 t+72686ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:05.049 RG-REPEAT sess=4 t+72686ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:05.220 RG-REPEAT sess=4 t+72857ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms revalidate message-start background=false
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms revalidate message-start background=false
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:05.221 RG-REPEAT sess=4 t+72858ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:05.222 RG-REPEAT sess=4 t+72858ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:05.222 RG-REPEAT sess=4 t+72858ms revalidate message-start background=false
+2026-12-27 13:10:05.236 RG-REPEAT sess=4 t+72873ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:05.236 RG-REPEAT sess=4 t+72873ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:05.236 RG-REPEAT sess=4 t+72873ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:05.236 RG-REPEAT sess=4 t+72873ms revalidate message-start background=false
+2026-12-27 13:10:05.236 RG-REPEAT sess=4 t+72873ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:05.236 RG-REPEAT sess=4 t+72873ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:05.236 RG-REPEAT sess=4 t+72873ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:05.236 RG-REPEAT sess=4 t+72873ms revalidate message-start background=false
+2026-12-27 13:10:05.437 RG-REPEAT sess=4 t+73074ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:05.437 RG-REPEAT sess=4 t+73074ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:05.831 RG-REPEAT sess=4 t+73468ms fetchv2 part-data offset=0 bytes=11382
+2026-12-27 13:10:05.841 RG-REPEAT sess=4 t+73478ms fetch done elapsedMs=1181 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:05.841 RG-REPEAT sess=4 t+73478ms fetch disposed elapsedMs=1181 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:05.846 RG-REPEAT sess=4 t+73483ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:05.846 RG-REPEAT sess=4 t+73483ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:05.856 RG-REPEAT sess=4 t+73493ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:05.857 RG-REPEAT sess=4 t+73494ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:05.864 RG-REPEAT sess=4 t+73501ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:05.864 RG-REPEAT sess=4 t+73501ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:05.881 RG-REPEAT sess=4 t+73518ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:06.032 RG-REPEAT sess=4 t+73669ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:06.032 RG-REPEAT sess=4 t+73669ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:06.043 RG-REPEAT sess=4 t+73680ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:06.043 RG-REPEAT sess=4 t+73680ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:06.087 RG-REPEAT sess=4 t+73724ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:06.087 RG-REPEAT sess=4 t+73724ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:06.087 RG-REPEAT sess=4 t+73724ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:06.087 RG-REPEAT sess=4 t+73724ms revalidate message-start background=false
+2026-12-27 13:10:06.222 RG-REPEAT sess=4 t+73859ms fetchv2 part-data offset=0 bytes=8970
+2026-12-27 13:10:06.231 RG-REPEAT sess=4 t+73868ms fetch done elapsedMs=1572 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.231 RG-REPEAT sess=4 t+73868ms fetch disposed elapsedMs=1572 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.627 RG-REPEAT sess=4 t+74264ms fetchv2 part-data offset=0 bytes=10172
+2026-12-27 13:10:06.633 RG-REPEAT sess=4 t+74270ms fetchv2 part-data offset=0 bytes=13065
+2026-12-27 13:10:06.637 RG-REPEAT sess=4 t+74274ms fetch done elapsedMs=1978 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.637 RG-REPEAT sess=4 t+74274ms fetch disposed elapsedMs=1978 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.643 RG-REPEAT sess=4 t+74279ms fetch done elapsedMs=1982 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.643 RG-REPEAT sess=4 t+74279ms fetch disposed elapsedMs=1982 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.666 RG-REPEAT sess=4 t+74303ms fetchv2 part-data offset=0 bytes=9611
+2026-12-27 13:10:06.669 RG-REPEAT sess=4 t+74306ms fetchv2 part-data offset=0 bytes=9901
+2026-12-27 13:10:06.669 RG-REPEAT sess=4 t+74306ms fetch done elapsedMs=2011 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.669 RG-REPEAT sess=4 t+74306ms fetch disposed elapsedMs=2011 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.672 RG-REPEAT sess=4 t+74309ms fetch done elapsedMs=2013 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.672 RG-REPEAT sess=4 t+74309ms fetch disposed elapsedMs=2013 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:06.699 RG-REPEAT sess=4 t+74336ms fetchv2 part-data offset=0 bytes=8192
+2026-12-27 13:10:06.701 RG-REPEAT sess=4 t+74337ms fetch next source=local elapsedMs=819 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:06.701 RG-REPEAT sess=4 t+74337ms fetch done elapsedMs=819 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:06.701 RG-REPEAT sess=4 t+74337ms fetch disposed elapsedMs=819 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:07.229 RG-REPEAT sess=4 t+74866ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:07.229 RG-REPEAT sess=4 t+74866ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:07.249 RG-REPEAT sess=4 t+74886ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:07.252 RG-REPEAT sess=4 t+74889ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:07.614 RG-REPEAT sess=4 t+75251ms fetchv2 part-data offset=0 bytes=10014
+2026-12-27 13:10:07.623 RG-REPEAT sess=4 t+75260ms fetch done elapsedMs=2574 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:07.623 RG-REPEAT sess=4 t+75260ms fetch disposed elapsedMs=2574 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:07.845 RG-REPEAT sess=4 t+75482ms fetchv2 part-data offset=0 bytes=16384
+2026-12-27 13:10:07.851 RG-REPEAT sess=4 t+75488ms fetch next source=local elapsedMs=602 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:07.851 RG-REPEAT sess=4 t+75488ms fetch done elapsedMs=602 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:07.851 RG-REPEAT sess=4 t+75488ms fetch disposed elapsedMs=602 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:07.851 RG-REPEAT sess=4 t+75488ms fetch next source=local elapsedMs=599 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:07.851 RG-REPEAT sess=4 t+75488ms fetch done elapsedMs=599 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:07.852 RG-REPEAT sess=4 t+75488ms fetch disposed elapsedMs=599 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:08.209 RG-REPEAT sess=4 t+75846ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:08.209 RG-REPEAT sess=4 t+75846ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:08.209 RG-REPEAT sess=4 t+75846ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:08.209 RG-REPEAT sess=4 t+75846ms revalidate message-start background=false
+2026-12-27 13:10:08.209 RG-REPEAT sess=4 t+75846ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:08.209 RG-REPEAT sess=4 t+75846ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:08.210 RG-REPEAT sess=4 t+75846ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:08.210 RG-REPEAT sess=4 t+75846ms revalidate message-start background=false
+2026-12-27 13:10:08.210 RG-REPEAT sess=4 t+75846ms fetchv2 part-rejected reason=fileReferenceExpired range=0..<524288
+2026-12-27 13:10:08.210 RG-REPEAT sess=4 t+75847ms fetchv2 refresh-start repeat=false resource=CloudDocumentSizeMediaResource
+2026-12-27 13:10:08.210 RG-REPEAT sess=4 t+75847ms revalidate start resource=CloudDocumentSizeMediaResource background=false
+2026-12-27 13:10:08.210 RG-REPEAT sess=4 t+75847ms revalidate message-start background=false
+2026-12-27 13:10:08.628 RG-REPEAT sess=4 t+76265ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:08.628 RG-REPEAT sess=4 t+76265ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:08.640 RG-REPEAT sess=4 t+76277ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:08.640 RG-REPEAT sess=4 t+76277ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:08.650 RG-REPEAT sess=4 t+76287ms revalidate message-result found=true mediaCount=1
+2026-12-27 13:10:08.650 RG-REPEAT sess=4 t+76287ms fetchv2 refresh-done fileref=nonempty
+2026-12-27 13:10:10.254 RG-REPEAT sess=4 t+77891ms fetchv2 part-data offset=0 bytes=11413
+2026-12-27 13:10:10.255 RG-REPEAT sess=4 t+77892ms fetchv2 part-data offset=0 bytes=10923
+2026-12-27 13:10:10.255 RG-REPEAT sess=4 t+77892ms fetchv2 part-data offset=0 bytes=11220
+2026-12-27 13:10:10.262 RG-REPEAT sess=4 t+77898ms fetch done elapsedMs=5601 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:10.262 RG-REPEAT sess=4 t+77899ms fetch disposed elapsedMs=5601 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:10.268 RG-REPEAT sess=4 t+77905ms fetch done elapsedMs=5607 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:10.268 RG-REPEAT sess=4 t+77905ms fetch disposed elapsedMs=5607 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:10.273 RG-REPEAT sess=4 t+77909ms fetch done elapsedMs=5612 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:10.273 RG-REPEAT sess=4 t+77909ms fetch disposed elapsedMs=5612 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.050 RG-REPEAT sess=4 t+79687ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.050 RG-REPEAT sess=4 t+79687ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.050 RG-REPEAT sess=4 t+79687ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.050 RG-REPEAT sess=4 t+79687ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.050 RG-REPEAT sess=4 t+79687ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.050 RG-REPEAT sess=4 t+79687ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79687ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.051 RG-REPEAT sess=4 t+79688ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79688ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79688ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79688ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.052 RG-REPEAT sess=4 t+79689ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.053 RG-REPEAT sess=4 t+79690ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79690ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.054 RG-REPEAT sess=4 t+79691ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79691ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79691ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch start contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch done elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.055 RG-REPEAT sess=4 t+79692ms fetch disposed elapsedMs=0 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.056 RG-REPEAT sess=4 t+79693ms fetch done elapsedMs=1 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.056 RG-REPEAT sess=4 t+79693ms fetch disposed elapsedMs=1 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.056 RG-REPEAT sess=4 t+79693ms fetch done elapsedMs=1 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.056 RG-REPEAT sess=4 t+79693ms fetch disposed elapsedMs=1 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.056 RG-REPEAT sess=4 t+79693ms fetch done elapsedMs=1 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.056 RG-REPEAT sess=4 t+79693ms fetch disposed elapsedMs=1 contentType=sticker ref=standalone resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.160 RG-REPEAT sess=4 t+79797ms fetch start contentType=sticker ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.161 RG-REPEAT sess=4 t+79798ms fetch done elapsedMs=0 contentType=sticker ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.161 RG-REPEAT sess=4 t+79798ms fetch disposed elapsedMs=0 contentType=sticker ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:12.700 RG-VIEWS combined=221 history=30 chatList=6 peer=17 message=0 multiplePeers=0
+2026-12-27 13:10:13.649 RG-REPEAT sess=5 t+0ms menu-click dest=saved sess=5 count=10 images=7 videos=3 files=0 album=true restricted=false
+2026-12-27 13:10:13.649 RG-REPEAT sess=5 t+0ms export-link start isThread=false
+2026-12-27 13:10:14.079 RG-REPEAT sess=5 t+429ms export-link done hasLink=true elapsedMs=429
+2026-12-27 13:10:14.079 RG-REPEAT sess=5 t+429ms send-copy start dest=saved count=10 hasLink=true
+2026-12-27 13:10:14.079 RG-REPEAT sess=5 t+430ms rich-text done pages=10/10 elapsedMs=0
+2026-12-27 13:10:14.080 RG-REPEAT sess=5 t+430ms enqueue-build start count=10 group=42fdcf5b album=true
+2026-12-27 13:10:14.080 RG-REPEAT sess=5 t+430ms enqueue-build item index=0 group=42fdcf5b type=image ref=cloud fileref=nonempty partial=none live=false largest=1080x1440 resource=CloudPhotoSizeMediaResource textLen=180
+2026-12-27 13:10:14.080 RG-REPEAT sess=5 t+430ms enqueue-build item index=1 group=42fdcf5b type=image ref=cloud fileref=nonempty partial=none live=false largest=861x1920 resource=CloudPhotoSizeMediaResource textLen=0
+2026-12-27 13:10:14.080 RG-REPEAT sess=5 t+430ms enqueue-build item index=2 group=42fdcf5b type=image ref=cloud fileref=nonempty partial=none live=false largest=1382x2073 resource=CloudPhotoSizeMediaResource textLen=0
+2026-12-27 13:10:14.080 RG-REPEAT sess=5 t+430ms enqueue-build item index=3 group=42fdcf5b type=image ref=cloud fileref=nonempty partial=none live=false largest=1284x2560 resource=CloudPhotoSizeMediaResource textLen=0
+2026-12-27 13:10:14.080 RG-REPEAT sess=5 t+431ms enqueue-build item index=4 group=42fdcf5b type=image ref=cloud fileref=nonempty partial=none live=false largest=1287x2560 resource=CloudPhotoSizeMediaResource textLen=0
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-build item index=5 group=42fdcf5b type=image ref=cloud fileref=nonempty partial=none live=false largest=1290x2560 resource=CloudPhotoSizeMediaResource textLen=0
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-build item index=6 group=42fdcf5b type=image ref=cloud fileref=nonempty partial=none live=false largest=1284x2560 resource=CloudPhotoSizeMediaResource textLen=0
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-build item index=7 group=42fdcf5b type=video mime=video/mp4 size=22651507 resource=cloud fileref=nonempty partial=none textLen=0
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-build item index=8 group=42fdcf5b type=video mime=video/mp4 size=17897412 resource=cloud fileref=nonempty partial=none textLen=0
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-build item index=9 group=42fdcf5b type=video mime=video/mp4 size=13217778 resource=cloud fileref=nonempty partial=none textLen=0
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-call start count=10
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-transform wait-start userInteractive=true media=TelegramMediaImage
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms transform start opportunistic=true type=image ref=cloud
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-transform wait-start userInteractive=true media=TelegramMediaImage
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms transform start opportunistic=true type=image ref=cloud
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-transform wait-start userInteractive=true media=TelegramMediaImage
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms transform start opportunistic=true type=image ref=cloud
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms enqueue-transform wait-start userInteractive=true media=TelegramMediaImage
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+431ms transform start opportunistic=true type=image ref=cloud
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+432ms enqueue-transform wait-start userInteractive=true media=TelegramMediaImage
+2026-12-27 13:10:14.081 RG-REPEAT sess=5 t+432ms transform start opportunistic=true type=image ref=cloud
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms enqueue-transform wait-start userInteractive=true media=TelegramMediaImage
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms transform start opportunistic=true type=image ref=cloud
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms enqueue-transform wait-start userInteractive=true media=TelegramMediaImage
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms transform start opportunistic=true type=image ref=cloud
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms enqueue-transform wait-start userInteractive=true media=TelegramMediaFile
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms transform start opportunistic=true type=video mime=video/mp4 size=22651507 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms enqueue-transform wait-start userInteractive=true media=TelegramMediaFile
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms transform start opportunistic=true type=video mime=video/mp4 size=17897412 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms enqueue-transform wait-start userInteractive=true media=TelegramMediaFile
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms transform start opportunistic=true type=video mime=video/mp4 size=13217778 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms enqueue start count=10 scheduled=false destSelf=true
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms transform result transformed=false elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+432ms enqueue-transform wait-done transformed=false elapsedMs=1
+2026-12-27 13:10:14.082 RG-REPEAT sess=5 t+433ms transform disposed seenResult=true elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms transform result transformed=false elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms enqueue-transform wait-done transformed=false elapsedMs=1
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms transform disposed seenResult=true elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms transform result transformed=false elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms enqueue-transform wait-done transformed=false elapsedMs=1
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms transform disposed seenResult=true elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms transform result transformed=false elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms enqueue-transform wait-done transformed=false elapsedMs=1
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms transform disposed seenResult=true elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+433ms transform result transformed=false elapsedMs=1 type=image ref=cloud
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+434ms enqueue-transform wait-done transformed=false elapsedMs=2
+2026-12-27 13:10:14.083 RG-REPEAT sess=5 t+434ms transform disposed seenResult=true elapsedMs=2 type=image ref=cloud
+2026-12-27 13:10:14.084 RG-REPEAT sess=5 t+434ms transform result transformed=false elapsedMs=2 type=image ref=cloud
+2026-12-27 13:10:14.084 RG-REPEAT sess=5 t+434ms enqueue-transform wait-done transformed=false elapsedMs=2
+2026-12-27 13:10:14.084 RG-REPEAT sess=5 t+434ms transform disposed seenResult=true elapsedMs=2 type=image ref=cloud
+2026-12-27 13:10:14.084 RG-REPEAT sess=5 t+434ms transform result transformed=false elapsedMs=2 type=image ref=cloud
+2026-12-27 13:10:14.084 RG-REPEAT sess=5 t+434ms enqueue-transform wait-done transformed=false elapsedMs=2
+2026-12-27 13:10:14.084 RG-REPEAT sess=5 t+434ms transform disposed seenResult=true elapsedMs=2 type=image ref=cloud
+2026-12-27 13:10:14.084 RG-REPEAT sess=5 t+434ms fetch start contentType=video ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.084 RG-REPEAT sess=5 t+435ms fetch start contentType=video ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.085 RG-REPEAT sess=5 t+435ms fetch start contentType=video ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.086 RG-REPEAT sess=5 t+437ms transform result transformed=false elapsedMs=4 type=video mime=video/mp4 size=22651507 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.087 RG-REPEAT sess=5 t+437ms enqueue-transform wait-done transformed=false elapsedMs=4
+2026-12-27 13:10:14.087 RG-REPEAT sess=5 t+437ms fetch disposed elapsedMs=2 contentType=video ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.087 RG-REPEAT sess=5 t+437ms transform disposed seenResult=true elapsedMs=5 type=video mime=video/mp4 size=22651507 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.088 RG-REPEAT sess=5 t+439ms transform result transformed=false elapsedMs=6 type=video mime=video/mp4 size=17897412 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.088 RG-REPEAT sess=5 t+439ms enqueue-transform wait-done transformed=false elapsedMs=6
+2026-12-27 13:10:14.089 RG-REPEAT sess=5 t+439ms fetch disposed elapsedMs=4 contentType=video ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.089 RG-REPEAT sess=5 t+439ms transform disposed seenResult=true elapsedMs=6 type=video mime=video/mp4 size=17897412 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.091 RG-REPEAT sess=5 t+441ms transform result transformed=false elapsedMs=8 type=video mime=video/mp4 size=13217778 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.091 RG-REPEAT sess=5 t+441ms enqueue-transform wait-done transformed=false elapsedMs=8
+2026-12-27 13:10:14.091 RG-REPEAT sess=5 t+441ms enqueue transform-all-done transformed=0/10 elapsedMs=8
+2026-12-27 13:10:14.091 RG-REPEAT sess=5 t+441ms fetch disposed elapsedMs=6 contentType=video ref=media resource=CloudDocumentMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.091 RG-REPEAT sess=5 t+441ms transform disposed seenResult=true elapsedMs=8 type=video mime=video/mp4 size=13217778 resource=CloudDocumentMediaResource cloud=true
+2026-12-27 13:10:14.121 RG-REPEAT sess=5 t+471ms pending begin-round ids=1102,1103,1104,1105,1106,1107,1108,1109,1110,1111 stages=1102:-1,1103:-1,1104:-1,1105:-1,1106:-1,1107:-1,1108:-1,1109:-1,1110:-1,1111:-1
+2026-12-27 13:10:14.124 RG-REPEAT sess=5 t+474ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.124 RG-REPEAT sess=5 t+474ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.124 RG-REPEAT sess=5 t+475ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.124 RG-REPEAT sess=5 t+475ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.125 RG-REPEAT sess=5 t+475ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.125 RG-REPEAT sess=5 t+475ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.125 RG-REPEAT sess=5 t+475ms fetch done elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.125 RG-REPEAT sess=5 t+475ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.125 RG-REPEAT sess=5 t+475ms fetch done elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.125 RG-REPEAT sess=5 t+475ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.125 RG-REPEAT sess=5 t+475ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:14.509 RG-REPEAT sess=5 t+859ms enqueue stored ok=10/10 localIds=1102,1103,1104,1105,1106,1107,1108,1109,1110,1111 elapsedMs=427
+2026-12-27 13:10:14.512 RG-REPEAT sess=5 t+862ms pending prepare-start localId=1102 group=42fdcf5b stage=0 media=TelegramMediaImage destSelf=true
+2026-12-27 13:10:14.512 RG-REPEAT sess=5 t+862ms branch start localId=1102 media=TelegramMediaImage forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.512 RG-REPEAT sess=5 t+862ms branch image-rg ref=cloud fileref=nonempty live=false partial=true forceReupload=false
+2026-12-27 13:10:14.512 RG-REPEAT sess=5 t+862ms branch decision=image-direct reason=referenceComplete
+2026-12-27 13:10:14.512 RG-REPEAT sess=5 t+862ms pending prepare-start localId=1103 group=42fdcf5b stage=0 media=TelegramMediaImage destSelf=true
+2026-12-27 13:10:14.512 RG-REPEAT sess=5 t+862ms branch start localId=1103 media=TelegramMediaImage forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.512 RG-REPEAT sess=5 t+863ms branch image-rg ref=cloud fileref=nonempty live=false partial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=image-direct reason=referenceComplete
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-start localId=1104 group=42fdcf5b stage=0 media=TelegramMediaImage destSelf=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch start localId=1104 media=TelegramMediaImage forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch image-rg ref=cloud fileref=nonempty live=false partial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=image-direct reason=referenceComplete
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-start localId=1105 group=42fdcf5b stage=0 media=TelegramMediaImage destSelf=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch start localId=1105 media=TelegramMediaImage forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch image-rg ref=cloud fileref=nonempty live=false partial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=image-direct reason=referenceComplete
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-start localId=1106 group=42fdcf5b stage=0 media=TelegramMediaImage destSelf=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch start localId=1106 media=TelegramMediaImage forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch image-rg ref=cloud fileref=nonempty live=false partial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=image-direct reason=referenceComplete
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-start localId=1107 group=42fdcf5b stage=0 media=TelegramMediaImage destSelf=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch start localId=1107 media=TelegramMediaImage forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch image-rg ref=cloud fileref=nonempty live=false partial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=image-direct reason=referenceComplete
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-start localId=1108 group=42fdcf5b stage=0 media=TelegramMediaImage destSelf=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch start localId=1108 media=TelegramMediaImage forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch image-rg ref=cloud fileref=nonempty live=false partial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=image-direct reason=referenceComplete
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-start localId=1109 group=42fdcf5b stage=0 media=TelegramMediaFile destSelf=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch start localId=1109 media=TelegramMediaFile forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch file type=video mime=video/mp4 size=22651507 resource=CloudDocumentMediaResource cloud=true partial=false explicitPartial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=file-direct fileref=nonempty
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-start localId=1110 group=42fdcf5b stage=0 media=TelegramMediaFile destSelf=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch start localId=1110 media=TelegramMediaFile forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch file type=video mime=video/mp4 size=17897412 resource=CloudDocumentMediaResource cloud=true partial=false explicitPartial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=file-direct fileref=nonempty
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-start localId=1111 group=42fdcf5b stage=0 media=TelegramMediaFile destSelf=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch start localId=1111 media=TelegramMediaFile forceReupload=false forceDownload=false referenceOnly=true grouped=true destSelf=true explicitPartial=true
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch file type=video mime=video/mp4 size=13217778 resource=CloudDocumentMediaResource cloud=true partial=false explicitPartial=true forceReupload=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms branch decision=file-direct fileref=nonempty
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending upload-release localId=1102 group=42fdcf5b waited=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending upload-start localId=1102 group=42fdcf5b stage=0
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+863ms pending prepare-done localId=1102 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+864ms pending upload-release localId=1103 group=42fdcf5b waited=false
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+864ms pending upload-start localId=1103 group=42fdcf5b stage=0
+2026-12-27 13:10:14.513 RG-REPEAT sess=5 t+864ms pending prepare-done localId=1103 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-release localId=1104 group=42fdcf5b waited=false
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-start localId=1104 group=42fdcf5b stage=0
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending prepare-done localId=1104 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-release localId=1105 group=42fdcf5b waited=false
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-start localId=1105 group=42fdcf5b stage=0
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending prepare-done localId=1105 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-release localId=1106 group=42fdcf5b waited=false
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-start localId=1106 group=42fdcf5b stage=0
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending prepare-done localId=1106 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-release localId=1107 group=42fdcf5b waited=false
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-start localId=1107 group=42fdcf5b stage=0
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending prepare-done localId=1107 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-release localId=1108 group=42fdcf5b waited=false
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-start localId=1108 group=42fdcf5b stage=0
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending prepare-done localId=1108 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-release localId=1109 group=42fdcf5b waited=false
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-start localId=1109 group=42fdcf5b stage=0
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending prepare-done localId=1109 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-release localId=1110 group=42fdcf5b waited=false
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending upload-start localId=1110 group=42fdcf5b stage=0
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+864ms pending prepare-done localId=1110 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.514 RG-REPEAT sess=5 t+865ms pending upload-release localId=1111 group=42fdcf5b waited=false
+2026-12-27 13:10:14.515 RG-REPEAT sess=5 t+865ms pending upload-start localId=1111 group=42fdcf5b stage=0
+2026-12-27 13:10:14.515 RG-REPEAT sess=5 t+865ms pending prepare-done localId=1111 group=42fdcf5b prepareMs=1
+2026-12-27 13:10:14.515 RG-REPEAT sess=5 t+865ms group ready group=42fdcf5b count=10 stages=1109:0,1106:0,1110:0,1111:0,1102:0,1108:0,1104:0,1107:0,1103:0,1105:0
+2026-12-27 13:10:14.515 RG-REPEAT sess=5 t+865ms send group-start count=10 ids=1109,1106,1110,1111,1102,1108,1104,1107,1103,1105
+2026-12-27 13:10:14.520 RG-REPEAT sess=5 t+870ms send request kind=sendMultiMedia count=10
+2026-12-27 13:10:14.535 RG-REPEAT sess=5 t+885ms enqueue-call done ok=10/10 elapsedMs=454
+2026-12-27 13:10:14.551 RG-REPEAT sess=5 t+901ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:14.551 RG-REPEAT sess=5 t+902ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:14.552 RG-REPEAT sess=5 t+902ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:14.555 RG-REPEAT sess=5 t+905ms fetch disposed elapsedMs=81501 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:14.555 RG-REPEAT sess=5 t+905ms fetch disposed elapsedMs=81501 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:14.555 RG-REPEAT sess=5 t+905ms fetch disposed elapsedMs=81502 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.200 RG-REPEAT sess=5 t+1551ms send group-success count=10 sendMs=685 totalSessionMs=1551
+2026-12-27 13:10:15.235 RG-REPEAT sess=5 t+1585ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.235 RG-REPEAT sess=5 t+1585ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.235 RG-REPEAT sess=5 t+1585ms fetch done elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.235 RG-REPEAT sess=5 t+1586ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.237 RG-REPEAT sess=5 t+1587ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.237 RG-REPEAT sess=5 t+1587ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.237 RG-REPEAT sess=5 t+1587ms fetch done elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.237 RG-REPEAT sess=5 t+1587ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.238 RG-REPEAT sess=5 t+1588ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.238 RG-REPEAT sess=5 t+1588ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.238 RG-REPEAT sess=5 t+1588ms fetch done elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.238 RG-REPEAT sess=5 t+1588ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.260 RG-REPEAT sess=5 t+1610ms fetchv2 part-data offset=0 bytes=16384
+2026-12-27 13:10:15.261 RG-REPEAT sess=5 t+1611ms fetch next source=local elapsedMs=709 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.261 RG-REPEAT sess=5 t+1611ms fetch done elapsedMs=709 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.261 RG-REPEAT sess=5 t+1611ms fetch disposed elapsedMs=709 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.335 RG-REPEAT sess=5 t+1685ms fetchv2 part-data offset=0 bytes=32768
+2026-12-27 13:10:15.336 RG-REPEAT sess=5 t+1687ms fetch next source=local elapsedMs=785 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.336 RG-REPEAT sess=5 t+1687ms fetch done elapsedMs=785 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.336 RG-REPEAT sess=5 t+1687ms fetch disposed elapsedMs=785 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.602 RG-REPEAT sess=5 t+1952ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.602 RG-REPEAT sess=5 t+1952ms fetch done elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.602 RG-REPEAT sess=5 t+1952ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.603 RG-REPEAT sess=5 t+1953ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.603 RG-REPEAT sess=5 t+1953ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.820 RG-REPEAT sess=5 t+2170ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.820 RG-REPEAT sess=5 t+2171ms fetch done elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.821 RG-REPEAT sess=5 t+2171ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.821 RG-REPEAT sess=5 t+2171ms fetch start contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.821 RG-REPEAT sess=5 t+2171ms fetch done elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.821 RG-REPEAT sess=5 t+2171ms fetch disposed elapsedMs=0 contentType=video ref=media resource=CloudDocumentSizeMediaResource ranges=full fileref=nonempty
+2026-12-27 13:10:15.980 RG-REPEAT sess=5 t+2330ms fetchv2 part-data offset=0 bytes=65536
+2026-12-27 13:10:15.986 RG-REPEAT sess=5 t+2336ms fetch next source=local elapsedMs=1434 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.986 RG-REPEAT sess=5 t+2336ms fetch done elapsedMs=1434 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:15.986 RG-REPEAT sess=5 t+2336ms fetch disposed elapsedMs=1434 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:22.472 RG-REPEAT sess=5 t+8822ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:23.864 RG-REPEAT sess=5 t+10214ms fetchv2 part-data offset=0 bytes=65536
+2026-12-27 13:10:23.870 RG-REPEAT sess=5 t+10220ms fetch next source=local elapsedMs=1398 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:23.870 RG-REPEAT sess=5 t+10220ms fetch done elapsedMs=1398 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:23.870 RG-REPEAT sess=5 t+10220ms fetch disposed elapsedMs=1398 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:29.398 RG-REPEAT sess=5 t+15748ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:29.823 RG-REPEAT sess=5 t+16174ms fetchv2 part-data offset=0 bytes=4096
+2026-12-27 13:10:29.829 RG-REPEAT sess=5 t+16180ms fetch next source=local elapsedMs=431 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:29.830 RG-REPEAT sess=5 t+16180ms fetch done elapsedMs=432 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:29.830 RG-REPEAT sess=5 t+16180ms fetch disposed elapsedMs=432 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:35.291 RG-REPEAT sess=5 t+21641ms fetch start contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:36.593 RG-REPEAT sess=5 t+22944ms fetchv2 part-data offset=0 bytes=8192
+2026-12-27 13:10:36.599 RG-REPEAT sess=5 t+22950ms fetch next source=local elapsedMs=1308 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:36.600 RG-REPEAT sess=5 t+22950ms fetch done elapsedMs=1308 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
+2026-12-27 13:10:36.600 RG-REPEAT sess=5 t+22950ms fetch disposed elapsedMs=1308 contentType=image ref=media resource=CloudPhotoSizeMediaResource ranges=1 fileref=nonempty
