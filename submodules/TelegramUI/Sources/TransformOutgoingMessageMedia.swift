@@ -58,6 +58,11 @@ private func rgTransformOutgoingMessageMediaImpl(postbox: Postbox, network: Netw
     
     switch media.media {
         case let file as TelegramMediaFile:
+            // MARK: Regram — mycode 云端文件已有服务器封面，入队不预拉原文件生成首帧，对齐云端图片跳过；
+            // mycode 本地文件 resource 不是云端类型，照常生成封面。
+            if file.resource is CloudDocumentMediaResource {
+                return .single(nil)
+            }
             let signal = Signal<MediaResourceData, NoError> { subscriber in
                 let fetch = fetchedMediaResource(mediaBox: postbox.mediaBox, userLocation: .other, userContentType: MediaResourceUserContentType(file: file), reference: media.resourceReference(file.resource)).start()
                 let data = postbox.mediaBox.resourceData(file.resource, option: .complete(waitUntilFetchStatus: true)).start(next: { next in
