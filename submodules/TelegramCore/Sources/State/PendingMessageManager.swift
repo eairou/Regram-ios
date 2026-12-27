@@ -74,6 +74,12 @@ private final class PendingMessageContext {
     // mycode 阶段：0 直发存的引用，1 重验证新引用；被拒也不下载重传。
     var rgRetryStage: Int = 0
     var forcedReuploadOnce: Bool { rgRetryStage > 0 }
+    // mycode 相册引用被拒后的整组重试轮数，封顶防无限重试。
+    var rgRetryRounds: Int = 0
+    // mycode 已重验证好的发送内容缓存，后续轮次直接复用，不重复拉原消息。
+    var rgCachedRevalidatedContent: PendingMessageUploadedContentAndReuploadInfo? = nil
+    // mycode 同组云端引用媒体可并行准备（只重验证不上传字节），记组 id 供串行门判断。
+    var rgParallelGroupId: Int64? = nil
     // mycode 诊断日志计时字段，只记时间不改行为。
     var rgDiagQueuedAt: Double = 0
     var rgDiagPrepareStartedAt: Double = 0
@@ -467,6 +473,11 @@ public final class PendingMessageManager {
                         updateUploadingGroupIds.insert(groupId)
                     }
                     context.state = .none
+                    // mycode 离开待发送队列就清重试状态，手动重试从直发重新走，不复用旧引用缓存。
+                    context.rgRetryStage = 0
+                    context.rgRetryRounds = 0
+                    context.rgCachedRevalidatedContent = nil
+                    context.rgParallelGroupId = nil
                     updateUploadingPeerIds.insert(id.peerId)
                     context.sendDisposable.dispose()
                     context.uploadDisposable.dispose()
@@ -615,10 +626,16 @@ public final class PendingMessageManager {
         }
         
         let messageIdsForPeer: [MessageId] = self.messageContexts.keys.filter({ $0.peerId == id.peerId }).sorted()
+        // mycode 同一相册组的云端引用媒体只做重验证、不传字节，可并行准备；
+        // mycode 组外或真上传仍按原串行门排队，顺序和整组语义不变。
+        let rgSelfParallelGroupId = self.messageContexts[id]?.rgParallelGroupId
         for contextId in messageIdsForPeer {
             if contextId < id {
                 let context = self.messageContexts[contextId]!
                 if case .uploading = context.state {
+                    if let rgSelfParallelGroupId, context.rgParallelGroupId == rgSelfParallelGroupId {
+                        continue
+                    }
                     return false
                 }
             } else {
@@ -808,8 +825,31 @@ public final class PendingMessageManager {
                             rgDiagRepeatLog("pending prepare-start localId=\(message.id.id) group=\(rgDiagHash(message.groupingKey)) stage=\(messageContext.rgRetryStage) media=\(message.media.first.map({ String(describing: type(of: $0)) }) ?? "none") destSelf=\(message.id.peerId == strongSelf.accountPeerId)")
                         }
                         let passFetchProgress = shouldPassFetchProgressForMessage(message)
+                        // mycode 相册里全是云端引用媒体时同组并行准备；含本地媒体或秘密聊天仍串行。
+                        let rgIsCloudReferenceMedia = !message.media.isEmpty && message.media.allSatisfy { media in
+                            if let image = media as? TelegramMediaImage {
+                                return image.reference != nil
+                            } else if let file = media as? TelegramMediaFile {
+                                return file.resource is CloudDocumentMediaResource
+                            }
+                            return false
+                        }
+                        if let groupingKey = message.groupingKey, rgIsCloudReferenceMedia, message.id.peerId.namespace != Namespaces.Peer.SecretChat {
+                            messageContext.rgParallelGroupId = groupingKey
+                        } else {
+                            messageContext.rgParallelGroupId = nil
+                        }
                         // MARK: Regram — mycode 待发送消息里的云端媒体只引用发送，不下载重传；本地新媒体照常上传。
-                        let contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, forceDownloadReupload: false, rgReferenceOnly: true, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
+                        let contentToUpload: MessageContentToUpload
+                        if messageContext.rgRetryStage >= 1, let rgCachedContent = messageContext.rgCachedRevalidatedContent {
+                            // mycode 已重验证过就复用缓存内容，不再重复拉原消息。
+                            if rgDiagRepeatActive() {
+                                rgDiagRepeatLog("pending revalidate-cache-hit localId=\(message.id.id) group=\(rgDiagHash(message.groupingKey))")
+                            }
+                            contentToUpload = .immediate(.content(rgCachedContent), .media)
+                        } else {
+                            contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, forceDownloadReupload: false, rgReferenceOnly: true, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
+                        }
                         messageContext.contentType = contentToUpload.type
                         switch contentToUpload {
                         case let .immediate(result, type):
@@ -1170,6 +1210,17 @@ public final class PendingMessageManager {
                 rgDiagRepeatLog("pending upload-failed localId=\(id.id) group=\(rgDiagHash(groupId)) prepareMs=\(rgDiagMs(since: messageContext.rgDiagPrepareStartedAt))")
             }
             let failureIds = self.rgUploadFailureMessageIds(id: id, groupId: groupId)
+            // mycode 并行准备时一条失败就取消同组其余准备，防止失败后凑成残缺相册发送。
+            if groupId != nil {
+                for failureId in failureIds where failureId != id {
+                    if let failureContext = self.messageContexts[failureId] {
+                        failureContext.uploadDisposable.dispose()
+                        if case .uploading = failureContext.state {
+                            failureContext.state = .none
+                        }
+                    }
+                }
+            }
             self.notifyMessageFailure(ids: failureIds, code: "internal")
             return failMessages(postbox: self.postbox, ids: failureIds)
             |> mapToSignal { _ in
@@ -1202,7 +1253,11 @@ public final class PendingMessageManager {
                         if rgDiagRepeatActive() {
                             rgDiagRepeatLog("pending prepare-done localId=\(id.id) group=\(rgDiagHash(groupId)) prepareMs=\(rgDiagMs(since: messageContext.rgDiagPrepareStartedAt))")
                         }
-                        if let current = strongSelf.messageContexts[id] {
+                        // mycode 重验证阶段准备好的内容缓存下来，后续轮次复用不重复拉原消息。
+                        if messageContext.rgRetryStage >= 1 {
+                            messageContext.rgCachedRevalidatedContent = content
+                        }
+                        if let current = strongSelf.messageContexts[id], case .uploading = current.state {
                             strongSelf.beginSendingMessage(messageContext: current, messageId: id, groupId: groupId, content: content)
                             strongSelf.updateWaitingUploads(peerId: id.peerId)
                             if let groupId = groupId {
@@ -1259,6 +1314,17 @@ public final class PendingMessageManager {
                             rgDiagRepeatLog("pending upload-failed-queued localId=\(contextId.id) group=\(rgDiagHash(groupId))")
                         }
                         let failureIds = self.rgUploadFailureMessageIds(id: contextId, groupId: groupId)
+                        // mycode 一条失败取消同组其余并行准备，防止残缺相册发送。
+                        if groupId != nil {
+                            for failureId in failureIds where failureId != contextId {
+                                if let failureContext = self.messageContexts[failureId] {
+                                    failureContext.uploadDisposable.dispose()
+                                    if case .uploading = failureContext.state {
+                                        failureContext.state = .none
+                                    }
+                                }
+                            }
+                        }
                         self.notifyMessageFailure(ids: failureIds, code: "internal")
                         return failMessages(postbox: self.postbox, ids: failureIds)
                         |> mapToSignal { _ in
@@ -1280,7 +1346,11 @@ public final class PendingMessageManager {
                                         strongSelf.updatePendingMediaUploads()
                                     }
                                 case let .content(content):
-                                    if let current = strongSelf.messageContexts[contextId] {
+                                    // mycode 重验证内容缓存复用；已被整组失败取消的不再进入发送。
+                                    if context.rgRetryStage >= 1 {
+                                        context.rgCachedRevalidatedContent = content
+                                    }
+                                    if let current = strongSelf.messageContexts[contextId], case .uploading = current.state {
                                         strongSelf.beginSendingMessage(messageContext: current, messageId: contextId, groupId: groupId, content: content)
                                         if let groupId = groupId {
                                             strongSelf.beginSendingGroupIfPossible(groupId: groupId)
@@ -1657,75 +1727,33 @@ public final class PendingMessageManager {
                             // MARK: Regram — retry non-forward media albums via re-upload when an input media reference is rejected (e.g. copy-repeat of protected/expired photos).
                             let rgShouldForceReupload = !isForward && (errorText == "CHAT_FORWARDS_RESTRICTED" || errorText == "MEDIA_INVALID" || errorText == "PHOTO_INVALID" || errorText == "PHOTO_SAVE_FILE_INVALID" || errorText == "DOCUMENT_INVALID")
                             if errorText.hasPrefix("FILEREF_INVALID") || errorText.hasPrefix("FILE_REFERENCE_") || rgShouldForceReupload {
-                                var selectiveIndices: [Int]?
-                                if errorText.hasPrefix("FILE_REFERENCE_") && errorText.hasSuffix("_EXPIRED") {
-                                    if let value = Int(errorText[errorText.index(errorText.startIndex, offsetBy: "FILE_REFERENCE_".count)..<errorText.index(errorText.endIndex, offsetBy: -"_EXPIRED".count)]) {
-                                        selectiveIndices = [value]
+                                // mycode 服务器一轮只报一条引用过期，逐条推进要被拒整组条数轮；
+                                // mycode 改为整组全部进重验证阶段一轮拉全，越界/负数下标同样整组处理。
+                                // mycode 已全组重验证过仍被拒、或轮数封顶，就明确失败，不无限重试、不下载。
+                                var rgContexts: [PendingMessageContext] = []
+                                var rgAllContextsFound = true
+                                for (message, _) in messages {
+                                    if let context = strongSelf.messageContexts[message.id] {
+                                        rgContexts.append(context)
+                                    } else {
+                                        rgAllContextsFound = false
+                                        break
                                     }
                                 }
-                                
-                                if let selectiveIndices {
+                                let rgMaxRetryRounds = 2
+                                let rgCanRetry = rgAllContextsFound && !rgContexts.isEmpty && rgContexts.contains(where: { $0.rgRetryStage < 1 }) && rgContexts.allSatisfy({ $0.rgRetryRounds < rgMaxRetryRounds })
+                                if rgCanRetry {
+                                    for context in rgContexts {
+                                        context.rgRetryStage = 1 // mycode 相册只重验证，不下载。
+                                        context.rgRetryRounds += 1
+                                    }
                                     if rgDiagRepeatActive() {
-                                        rgDiagRepeatLog("send selective indices=\(selectiveIndices.map(String.init).joined(separator: ",")) count=\(messages.count)")
+                                        rgDiagRepeatLog("send group-retry reason=allStage1 error=\(errorText) count=\(messages.count) rounds=\(rgContexts.map({ String($0.rgRetryRounds) }).joined(separator: ","))")
                                     }
-                                    var allFoundAndValid = true
-                                    for i in 0 ..< messages.count {
-                                        let message = messages[i].0
-                                        if let context = strongSelf.messageContexts[message.id] {
-                                            if selectiveIndices.contains(i) {
-                                                if context.rgRetryStage >= 1 {
-                                                    allFoundAndValid = false
-                                                    break
-                                                }
-                                            }
-                                        }
-                                    }
-                                    
-                                    if allFoundAndValid {
-                                        for i in 0 ..< messages.count {
-                                            let message = messages[i].0
-                                            if selectiveIndices.contains(i) {
-                                                if let context = strongSelf.messageContexts[message.id] {
-                                                    if rgDiagRepeatActive() {
-                                                        rgDiagRepeatLog("send selective-advance index=\(i) localId=\(message.id.id) stage \(context.rgRetryStage)->1")
-                                                    }
-                                                    context.rgRetryStage = 1 // mycode 相册只重验证，不下载。
-                                                }
-                                            }
-                                        }
-                                        if rgDiagRepeatActive() {
-                                            rgDiagRepeatLog("send group-retry reason=selective")
-                                        }
-                                        
-                                        strongSelf.beginSendingMessages(messages.map({ $0.0.id }))
-                                        return .complete()
-                                    }
-                                } else {
-                                    var canRetry = false // mycode 任一未重验证即可重试。
-                                    for (message, _) in messages {
-                                        if let context = strongSelf.messageContexts[message.id] {
-                                            if context.rgRetryStage < 1 {
-                                                canRetry = true
-                                            }
-                                        } else {
-                                            canRetry = false
-                                            break
-                                        }
-                                    }
-                                    
-                                    if canRetry {
-                                        for (message, _) in messages {
-                                            if let context = strongSelf.messageContexts[message.id] {
-                                                context.rgRetryStage = 1 // mycode 相册只重验证，不下载。
-                                            }
-                                        }
-                                        if rgDiagRepeatActive() {
-                                            rgDiagRepeatLog("send group-retry reason=allStage1")
-                                        }
-                                        
-                                        strongSelf.beginSendingMessages(messages.map({ $0.0.id }))
-                                        return .complete()
-                                    }
+                                    strongSelf.beginSendingMessages(messages.map({ $0.0.id }))
+                                    return .complete()
+                                } else if rgDiagRepeatActive() {
+                                    rgDiagRepeatLog("send group-retry-exhausted error=\(errorText) contextsFound=\(rgAllContextsFound) stages=\(rgContexts.map({ String($0.rgRetryStage) }).joined(separator: ",")) rounds=\(rgContexts.map({ String($0.rgRetryRounds) }).joined(separator: ","))")
                                 }
                             }
                             strongSelf.notifyMessageFailure(ids: messages.map { $0.0.id }, code: errorText)
