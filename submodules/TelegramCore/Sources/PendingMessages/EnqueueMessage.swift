@@ -1,5 +1,6 @@
 import Foundation
 import Postbox
+import RGLogging // MARK: Regram
 internal import TelegramApi
 import SwiftSignalKit
 import Emoji
@@ -706,8 +707,18 @@ private func filterMessageAttributesForForwardedMessage(_ attributes: [MessageAt
 }
 
 func opportunisticallyTransformMessageWithMedia(network: Network, postbox: Postbox, transformOutgoingMessageMedia: TransformOutgoingMessageMedia, mediaReference: AnyMediaReference, userInteractive: Bool) -> Signal<AnyMediaReference?, NoError> {
+    // MARK: Regram — mycode 诊断日志：transform 2 秒超时等待，result=nil 且耗时约 2000ms 就是超时取消。
+    let rgDiagStart = rgDiagNow()
+    if rgDiagRepeatActive() {
+        rgDiagRepeatLog("enqueue-transform wait-start userInteractive=\(userInteractive) media=\(String(describing: type(of: mediaReference.media)))")
+    }
     return transformOutgoingMessageMedia(postbox, network, mediaReference, userInteractive)
     |> timeout(2.0, queue: Queue.concurrentDefaultQueue(), alternate: .single(nil))
+    |> beforeNext { result in
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("enqueue-transform wait-done transformed=\(result != nil) elapsedMs=\(rgDiagMs(since: rgDiagStart))")
+        }
+    }
 }
 
 /// The message a forward of `id` sends again as a new one: a message the server does not know by an id of its own. A
@@ -784,7 +795,17 @@ public func enqueueMessages(account: Account, peerId: PeerId, messages: [Enqueue
     } else {
         signal = .single(messages.map { (false, $0) })
     }
+    // MARK: Regram — mycode 诊断日志：入队整批 transform 完成与落库结果。
+    let rgDiagEnqueueStart = rgDiagNow()
+    if rgDiagRepeatActive() {
+        rgDiagRepeatLog("enqueue start count=\(messages.count) scheduled=\(scheduledBatch) destSelf=\(peerId == account.peerId)")
+    }
     return signal
+    |> beforeNext { transformed in
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("enqueue transform-all-done transformed=\(transformed.filter({ $0.0 }).count)/\(transformed.count) elapsedMs=\(rgDiagMs(since: rgDiagEnqueueStart))")
+        }
+    }
     |> mapToSignal { messages -> Signal<[MessageId?], NoError> in
         return account.postbox.transaction { transaction -> ([MessageId?], [MessageId]) in
             var resultIds = Array<MessageId?>(repeating: nil, count: messages.count)
@@ -817,6 +838,10 @@ public func enqueueMessages(account: Account, peerId: PeerId, messages: [Enqueue
             return (resultIds, ephemeralMessageIds)
         }
         |> map { resultIds, ephemeralMessageIds -> [MessageId?] in
+            // MARK: Regram — mycode 诊断日志：入队落库完成，本地 id 与 group 哈希供后续关联。
+            if rgDiagRepeatActive() {
+                rgDiagRepeatLog("enqueue stored ok=\(resultIds.filter({ $0 != nil }).count)/\(resultIds.count) localIds=\(resultIds.compactMap({ $0?.id }).map(String.init).joined(separator: ",")) elapsedMs=\(rgDiagMs(since: rgDiagEnqueueStart))")
+            }
             for messageId in ephemeralMessageIds {
                 let _ = _internal_sendEphemeralOutgoingMessage(account: account, messageId: messageId).startStandalone()
             }
@@ -856,6 +881,9 @@ public func enqueueWelcomeMessages(account: Account, peerId: PeerId, messages: [
 }
 
 public func resendMessages(account: Account, messageIds: [MessageId]) -> Signal<Void, NoError> {
+    // MARK: Regram — mycode 诊断日志：手动重试开新会话，后续发送链路带同一编号。
+    let rgDiagSess = rgDiagBeginRepeatSession()
+    rgDiagRepeatLog("manual-retry start sess=\(rgDiagSess) count=\(messageIds.count) localIds=\(messageIds.map({ String($0.id) }).joined(separator: ","))")
     return account.postbox.transaction { transaction -> Void in
         var removeMessageIds: [MessageId] = []
         for (peerId, ids) in messagesIdsGroupedByPeerId(messageIds) {

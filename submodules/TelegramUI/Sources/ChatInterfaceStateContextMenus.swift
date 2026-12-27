@@ -1,4 +1,5 @@
 import AvatarNode // MARK: Regram
+import RGLogging // MARK: Regram
 import LocalizedPeerData
 import RGStrings
 import RGSimpleSettings
@@ -2081,6 +2082,12 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                 }, action: { controller, dismiss in
                     repeatAfterDismissingMenu(controller, dismiss: dismiss) {
                         guard let rgRepeatItems else { return }
+                        // mycode 诊断日志：点复读到我的收藏开会话，记条数和类型构成，不记内容。
+                        let rgDiagSess = rgDiagBeginRepeatSession()
+                        let rgDiagImages = rgRepeatItems.filter({ $0.media is TelegramMediaImage }).count
+                        let rgDiagVideos = rgRepeatItems.filter({ ($0.media as? TelegramMediaFile)?.isVideo == true }).count
+                        let rgDiagFiles = rgRepeatItems.filter({ $0.media is TelegramMediaFile && ($0.media as? TelegramMediaFile)?.isVideo != true }).count
+                        rgDiagRepeatLog("menu-click dest=saved sess=\(rgDiagSess) count=\(rgRepeatItems.count) images=\(rgDiagImages) videos=\(rgDiagVideos) files=\(rgDiagFiles) album=\(rgRepeatItems.count > 1) restricted=\(rgForwardRestricted)")
                         let sendToSaved: (String?) -> Void = { link in
                             rgSendRepeatCopy(context: context, peerId: context.account.peerId, threadId: nil, items: rgRepeatItems, sourceLink: link, enqueued: {
                                 let presentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -2090,11 +2097,16 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                             })
                         }
                         if message.peers[message.id.peerId] is TelegramChannel {
+                            // mycode 诊断日志：导出原消息链接开始/结果/耗时，只记有无链接不记链接本身。
+                            let rgDiagLinkStart = rgDiagNow()
+                            rgDiagRepeatLog("export-link start isThread=\(rgThreadId != nil)")
                             let _ = (context.engine.messages.exportMessageLink(peerId: message.id.peerId, messageId: message.id, isThread: rgThreadId != nil) // mycode 话题里链接带 isThread，避免跳错到主聊天。
                             |> deliverOnMainQueue).startStandalone(next: { link in
+                                rgDiagRepeatLog("export-link done hasLink=\(link != nil) elapsedMs=\(rgDiagMs(since: rgDiagLinkStart))")
                                 sendToSaved(link)
                             })
                         } else {
+                            rgDiagRepeatLog("export-link skipped reason=notChannel")
                             sendToSaved(nil)
                         }
                     }

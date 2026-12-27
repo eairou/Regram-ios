@@ -5,6 +5,7 @@ import SwiftSignalKit
 import MtProtoKit
 import RangeSet
 internal import TelegramApi
+import RGLogging // MARK: Regram
 
 private let possiblePartLengths: [Int64] = [1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192, 16384, 32768, 65536, 131072, 262144, 524288, 1048576]
 
@@ -815,6 +816,10 @@ private final class FetchImpl {
                         return resourceIds
                     }
                     Logger.shared.log("FetchV2", "\(self.loggingIdentifier): refreshing file reference\(isRepeat ? " again in this process" : "")")
+                    // MARK: Regram — mycode 诊断日志：下载时引用过期、开始刷新引用。
+                    if rgDiagRepeatActive() {
+                        rgDiagRepeatLog("fetchv2 refresh-start repeat=\(isRepeat) resource=\(String(describing: type(of: self.resource)))")
+                    }
                     
                     if let info = self.parameters?.info as? TelegramCloudMediaResourceFetchInfo, let mediaReferenceRevalidationContext = self.mediaReferenceRevalidationContext {
                         let fetchLocation = state.fetchLocation
@@ -834,6 +839,11 @@ private final class FetchImpl {
                             
                             if let validatedResource = validationResult.updatedResource as? TelegramCloudMediaResourceWithFileReference, let reference = validatedResource.fileReference {
                                 self.updatedFileReference = reference
+                                if rgDiagRepeatActive() {
+                                    rgDiagRepeatLog("fetchv2 refresh-done fileref=\(reference.isEmpty ? "empty" : "nonempty")")
+                                }
+                            } else if rgDiagRepeatActive() {
+                                rgDiagRepeatLog("fetchv2 refresh-done fileref=none")
                             }
                             self.resource = validationResult.updatedResource
                             
@@ -859,10 +869,16 @@ private final class FetchImpl {
                             guard let `self` = self else {
                                 return
                             }
+                            if rgDiagRepeatActive() {
+                                rgDiagRepeatLog("fetchv2 refresh-failed")
+                            }
                             self.state = .failed
                             self.update()
                         })
                     } else {
+                        if rgDiagRepeatActive() {
+                            rgDiagRepeatLog("fetchv2 refresh-impossible reason=noInfoOrContext")
+                        }
                         Logger.shared.log("FetchV2", "\(self.loggingIdentifier): no way to refresh the file reference")
                         self.state = .failed
                         self.update()
@@ -871,6 +887,9 @@ private final class FetchImpl {
             case .failed:
                 if !self.reportedFailure {
                     self.reportedFailure = true
+                    if rgDiagRepeatActive() {
+                        rgDiagRepeatLog("fetchv2 failed resource=\(String(describing: type(of: self.resource)))")
+                    }
                     Logger.shared.log("FetchV2", "\(self.loggingIdentifier): failed")
                     self.onError(.generic)
                 }
@@ -1043,6 +1062,10 @@ private final class FetchImpl {
                     
                     switch result {
                     case let .data(data, verifyPartHashData):
+                        // MARK: Regram — mycode 诊断日志：下载分片字节，每 MB 记一行不刷屏。
+                        if rgDiagRepeatActive(), fetchRange.lowerBound % (1024 * 1024) == 0 {
+                            rgDiagRepeatLog("fetchv2 part-data offset=\(fetchRange.lowerBound) bytes=\(data.count)")
+                        }
                         if case let .cdn(cdnData) = state.fetchLocation, !cdnPartLengthIsAcceptable(offset: fetchRange.lowerBound, requestedLength: requestedLength, receivedLength: Int64(data.count), knownSize: self.knownSize) {
                             self.fallBackToMaster(sourceDatacenterId: cdnData.sourceDatacenterId, reason: "\(data.count) of \(requestedLength) bytes at \(fetchRange.lowerBound), known size \(String(describing: self.knownSize))")
                             break
@@ -1115,6 +1138,9 @@ private final class FetchImpl {
                         }
                         self.fallBackToMaster(sourceDatacenterId: sourceDatacenterId, reason: error, allowRedirect: tokenExpired)
                     case .fileReferenceExpired:
+                        if rgDiagRepeatActive() {
+                            rgDiagRepeatLog("fetchv2 part-rejected reason=fileReferenceExpired range=\(fetchRange.lowerBound)..<\(fetchRange.upperBound)")
+                        }
                         self.state = .refreshingFileReference(RefreshingFileReferenceState(fetchLocation: state.fetchLocation))
                     case .failure:
                         self.state = .failed

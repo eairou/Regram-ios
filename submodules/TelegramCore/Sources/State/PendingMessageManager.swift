@@ -3,6 +3,7 @@ import Postbox
 import SwiftSignalKit
 internal import TelegramApi
 import MtProtoKit
+import RGLogging // MARK: Regram
 
 public struct PendingMessageStatus: Equatable {
     public struct Progress: Equatable {
@@ -73,6 +74,10 @@ private final class PendingMessageContext {
     // mycode 阶段：0 直发存的引用，1 重验证新引用；被拒也不下载重传。
     var rgRetryStage: Int = 0
     var forcedReuploadOnce: Bool { rgRetryStage > 0 }
+    // mycode 诊断日志计时字段，只记时间不改行为。
+    var rgDiagQueuedAt: Double = 0
+    var rgDiagPrepareStartedAt: Double = 0
+    var rgDiagLastProgressBucket: Int = -1
     let postponeDisposable = MetaDisposable()
     var postponeSending = false
 }
@@ -192,6 +197,10 @@ private func shouldPassFetchProgressForMessage(_ message: Message) -> Bool {
 }
 
 private func failMessages(postbox: Postbox, ids: [MessageId], errorCode: String = "internal") -> Signal<Void, NoError> {
+    // MARK: Regram — mycode 诊断日志：整组/单条标失败及错误码。
+    if rgDiagRepeatActive() {
+        rgDiagRepeatLog("fail ids=\(ids.map({ String($0.id) }).joined(separator: ",")) error=\(errorCode)")
+    }
     let modify = postbox.transaction { transaction -> Void in
         for id in ids {
             transaction.updateMessage(id, update: { currentMessage in
@@ -622,6 +631,10 @@ public final class PendingMessageManager {
     
     private func beginSendingMessages(_ ids: [MessageId]) {
         assert(self.queue.isCurrent())
+        // MARK: Regram — mycode 诊断日志：待发送一轮开始，含每条 stage，重试轮次靠它数。
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("pending begin-round ids=\(ids.sorted().map({ String($0.id) }).joined(separator: ",")) stages=\(ids.sorted().map({ "\($0.id):\(self.messageContexts[$0]?.rgRetryStage ?? -1)" }).joined(separator: ","))")
+        }
         
         for id in ids.sorted() {
             let messageContext: PendingMessageContext
@@ -789,6 +802,11 @@ public final class PendingMessageManager {
                     return lhs.1.index < rhs.1.index
                 }) {
                     if case let .collectingInfo(message) = messageContext.state {
+                        // MARK: Regram — mycode 诊断日志：每条开始准备，串行等待从这里和 upload-start 对照。
+                        messageContext.rgDiagPrepareStartedAt = rgDiagNow()
+                        if rgDiagRepeatActive() {
+                            rgDiagRepeatLog("pending prepare-start localId=\(message.id.id) group=\(rgDiagHash(message.groupingKey)) stage=\(messageContext.rgRetryStage) media=\(message.media.first.map({ String(describing: type(of: $0)) }) ?? "none") destSelf=\(message.id.peerId == strongSelf.accountPeerId)")
+                        }
                         let passFetchProgress = shouldPassFetchProgressForMessage(message)
                         // MARK: Regram — mycode 待发送消息里的云端媒体只引用发送，不下载重传；本地新媒体照常上传。
                         let contentToUpload = messageContentToUpload(accountPeerId: strongSelf.accountPeerId, network: strongSelf.network, postbox: strongSelf.postbox, auxiliaryMethods: strongSelf.auxiliaryMethods, transformOutgoingMessageMedia: strongSelf.transformOutgoingMessageMedia, messageMediaPreuploadManager: strongSelf.messageMediaPreuploadManager, revalidationContext: strongSelf.revalidationContext, forceReupload: messageContext.forcedReuploadOnce, forceDownloadReupload: false, rgReferenceOnly: true, isGrouped: message.groupingKey != nil, passFetchProgress: passFetchProgress, message: message)
@@ -831,8 +849,15 @@ public final class PendingMessageManager {
                         strongSelf.beginWaitingForPostponedMessageCommit(messageContext: messageContext, id: message.id)
                     }
                     if strongSelf.canBeginUploadingMessage(id: message.id, type: type), !messageContext.postponeSending {
+                        if rgDiagRepeatActive() {
+                            rgDiagRepeatLog("pending upload-release localId=\(message.id.id) group=\(rgDiagHash(message.groupingKey)) waited=false")
+                        }
                         strongSelf.beginUploadingMessage(messageContext: messageContext, id: message.id, threadId: message.threadId, groupId: message.groupingKey, uploadSignal: contentUploadSignal)
                     } else {
+                        messageContext.rgDiagQueuedAt = rgDiagNow()
+                        if rgDiagRepeatActive() {
+                            rgDiagRepeatLog("pending upload-wait localId=\(message.id.id) group=\(rgDiagHash(message.groupingKey)) reason=serialOrPostponed")
+                        }
                         messageContext.state = .waitingForUploadToStart(groupId: message.groupingKey, upload: contentUploadSignal)
                     }
                 }
@@ -997,6 +1022,10 @@ public final class PendingMessageManager {
     }
     
     private func commitSendingMessageGroup(groupId: Int64, messages: [(messageContext: PendingMessageContext, messageId: MessageId, content: PendingMessageUploadedContentAndReuploadInfo)]) {
+        // MARK: Regram — mycode 诊断日志：相册整组准备完成、开始发送。
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("group ready group=\(rgDiagHash(groupId)) count=\(messages.count) stages=\(messages.map({ "\($0.messageId.id):\($0.messageContext.rgRetryStage)" }).joined(separator: ","))")
+        }
         let firstMessageId = messages[0].messageId
         let firstThreadId = messages[0].messageContext.threadId
         let key = PeerAndThreadId(peerId: firstMessageId.peerId, threadId: firstThreadId)
@@ -1109,6 +1138,10 @@ public final class PendingMessageManager {
     }
 
     private func beginUploadingMessage(messageContext: PendingMessageContext, id: MessageId, threadId: Int64?, groupId: Int64?, uploadSignal: Signal<PendingMessageUploadedContentResult, PendingMessageUploadError>) {
+        // MARK: Regram — mycode 诊断日志：真正开始订阅上传/重验证信号的时刻。
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("pending upload-start localId=\(id.id) group=\(rgDiagHash(groupId)) stage=\(messageContext.rgRetryStage)")
+        }
         messageContext.state = .uploading(groupId: groupId)
         
         let status = PendingMessageStatus(isRunning: true, progress: PendingMessageStatus.Progress(progress: 0.0))
@@ -1133,6 +1166,9 @@ public final class PendingMessageManager {
             guard let self else {
                 return .complete()
             }
+            if rgDiagRepeatActive() {
+                rgDiagRepeatLog("pending upload-failed localId=\(id.id) group=\(rgDiagHash(groupId)) prepareMs=\(rgDiagMs(since: messageContext.rgDiagPrepareStartedAt))")
+            }
             let failureIds = self.rgUploadFailureMessageIds(id: id, groupId: groupId)
             self.notifyMessageFailure(ids: failureIds, code: "internal")
             return failMessages(postbox: self.postbox, ids: failureIds)
@@ -1146,6 +1182,14 @@ public final class PendingMessageManager {
                 
                 switch next {
                     case let .progress(progress):
+                        // MARK: Regram — mycode 诊断日志：进度按 25% 节流，有进度推进说明在下载/上传字节。
+                        if rgDiagRepeatActive(), let current = strongSelf.messageContexts[id] {
+                            let bucket = Int(progress.progress * 4.0)
+                            if bucket != current.rgDiagLastProgressBucket {
+                                current.rgDiagLastProgressBucket = bucket
+                                rgDiagRepeatLog("pending progress localId=\(id.id) group=\(rgDiagHash(groupId)) progress=\(progress.progress)")
+                            }
+                        }
                         if let current = strongSelf.messageContexts[id] {
                             let status = PendingMessageStatus(isRunning: true, progress: PendingMessageStatus.Progress(progress))
                             current.status = status
@@ -1155,6 +1199,9 @@ public final class PendingMessageManager {
                             strongSelf.updatePendingMediaUploads()
                         }
                     case let .content(content):
+                        if rgDiagRepeatActive() {
+                            rgDiagRepeatLog("pending prepare-done localId=\(id.id) group=\(rgDiagHash(groupId)) prepareMs=\(rgDiagMs(since: messageContext.rgDiagPrepareStartedAt))")
+                        }
                         if let current = strongSelf.messageContexts[id] {
                             strongSelf.beginSendingMessage(messageContext: current, messageId: id, groupId: groupId, content: content)
                             strongSelf.updateWaitingUploads(peerId: id.peerId)
@@ -1181,6 +1228,10 @@ public final class PendingMessageManager {
             let context = self.messageContexts[contextId]!
             if case let .waitingForUploadToStart(groupId, uploadSignal) = context.state {
                 if self.canBeginUploadingMessage(id: contextId, type: context.contentType ?? .media), !context.postponeSending {
+                    // MARK: Regram — mycode 诊断日志：串行队列放行下一条及等待时长。
+                    if rgDiagRepeatActive() {
+                        rgDiagRepeatLog("pending upload-release localId=\(contextId.id) group=\(rgDiagHash(groupId)) waited=true waitMs=\(context.rgDiagQueuedAt > 0 ? rgDiagMs(since: context.rgDiagQueuedAt) : -1)")
+                    }
                     context.state = .uploading(groupId: groupId)
                     let status = PendingMessageStatus(isRunning: true, progress: PendingMessageStatus.Progress(progress: 0.0))
                     context.status = status
@@ -1203,6 +1254,9 @@ public final class PendingMessageManager {
                         // MARK: Regram — mycode 排队中的相册消息失败也要整组失败，原代码这里没接错误会一直转圈。
                         guard let self else {
                             return .complete()
+                        }
+                        if rgDiagRepeatActive() {
+                            rgDiagRepeatLog("pending upload-failed-queued localId=\(contextId.id) group=\(rgDiagHash(groupId))")
                         }
                         let failureIds = self.rgUploadFailureMessageIds(id: contextId, groupId: groupId)
                         self.notifyMessageFailure(ids: failureIds, code: "internal")
@@ -1244,6 +1298,11 @@ public final class PendingMessageManager {
     
     private func sendGroupMessagesContent(network: Network, postbox: Postbox, stateManager: AccountStateManager, accountPeerId: PeerId, group: [(messageId: MessageId, content: PendingMessageUploadedContentAndReuploadInfo)]) -> Signal<Void, NoError> {
         let queue = self.queue
+        // MARK: Regram — mycode 诊断日志：相册发送一轮开始。
+        let rgDiagSendStart = rgDiagNow()
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("send group-start count=\(group.count) ids=\(group.map({ String($0.messageId.id) }).joined(separator: ","))")
+        }
         return postbox.transaction { [weak self] transaction -> Signal<Void, NoError> in
             if group.isEmpty {
                 return .complete()
@@ -1566,12 +1625,18 @@ public final class PendingMessageManager {
                         flags |= 1 << 21
                     }
                     
+                    if rgDiagRepeatActive() {
+                        rgDiagRepeatLog("send request kind=sendMultiMedia count=\(singleMedias.count)")
+                    }
                     sendMessageRequest = network.request(Api.functions.messages.sendMultiMedia(flags: flags, peer: inputPeer, replyTo: replyTo, multiMedia: singleMedias, scheduleDate: scheduleTime, sendAs: sendAsInputPeer, quickReplyShortcut: quickReplyShortcut, effect: messageEffectId, allowPaidStars: allowPaidStars))
                 }
                 
                 return sendMessageRequest
                 |> deliverOn(queue)
                 |> mapToSignal { result -> Signal<Void, MTRpcError> in
+                    if rgDiagRepeatActive() {
+                        rgDiagRepeatLog("send group-success count=\(messages.count) sendMs=\(rgDiagMs(since: rgDiagSendStart)) totalSessionMs=\(rgDiagSessionElapsedMs())")
+                    }
                     if let strongSelf = self {
                         return strongSelf.applySentGroupMessages(postbox: postbox, stateManager: stateManager, messages: messages.map { $0.0 }, result: result)
                         |> mapError { _ -> MTRpcError in
@@ -1584,6 +1649,10 @@ public final class PendingMessageManager {
                     return deferred {
                         if let strongSelf = self {
                             let errorText: String = error.errorDescription
+                            // MARK: Regram — mycode 诊断日志：相册被拒完整错误码与本轮耗时。
+                            if rgDiagRepeatActive() {
+                                rgDiagRepeatLog("send group-rejected error=\(errorText) isForward=\(isForward) sendMs=\(rgDiagMs(since: rgDiagSendStart)) stages=\(messages.map({ "\($0.0.id):\(strongSelf.messageContexts[$0.0.id]?.rgRetryStage ?? -1)" }).joined(separator: ","))")
+                            }
                             
                             // MARK: Regram — retry non-forward media albums via re-upload when an input media reference is rejected (e.g. copy-repeat of protected/expired photos).
                             let rgShouldForceReupload = !isForward && (errorText == "CHAT_FORWARDS_RESTRICTED" || errorText == "MEDIA_INVALID" || errorText == "PHOTO_INVALID" || errorText == "PHOTO_SAVE_FILE_INVALID" || errorText == "DOCUMENT_INVALID")
@@ -1596,6 +1665,9 @@ public final class PendingMessageManager {
                                 }
                                 
                                 if let selectiveIndices {
+                                    if rgDiagRepeatActive() {
+                                        rgDiagRepeatLog("send selective indices=\(selectiveIndices.map(String.init).joined(separator: ",")) count=\(messages.count)")
+                                    }
                                     var allFoundAndValid = true
                                     for i in 0 ..< messages.count {
                                         let message = messages[i].0
@@ -1614,9 +1686,15 @@ public final class PendingMessageManager {
                                             let message = messages[i].0
                                             if selectiveIndices.contains(i) {
                                                 if let context = strongSelf.messageContexts[message.id] {
+                                                    if rgDiagRepeatActive() {
+                                                        rgDiagRepeatLog("send selective-advance index=\(i) localId=\(message.id.id) stage \(context.rgRetryStage)->1")
+                                                    }
                                                     context.rgRetryStage = 1 // mycode 相册只重验证，不下载。
                                                 }
                                             }
+                                        }
+                                        if rgDiagRepeatActive() {
+                                            rgDiagRepeatLog("send group-retry reason=selective")
                                         }
                                         
                                         strongSelf.beginSendingMessages(messages.map({ $0.0.id }))
@@ -1640,6 +1718,9 @@ public final class PendingMessageManager {
                                             if let context = strongSelf.messageContexts[message.id] {
                                                 context.rgRetryStage = 1 // mycode 相册只重验证，不下载。
                                             }
+                                        }
+                                        if rgDiagRepeatActive() {
+                                            rgDiagRepeatLog("send group-retry reason=allStage1")
                                         }
                                         
                                         strongSelf.beginSendingMessages(messages.map({ $0.0.id }))
@@ -1747,6 +1828,22 @@ public final class PendingMessageManager {
     
     private func sendMessageContent(network: Network, postbox: Postbox, stateManager: AccountStateManager, accountPeerId: PeerId, messageId: MessageId, content: PendingMessageUploadedContentAndReuploadInfo) -> Signal<Void, NoError> {
         let queue = self.queue
+        // MARK: Regram — mycode 诊断日志：单条发送一轮开始。
+        let rgDiagSendStart = rgDiagNow()
+        if rgDiagRepeatActive() {
+            let rgDiagKind: String
+            switch content.content {
+            case .media:
+                rgDiagKind = "media"
+            case .text:
+                rgDiagKind = "text"
+            case .forward:
+                rgDiagKind = "forward"
+            default:
+                rgDiagKind = "other"
+            }
+            rgDiagRepeatLog("send single-start localId=\(messageId.id) kind=\(rgDiagKind) stage=\(self.messageContexts[messageId]?.rgRetryStage ?? -1)")
+        }
         return postbox.transaction { [weak self] transaction -> Signal<Void, NoError> in
             guard let message = transaction.getMessage(messageId) else {
                 return .complete()
@@ -2177,10 +2274,16 @@ public final class PendingMessageManager {
                         case .progress:
                             return .complete()
                         case .acknowledged:
+                            if rgDiagRepeatActive() {
+                                rgDiagRepeatLog("send single-ack localId=\(messageId.id) sendMs=\(rgDiagMs(since: rgDiagSendStart))")
+                            }
                             return strongSelf.applyAcknowledgedMessage(postbox: postbox, message: message)
                             |> mapError { _ -> MTRpcError in
                             }
                         case let .result(result):
+                            if rgDiagRepeatActive() {
+                                rgDiagRepeatLog("send single-success localId=\(messageId.id) sendMs=\(rgDiagMs(since: rgDiagSendStart)) totalSessionMs=\(rgDiagSessionElapsedMs())")
+                            }
                             return strongSelf.applySentMessage(postbox: postbox, stateManager: stateManager, message: message, content: content, result: result)
                             |> mapError { _ -> MTRpcError in
                             }
@@ -2198,11 +2301,18 @@ public final class PendingMessageManager {
                         } else {
                             rgIsMediaSend = false
                         }
+                        // MARK: Regram — mycode 诊断日志：单条被拒完整错误码。
+                        if rgDiagRepeatActive() {
+                            rgDiagRepeatLog("send single-rejected localId=\(messageId.id) error=\(error.errorDescription) isMedia=\(rgIsMediaSend) stage=\(context.rgRetryStage) sendMs=\(rgDiagMs(since: rgDiagSendStart))")
+                        }
                         let rgShouldForceReupload = rgIsMediaSend && (error.errorDescription == "CHAT_FORWARDS_RESTRICTED" || error.errorDescription == "MEDIA_INVALID" || error.errorDescription == "PHOTO_INVALID" || error.errorDescription == "PHOTO_SAVE_FILE_INVALID" || error.errorDescription == "DOCUMENT_INVALID")
                         if error.errorDescription.hasPrefix("FILEREF_INVALID") || error.errorDescription.hasPrefix("FILE_REFERENCE_") || rgShouldForceReupload {
                             // mycode 被拒只重验证一次。
                             let nextStage = 1 // mycode 只重验证一次，还被拒就失败，不下载。
                             if nextStage > context.rgRetryStage {
+                                if rgDiagRepeatActive() {
+                                    rgDiagRepeatLog("send single-retry localId=\(messageId.id) stage \(context.rgRetryStage)->\(nextStage)")
+                                }
                                 context.rgRetryStage = nextStage
                                 strongSelf.beginSendingMessages([messageId])
                                 return

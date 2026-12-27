@@ -2,6 +2,7 @@ import Foundation
 import Postbox
 import SwiftSignalKit
 internal import TelegramApi
+import RGLogging // MARK: Regram
 
 extension MediaResourceReference {
     var apiFileReference: Data? {
@@ -70,7 +71,67 @@ public enum MediaResourceUserLocation: Equatable {
     case other
 }
 
+// MARK: Regram — mycode 诊断日志：媒体下载 fetch 全入口，只打点不改行为。
+// mycode 收藏里点图片下载、transform 预拉、multipart 下载源都经过这里；
+// mycode start 后长时间无 done/error，就是下载停滞或重验证错误被吞的迹象。
 public func fetchedMediaResource(
+    mediaBox: MediaBox,
+    userLocation: MediaResourceUserLocation,
+    userContentType: MediaResourceUserContentType,
+    reference: MediaResourceReference,
+    ranges: [(Range<Int64>, MediaBoxFetchPriority)]?,
+    statsCategory: MediaResourceStatsCategory = .generic,
+    reportResultStatus: Bool = false,
+    preferBackgroundReferenceRevalidation: Bool = false,
+    continueInBackground: Bool = false
+) -> Signal<FetchResourceSourceType, FetchResourceError> {
+    let signal = rgFetchedMediaResourceImpl(mediaBox: mediaBox, userLocation: userLocation, userContentType: userContentType, reference: reference, ranges: ranges, statsCategory: statsCategory, reportResultStatus: reportResultStatus, preferBackgroundReferenceRevalidation: preferBackgroundReferenceRevalidation, continueInBackground: continueInBackground)
+    guard rgDiagRepeatActive() else {
+        return signal
+    }
+    let rgDiagStart = rgDiagNow()
+    let rgDiagRefKind: String
+    switch reference {
+    case .media:
+        rgDiagRefKind = "media"
+    case .standalone:
+        rgDiagRefKind = "standalone"
+    case .avatar:
+        rgDiagRefKind = "avatar"
+    case .avatarList:
+        rgDiagRefKind = "avatarList"
+    case .messageAuthorAvatar:
+        rgDiagRefKind = "messageAuthorAvatar"
+    case .wallpaper:
+        rgDiagRefKind = "wallpaper"
+    case .stickerPackThumbnail:
+        rgDiagRefKind = "stickerPackThumbnail"
+    case .theme:
+        rgDiagRefKind = "theme"
+    case .soundList:
+        rgDiagRefKind = "soundList"
+    }
+    let rgDiagDesc = "contentType=\(userContentType) ref=\(rgDiagRefKind) resource=\(String(describing: type(of: reference.resource))) ranges=\(ranges.map({ "\($0.count)" }) ?? "full") fileref=\(reference.apiFileReference == nil ? "nil" : (reference.apiFileReference!.isEmpty ? "empty" : "nonempty"))"
+    rgDiagRepeatLog("fetch start \(rgDiagDesc)")
+    return Signal { subscriber in
+        let disposable = signal.start(next: { value in
+            rgDiagRepeatLog("fetch next source=\(value) elapsedMs=\(rgDiagMs(since: rgDiagStart)) \(rgDiagDesc)")
+            subscriber.putNext(value)
+        }, error: { error in
+            rgDiagRepeatLog("fetch error error=\(error) elapsedMs=\(rgDiagMs(since: rgDiagStart)) \(rgDiagDesc)")
+            subscriber.putError(error)
+        }, completed: {
+            rgDiagRepeatLog("fetch done elapsedMs=\(rgDiagMs(since: rgDiagStart)) \(rgDiagDesc)")
+            subscriber.putCompletion()
+        })
+        return ActionDisposable {
+            rgDiagRepeatLog("fetch disposed elapsedMs=\(rgDiagMs(since: rgDiagStart)) \(rgDiagDesc)")
+            disposable.dispose()
+        }
+    }
+}
+
+private func rgFetchedMediaResourceImpl(
     mediaBox: MediaBox,
     userLocation: MediaResourceUserLocation,
     userContentType: MediaResourceUserContentType,
@@ -417,7 +478,11 @@ private final class MediaReferenceRevalidationContextImpl {
                         }
                     }
                 }
-            }, { _ in
+            }, { error in
+                // MARK: Regram — mycode 诊断日志：重验证错误在这里被吞、订阅者收不到，只记日志不改行为。
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("revalidate error-swallowed error=\(error)")
+                }
             }))
         }
         
@@ -466,6 +531,10 @@ final class MediaReferenceRevalidationContext {
     }
     
     func message(accountPeerId: PeerId, postbox: Postbox, network: Network, background: Bool, message: MessageReference) -> Signal<Message, RevalidateMediaReferenceError> {
+        // MARK: Regram — mycode 诊断日志：重拉原消息拿新引用开始。
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("revalidate message-start background=\(background)")
+        }
         return self.genericItem(key: .message(message: message), background: background, request: { next, error in
             let source: Signal<FetchMessageHistoryHoleSource, NoError>
             if background {
@@ -479,6 +548,9 @@ final class MediaReferenceRevalidationContext {
                 return fetchRemoteMessage(accountPeerId: accountPeerId, postbox: postbox, source: source, message: message)
             }
             return signal.start(next: { value in
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("revalidate message-result found=\(value != nil) mediaCount=\(value?.media.count ?? -1)")
+                }
                 if let value = value {
                     next(value)
                 } else {
@@ -864,6 +936,10 @@ struct RevalidatedMediaResource {
 }
 
 func revalidateMediaResourceReference(accountPeerId: PeerId, postbox: Postbox, network: Network, revalidationContext: MediaReferenceRevalidationContext, info: TelegramCloudMediaResourceFetchInfo, resource: MediaResource) -> Signal<RevalidatedMediaResource, RevalidateMediaReferenceError> {
+    // MARK: Regram — mycode 诊断日志：重验证入口，resource 类型区分图片/视频。
+    if rgDiagRepeatActive() {
+        rgDiagRepeatLog("revalidate start resource=\(String(describing: type(of: resource))) background=\(info.preferBackgroundReferenceRevalidation)")
+    }
     var updatedReference = info.reference
     if case let .media(media, resource) = updatedReference {
         if case let .message(messageReference, mediaValue) = media {

@@ -3,6 +3,7 @@ import Postbox
 internal import TelegramApi
 import SwiftSignalKit
 import CryptoUtils
+import RGLogging // MARK: Regram
 
 enum PendingMessageUploadedContent {
     case text(String)
@@ -204,7 +205,14 @@ func messageContentToUpload(accountPeerId: PeerId, network: Network, postbox: Po
 }
 
 func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Postbox, auxiliaryMethods: AccountAuxiliaryMethods, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, revalidationContext: MediaReferenceRevalidationContext, forceReupload: Bool, forceDownloadReupload: Bool = false, rgReferenceOnly: Bool = false, isGrouped: Bool, passFetchProgress: Bool, forceNoBigParts: Bool, peerId: PeerId, media: Media, text: String, autoremoveMessageAttribute: AutoremoveTimeoutMessageAttribute?, autoclearMessageAttribute: AutoclearTimeoutMessageAttribute?, messageId: MessageId?, attributes: [MessageAttribute], mediaReference: AnyMediaReference?, explicitPartialReference: PartialMediaReference?) -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError>? {
+    // MARK: Regram — mycode 诊断日志：每条媒体分支决策入口，stage 即 forceReupload。
+    if rgDiagRepeatActive() {
+        rgDiagRepeatLog("branch start localId=\(messageId.map({ String($0.id) }) ?? "none") media=\(String(describing: type(of: media))) forceReupload=\(forceReupload) forceDownload=\(forceDownloadReupload) referenceOnly=\(rgReferenceOnly) grouped=\(isGrouped) destSelf=\(peerId == accountPeerId) explicitPartial=\(explicitPartialReference != nil)")
+    }
     if let paidContent = media as? TelegramMediaPaidContent {
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("branch decision=paidContent-download-upload count=\(paidContent.extendedMedia.count)")
+        }
         var signals: [Signal<PendingMessageUploadedContentResult, PendingMessageUploadError>] = []
         var mediaIds: [MediaId] = []
         let isGrouped = paidContent.extendedMedia.count > 1
@@ -279,13 +287,22 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                 return .content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaPhoto(.init(flags: flags, id: Api.InputPhoto.inputPhoto(.init(id: id, accessHash: accessHash, fileReference: Buffer(data: photoFileReference))), ttlSeconds: ttlSeconds, video: video)), text), reuploadInfo: nil, cacheReferenceKey: nil))
             }
             let rgVideoResource = image.video?.resource as? CloudDocumentMediaResource
+            if rgDiagRepeatActive() {
+                rgDiagRepeatLog("branch image-rg ref=cloud fileref=\(maybeFileReference == nil ? "nil" : (maybeFileReference!.isEmpty ? "empty" : "nonempty")) live=\(image.video != nil) partial=\(rgPartialReference != nil) forceReupload=\(forceReupload)")
+            }
             if image.video != nil && rgVideoResource == nil {
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("branch decision=fail reason=liveVideoNotCloud")
+                }
                 // mycode Live Photo 的 video 不是云端 document 时无法引用发送，直接失败，不下载照片和 video 重传。
                 return .fail(.generic)
             }
             let rgPhotoFileReference: Data? = maybeFileReference.flatMap { $0.isEmpty ? nil : $0 }
             let rgVideoFileReference: Data? = rgVideoResource?.fileReference.flatMap { $0.isEmpty ? nil : $0 }
             if !forceReupload, let rgPhotoFileReference, image.video == nil || rgVideoFileReference != nil {
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("branch decision=image-direct reason=referenceComplete")
+                }
                 // mycode 引用齐全就直发，不下载；被拒后 PendingMessageManager 会以 forceReupload 重试走下面重验证。
                 var video: Api.InputDocument?
                 if let rgVideoResource, let rgVideoFileReference {
@@ -294,8 +311,14 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                 return .single(rgMakeContent(rgPhotoFileReference, video))
             }
             guard let rgPartialReference else {
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("branch decision=fail reason=imageNoPartialReference")
+                }
                 // mycode 没有原消息引用就没法重验证拿新 fileReference，直接失败等手动重试，不下载。
                 return .fail(.generic)
+            }
+            if rgDiagRepeatActive() {
+                rgDiagRepeatLog("branch decision=image-revalidate reason=\(forceReupload ? "rejectedStage1" : "emptyFileReference")")
             }
             // mycode fileReference 为空或已被拒时，先重验证拿新引用再发；重验证失败直接失败，不落下载上传。
             // mycode 把图片自带 partialReference 换成本次的，避免重验证被旧引用覆盖、去拉别处的消息。
@@ -310,9 +333,16 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
             } else {
                 rgVideoSignal = .single(nil)
             }
+            let rgDiagRevalidateStart = rgDiagNow()
             return combineLatest(rgPhotoSignal, rgVideoSignal)
             |> mapToSignal { photoValidated, videoValidated -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> in
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("branch image-revalidate-result elapsedMs=\(rgDiagMs(since: rgDiagRevalidateStart))")
+                }
                 guard let updatedPhoto = photoValidated.updatedResource as? TelegramCloudMediaResourceWithFileReference, let photoFileReference = updatedPhoto.fileReference, !photoFileReference.isEmpty else {
+                    if rgDiagRepeatActive() {
+                        rgDiagRepeatLog("branch decision=fail reason=imageRevalidatedReferenceEmpty")
+                    }
                     return .fail(.generic)
                 }
                 var video: Api.InputDocument?
@@ -326,7 +356,14 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
             }
         }
         // MARK: Regram — honor forceReupload, preserve spoiler/TTL flags, and re-upload cloud photos whose fileReference is empty/expired or restricted (e.g. no-quote repeat).
+        if rgDiagRepeatActive() {
+            // mycode 走到这里说明 rg 云端分支没接住：reference 为 nil、秘密聊天或非待发送链路。
+            rgDiagRepeatLog("branch image-nonRg ref=\(image.reference != nil ? "cloud" : "nil") live=\(image.video != nil) forceReupload=\(forceReupload) referenceOnly=\(rgReferenceOnly)")
+        }
         if !forceReupload, image.video == nil, peerId.namespace != Namespaces.Peer.SecretChat, let reference = image.reference, case let .cloud(id, accessHash, maybeFileReference) = reference, let fileReference = maybeFileReference, !fileReference.isEmpty {
+            if rgDiagRepeatActive() {
+                rgDiagRepeatLog("branch decision=image-direct-nonRg")
+            }
             var flags: Int32 = 0
             var ttlSeconds: Int32?
             if let autoclearMessageAttribute = autoclearMessageAttribute {
@@ -340,6 +377,9 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
             }
             return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaPhoto(.init(flags: flags, id: Api.InputPhoto.inputPhoto(.init(id: id, accessHash: accessHash, fileReference: Buffer(data: fileReference))), ttlSeconds: ttlSeconds, video: nil)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
         } else if forceReupload, !forceDownloadReupload, image.video == nil, peerId.namespace != Namespaces.Peer.SecretChat, let reference = image.reference, case let .cloud(id, accessHash, _) = reference, let partial = mediaReference?.partial ?? explicitPartialReference ?? image.partialReference {
+            if rgDiagRepeatActive() {
+                rgDiagRepeatLog("branch decision=image-revalidate-nonRg")
+            }
             // mycode 图片重验证拿新 fileReference 再发；失败直接失败，不下载。
             let anyReference = partial.mediaReference(image.withUpdatedPartialReference(partial))
             return revalidateMediaResourceReference(accountPeerId: accountPeerId, postbox: postbox, network: network, revalidationContext: revalidationContext, info: TelegramCloudMediaResourceFetchInfo(reference: anyReference.resourceReference(largest.resource), preferBackgroundReferenceRevalidation: false, continueInBackground: false), resource: largest.resource)
@@ -355,9 +395,15 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                 return .fail(.generic)
             }
         } else {
+            if rgDiagRepeatActive() {
+                rgDiagRepeatLog("branch decision=image-download-upload reason=refNilOrLiveOrSecretOrForceDownload")
+            }
             return uploadedMediaImageContent(network: network, postbox: postbox, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: forceReupload, isGrouped: isGrouped, peerId: peerId, image: image, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, auxiliaryMethods: auxiliaryMethods, explicitPartialReference: mediaReference?.partial ?? explicitPartialReference ?? image.partialReference)
         }
     } else if let file = media as? TelegramMediaFile {
+        if rgDiagRepeatActive() {
+            rgDiagRepeatLog("branch file type=\(file.isVideo ? "video" : "file") mime=\(file.mimeType) size=\(file.size.map(String.init) ?? "nil") resource=\(String(describing: type(of: file.resource))) cloud=\(file.resource is CloudDocumentMediaResource) partial=\(file.partialReference != nil) explicitPartial=\(explicitPartialReference != nil) forceReupload=\(forceReupload)")
+        }
         if let resource = file.resource as? CloudDocumentMediaResource {
             if peerId.namespace == Namespaces.Peer.SecretChat {
                 for attribute in file.attributes {
@@ -396,6 +442,9 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                     // (e.g. after CHAT_FORWARDS_RESTRICTED from a copy-protected chat), re-upload bytes directly
                     // instead of revalidating the restricted document reference into inputMediaDocument again.
                     // mycode forceReupload 先重验证拿新引用；被拒也不下载重传。
+                    if rgDiagRepeatActive() {
+                        rgDiagRepeatLog("branch decision=file-\(forceDownloadReupload ? "download-upload" : "revalidate") reason=rejectedStage1")
+                    }
                     if forceDownloadReupload && !file.isSticker && !file.isCustomEmoji && (explicitPartialReference != nil || mediaReference != nil) {
                         return finalMediaReference
                         |> castError(PendingMessageUploadError.self)
@@ -438,6 +487,9 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                             }
                         }
                         |> `catch` { _ -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> in
+                            if rgDiagRepeatActive() {
+                                rgDiagRepeatLog("branch decision=fail reason=fileRevalidateFailed")
+                            }
                             // mycode 重验证失败直接失败，不下载原文件重传。
                             return .fail(.generic)
                         }
@@ -464,9 +516,15 @@ func mediaContentToUpload(accountPeerId: PeerId, network: Network, postbox: Post
                     }
                 }
                 
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("branch decision=file-direct fileref=\(resource.fileReference == nil ? "nil" : (resource.fileReference!.isEmpty ? "empty" : "nonempty"))")
+                }
                 return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .media(Api.InputMedia.inputMediaDocument(.init(flags: flags, id: Api.InputDocument.inputDocument(.init(id: resource.fileId, accessHash: resource.accessHash, fileReference: Buffer(data: resource.fileReference ?? Data()))), videoCover: nil, videoTimestamp: videoTimestamp, ttlSeconds: ttlSeconds, query: emojiSearchQuery)), text), reuploadInfo: nil, cacheReferenceKey: nil)))
             }
         } else {
+            if rgDiagRepeatActive() {
+                rgDiagRepeatLog("branch decision=file-download-upload reason=nonCloudResource")
+            }
             return uploadedMediaFileContent(network: network, postbox: postbox, auxiliaryMethods: auxiliaryMethods, transformOutgoingMessageMedia: transformOutgoingMessageMedia, messageMediaPreuploadManager: messageMediaPreuploadManager, forceReupload: forceReupload, isGrouped: isGrouped, isPaid: false, passFetchProgress: passFetchProgress, forceNoBigParts: forceNoBigParts, peerId: peerId, messageId: messageId, text: text, attributes: attributes, autoremoveMessageAttribute: autoremoveMessageAttribute, autoclearMessageAttribute: autoclearMessageAttribute, file: file)
         }
     } else if let contact = media as? TelegramMediaContact {
@@ -940,6 +998,10 @@ func maybeCacheUploadedResource(postbox: Postbox, key: CachedSentMediaReferenceK
 }
 
 private func uploadedMediaImageContent(network: Network, postbox: Postbox, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, forceReupload: Bool, isGrouped: Bool, peerId: PeerId, image: TelegramMediaImage, messageId: MessageId?, text: String, attributes: [MessageAttribute], autoremoveMessageAttribute: AutoremoveTimeoutMessageAttribute?, autoclearMessageAttribute: AutoclearTimeoutMessageAttribute?, auxiliaryMethods: AccountAuxiliaryMethods, explicitPartialReference: PartialMediaReference? = nil) -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> {
+    // MARK: Regram — mycode 诊断日志：进图片下载重传路径，未缓存时会先下载最大图再上传。
+    if rgDiagRepeatActive() {
+        rgDiagRepeatLog("download-upload image-enter localId=\(messageId.map({ String($0.id) }) ?? "none") ref=\(image.reference != nil ? "cloud" : "nil") live=\(image.video != nil) forceReupload=\(forceReupload)")
+    }
     guard let largestRepresentation = largestImageRepresentation(image.representations) else {
         return .single(.content(PendingMessageUploadedContentAndReuploadInfo(content: .text(text), reuploadInfo: nil, cacheReferenceKey: nil)))
     }
@@ -1399,6 +1461,10 @@ public func statsCategoryForFileWithAttributes(_ attributes: [TelegramMediaFileA
 }
 
 private func uploadedMediaFileContent(network: Network, postbox: Postbox, auxiliaryMethods: AccountAuxiliaryMethods, transformOutgoingMessageMedia: TransformOutgoingMessageMedia?, messageMediaPreuploadManager: MessageMediaPreuploadManager, forceReupload: Bool, isGrouped: Bool, isPaid: Bool, passFetchProgress: Bool, forceNoBigParts: Bool, peerId: PeerId, messageId: MessageId?, text: String, attributes: [MessageAttribute], autoremoveMessageAttribute: AutoremoveTimeoutMessageAttribute?, autoclearMessageAttribute: AutoclearTimeoutMessageAttribute?, file: TelegramMediaFile) -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> {
+    // MARK: Regram — mycode 诊断日志：进文件下载重传路径，未缓存时会先下载再上传。
+    if rgDiagRepeatActive() {
+        rgDiagRepeatLog("download-upload file-enter localId=\(messageId.map({ String($0.id) }) ?? "none") type=\(file.isVideo ? "video" : "file") size=\(file.size.map(String.init) ?? "nil") cloud=\(file.resource is CloudDocumentMediaResource) forceReupload=\(forceReupload)")
+    }
     return maybePredownloadedFileResource(postbox: postbox, auxiliaryMethods: auxiliaryMethods, peerId: peerId, resource: file.resource, autoRemove: autoremoveMessageAttribute != nil || autoclearMessageAttribute != nil, forceRefresh: forceReupload)
     |> mapToSignal { result -> Signal<PendingMessageUploadedContentResult, PendingMessageUploadError> in
         var referenceKey: CachedSentMediaReferenceKey?

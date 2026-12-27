@@ -1,4 +1,5 @@
 import RGSimpleSettings
+import RGLogging // MARK: Regram
 import Foundation
 import UIKit
 import TelegramCore
@@ -8,7 +9,35 @@ import Display
 import PhotoResources
 import ImageCompression
 
+// MARK: Regram — mycode 入队 transform 诊断日志：只打点不改行为。
+// mycode 视频文件分支会预拉文件生成首帧、图片云端图跳过，两条路在这里分开记，
+// mycode 结果 nil 多半是 opportunistic 超时取消或未缓存，耗时能看出预拉等了多久。
 public func transformOutgoingMessageMedia(postbox: Postbox, network: Network, media: AnyMediaReference, opportunistic: Bool) -> Signal<AnyMediaReference?, NoError> {
+    guard rgDiagRepeatActive() else {
+        return rgTransformOutgoingMessageMediaImpl(postbox: postbox, network: network, media: media, opportunistic: opportunistic)
+    }
+    let rgDiagStart = rgDiagNow()
+    let rgDiagDesc: String
+    if let file = media.media as? TelegramMediaFile {
+        rgDiagDesc = "type=\(file.isVideo ? "video" : "file") mime=\(file.mimeType) size=\(file.size.map(String.init) ?? "nil") resource=\(String(describing: type(of: file.resource))) cloud=\(file.resource is CloudDocumentMediaResource)"
+    } else if let image = media.media as? TelegramMediaImage {
+        rgDiagDesc = "type=image ref=\(image.reference != nil ? "cloud" : "nil")"
+    } else {
+        rgDiagDesc = "type=\(String(describing: type(of: media.media)))"
+    }
+    rgDiagRepeatLog("transform start opportunistic=\(opportunistic) \(rgDiagDesc)")
+    var rgDiagSeenResult = false
+    return rgTransformOutgoingMessageMediaImpl(postbox: postbox, network: network, media: media, opportunistic: opportunistic)
+    |> beforeNext { result in
+        rgDiagSeenResult = true
+        rgDiagRepeatLog("transform result transformed=\(result != nil) elapsedMs=\(rgDiagMs(since: rgDiagStart)) \(rgDiagDesc)")
+    }
+    |> afterDisposed {
+        rgDiagRepeatLog("transform disposed seenResult=\(rgDiagSeenResult) elapsedMs=\(rgDiagMs(since: rgDiagStart)) \(rgDiagDesc)")
+    }
+}
+
+private func rgTransformOutgoingMessageMediaImpl(postbox: Postbox, network: Network, media: AnyMediaReference, opportunistic: Bool) -> Signal<AnyMediaReference?, NoError> {
     if let paidContent = media.media as? TelegramMediaPaidContent {
         var signals: [Signal<AnyMediaReference?, NoError>] = []
         for case let .full(fullMedia) in paidContent.extendedMedia {

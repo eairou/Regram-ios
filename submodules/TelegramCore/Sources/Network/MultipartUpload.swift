@@ -6,6 +6,7 @@ import SwiftSignalKit
 import MtProtoKit
 import CryptoUtils
 import ManagedFile
+import RGLogging // MARK: Regram
 
 private typealias SignalKitTimer = SwiftSignalKit.Timer
 
@@ -504,6 +505,23 @@ func multipartUpload(network: Network, postbox: Postbox, source: MultipartUpload
             }
             
             // TODO(regram): Change other variables for uploadSpeedBoost
+            // MARK: Regram — mycode 诊断日志：进 multipart 上传，resource 源会先下载再上传，进度按 25% 节流。
+            let rgDiagUploadStart = rgDiagNow()
+            var rgDiagLastBucket = -1
+            if rgDiagRepeatActive() {
+                let rgDiagSourceKind: String
+                switch source {
+                case .resource:
+                    rgDiagSourceKind = "resource-download-then-upload"
+                case .data:
+                    rgDiagSourceKind = "data"
+                case .custom:
+                    rgDiagSourceKind = "custom"
+                case .tempFile:
+                    rgDiagSourceKind = "tempFile"
+                }
+                rgDiagRepeatLog("multipart start source=\(rgDiagSourceKind) hintSize=\(hintFileSize.map(String.init) ?? "nil") encrypt=\(encrypt)")
+            }
             let manager = MultipartUploadManager(headerSize: headerSize, data: dataSignal, encryptionKey: encryptionKey, hintFileSize: hintFileSize, hintFileIsLarge: hintFileIsLarge, forceNoBigParts: forceNoBigParts, useLargerParts: useLargerParts || RGSimpleSettings.shared.uploadSpeedBoost, increaseParallelParts: increaseParallelParts || RGSimpleSettings.shared.uploadSpeedBoost, uploadPart: { part in
                 switch uploadInterface {
                 case let .download(download):
@@ -512,8 +530,18 @@ func multipartUpload(network: Network, postbox: Postbox, source: MultipartUpload
                     return Download.uploadPart(multiplexedManager: multiplexed, datacenterId: datacenterId, consumerId: consumerId, tag: nil, fileId: part.fileId, index: part.index, data: part.data, asBigPart: part.bigPart, bigTotalParts: part.bigTotalParts, useCompression: useCompression, onFloodWaitError: onFloodWaitError)
                 }
             }, progress: { progress in
+                if rgDiagRepeatActive() {
+                    let bucket = Int(progress * 4.0)
+                    if bucket != rgDiagLastBucket {
+                        rgDiagLastBucket = bucket
+                        rgDiagRepeatLog("multipart progress progress=\(progress) elapsedMs=\(rgDiagMs(since: rgDiagUploadStart))")
+                    }
+                }
                 subscriber.putNext(.progress(progress))
             }, completed: { result in
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("multipart completed ok=\(result != nil) size=\(result.map({ String($0.size) }) ?? "nil") parts=\(result.map({ String($0.partCount) }) ?? "nil") elapsedMs=\(rgDiagMs(since: rgDiagUploadStart))")
+                }
                 if let result = result {
                     if let encryptionKey = encryptionKey {
                         let keyDigest = md5(encryptionKey.aesKey + encryptionKey.aesIv)
@@ -554,6 +582,9 @@ func multipartUpload(network: Network, postbox: Postbox, source: MultipartUpload
             manager.start()
             
             let fetchedResourceDisposable = fetchedResource.start(error: { _ in
+                if rgDiagRepeatActive() {
+                    rgDiagRepeatLog("multipart fetch-source-error elapsedMs=\(rgDiagMs(since: rgDiagUploadStart))")
+                }
                 subscriber.putError(.generic)
             })
             
