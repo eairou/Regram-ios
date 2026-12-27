@@ -2303,7 +2303,7 @@ public final class PendingMessageManager {
                         }
                         // MARK: Regram — mycode 诊断日志：单条被拒完整错误码。
                         if rgDiagRepeatActive() {
-                            rgDiagRepeatLog("send single-rejected localId=\(messageId.id) error=\(error.errorDescription) isMedia=\(rgIsMediaSend) stage=\(context.rgRetryStage) sendMs=\(rgDiagMs(since: rgDiagSendStart))")
+                            rgDiagRepeatLog("send single-rejected localId=\(messageId.id) error=\(error.errorDescription ?? "nil") isMedia=\(rgIsMediaSend) stage=\(context.rgRetryStage) sendMs=\(rgDiagMs(since: rgDiagSendStart))")
                         }
                         let rgShouldForceReupload = rgIsMediaSend && (error.errorDescription == "CHAT_FORWARDS_RESTRICTED" || error.errorDescription == "MEDIA_INVALID" || error.errorDescription == "PHOTO_INVALID" || error.errorDescription == "PHOTO_SAVE_FILE_INVALID" || error.errorDescription == "DOCUMENT_INVALID")
                         if error.errorDescription.hasPrefix("FILEREF_INVALID") || error.errorDescription.hasPrefix("FILE_REFERENCE_") || rgShouldForceReupload {
