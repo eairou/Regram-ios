@@ -251,35 +251,43 @@ private enum MediaPlayerScrubbingNodeContentNodes {
 
 private final class MediaPlayerScrubbingBufferingNode: ASDisplayNode {
     private let color: UIColor
+    private let lineCap: MediaPlayerScrubbingNodeCap
+    private let lineHeight: CGFloat
     private let containerNode: ASDisplayNode
-    private let foregroundNode: ASImageNode
-    
+    //mycode 每段缓冲一个节点，按真实位置画；节点池复用，段数变化时增删
+    private var segmentNodes: [ASImageNode] = []
+
     private var ranges: (RangeSet<Int64>, Int64)?
-    
+
     init(color: UIColor, lineCap: MediaPlayerScrubbingNodeCap, lineHeight: CGFloat) {
         self.color = color
-        
+        self.lineCap = lineCap
+        self.lineHeight = lineHeight
+
         self.containerNode = ASDisplayNode()
         self.containerNode.isLayerBacked = true
         self.containerNode.clipsToBounds = true
         self.containerNode.cornerRadius = lineHeight / 2.0
-        
-        self.foregroundNode = ASImageNode()
-        self.foregroundNode.isLayerBacked = true
-        self.foregroundNode.displayWithoutProcessing = true
-        self.foregroundNode.displaysAsynchronously = false
-        if case .round = lineCap {
-            self.foregroundNode.image = generateStretchableFilledCircleImage(diameter: lineHeight, color: color)
-        } else {
-            self.foregroundNode.backgroundColor = color
-        }
-        
+
         super.init()
-        
-        self.containerNode.addSubnode(self.foregroundNode)
+
         self.addSubnode(self.containerNode)
     }
-    
+
+    //mycode 新建一段缓冲节点，样式与原单段画法一致
+    private func makeSegmentNode() -> ASImageNode {
+        let node = ASImageNode()
+        node.isLayerBacked = true
+        node.displayWithoutProcessing = true
+        node.displaysAsynchronously = false
+        if case .round = self.lineCap {
+            node.image = generateStretchableFilledCircleImage(diameter: self.lineHeight, color: self.color)
+        } else {
+            node.backgroundColor = self.color
+        }
+        return node
+    }
+
     func updateStatus(_ ranges: RangeSet<Int64>, _ size: Int64) {
         self.ranges = (ranges, size)
         /*#if DEBUG
@@ -289,19 +297,42 @@ private final class MediaPlayerScrubbingBufferingNode: ASDisplayNode {
             self.updateLayout(size: self.bounds.size, transition: .animated(duration: 0.15, curve: .easeInOut))
         }
     }
-    
+
     func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
-        transition.updateFrame(node: self.foregroundNode, frame: CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: size.height)))
-        if let ranges = self.ranges, !ranges.0.isEmpty, ranges.1 != 0 {
+        //mycode 全部缓冲区间按真实起点和长度绘制。原画法只取第一段长度从左端画，
+        //HLS 回看清理删掉旧分段后第一段变短，缓冲条就回退；拖动后的新段也不显示
+        transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(), size: size))
+        var frames: [CGRect] = []
+        if let ranges = self.ranges, !ranges.0.isEmpty, ranges.1 > 0, size.width > 0.0 {
             for range in ranges.0.ranges {
-                let rangeWidth = min(size.width, (CGFloat(range.count) / CGFloat(ranges.1)) * size.width)
-                transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(), size: CGSize(width: rangeWidth, height: size.height)))
-                transition.updateAlpha(node: self.foregroundNode, alpha: abs(size.width - rangeWidth) < 1.0 ? 0.0 : 1.0)
-                break
+                let lower = min(max(range.lowerBound, 0), ranges.1)
+                let upper = min(max(range.upperBound, lower), ranges.1)
+                if upper <= lower {
+                    continue
+                }
+                let x = (CGFloat(lower) / CGFloat(ranges.1)) * size.width
+                let width = (CGFloat(upper - lower) / CGFloat(ranges.1)) * size.width
+                frames.append(CGRect(x: x, y: 0.0, width: width, height: size.height))
             }
-        } else {
-            transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(), size: CGSize(width: 0.0, height: size.height)))
-            transition.updateAlpha(node: self.foregroundNode, alpha: 0.0)
+        }
+        //mycode 节点池与段数对齐：多了移除，少了新建（从零宽长出来，走同一动画过渡）
+        while self.segmentNodes.count > frames.count {
+            let node = self.segmentNodes.removeLast()
+            node.removeFromSupernode()
+        }
+        while self.segmentNodes.count < frames.count {
+            let node = self.makeSegmentNode()
+            let frame = frames[self.segmentNodes.count]
+            node.frame = CGRect(x: frame.minX, y: 0.0, width: 0.0, height: size.height)
+            self.containerNode.addSubnode(node)
+            self.segmentNodes.append(node)
+        }
+        //mycode 全长缓冲时隐藏缓冲层，保持原显示语义
+        let isFull = frames.count == 1 && frames[0].minX <= 0.5 && abs(frames[0].maxX - size.width) < 1.0
+        for (index, frame) in frames.enumerated() {
+            let node = self.segmentNodes[index]
+            transition.updateFrame(node: node, frame: frame)
+            transition.updateAlpha(node: node, alpha: isFull ? 0.0 : 1.0)
         }
     }
 }
