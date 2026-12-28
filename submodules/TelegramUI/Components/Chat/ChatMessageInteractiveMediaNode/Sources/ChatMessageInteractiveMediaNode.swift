@@ -490,6 +490,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     //mycode 禁用 HLS 预加载和内联播放（用不到，省流量和性能，想看点开全屏）。
     //原始文件状态是 HLS 唯一的状态，这里镜像一份给徽标用，避免节点复用串媒体
     private var rgHLSOriginalFetchStatus: EngineMediaResourceStatus?
+    //mycode 发送中副本单独订阅原始文件状态镜像给徽标，不改变发送进度状态
+    private let rgHLSOriginalStatusDisposable = MetaDisposable()
     private let rgHLSOriginalDownloadDisposable = MetaDisposable()
     
     private let videoNodeReadyDisposable = MetaDisposable()
@@ -729,6 +731,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         self.fetchDisposable.dispose()
         self.coverFetchDisposable.dispose()
         //mycode
+        self.rgHLSOriginalStatusDisposable.dispose()
         self.rgHLSOriginalDownloadDisposable.dispose()
         self.secretTimer?.invalidate()
         self.hlsInlinePlaybackRangeDisposable?.dispose()
@@ -1334,6 +1337,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     var updatedStatusSignal: Signal<(EngineMediaResourceStatus, EngineMediaResourceStatus?), NoError>?
                     //mycode 下面的状态信号是 HLS 原始文件状态，镜像给徽标用
                     var rgStatusIsHLSOriginal = false
+                    //mycode 发送中也订阅原始文件状态，只镜像给徽标，发送进度仍走原信号
+                    var rgHLSOriginalStatusSignal: Signal<EngineMediaResourceStatus, NoError>?
                     var updatedFetchControls: FetchControls?
                     
                     var mediaUpdated = false
@@ -1918,12 +1923,32 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         } else if let file = media as? TelegramMediaFile {
                             //mycode 禁用 HLS 预加载，原始文件状态是唯一状态（不合并预加载状态）：
                             //adjustForVideoThumbnail: false，缓存了缩略图也不算已下载
-                            if NativeVideoContent.isHLSVideo(file: file), !message.flags.isSending {
-                                rgStatusIsHLSOriginal = true
-                                updatedStatusSignal = messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: false)
+                            if NativeVideoContent.isHLSVideo(file: file) {
+                                //mycode 发送中副本也要建原始文件状态信号，否则发送完成、节点复用时
+                                //镜像一直为空，下载过的 HLS 徽标对号变空白
+                                let rgOriginalSignal = messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: false)
                                 |> distinctUntilChanged
-                                |> map { status -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
-                                    return (status, nil)
+                                rgHLSOriginalStatusSignal = rgOriginalSignal
+                                if !message.flags.isSending {
+                                    rgStatusIsHLSOriginal = true
+                                    updatedStatusSignal = rgOriginalSignal
+                                    |> map { status -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
+                                        return (status, nil)
+                                    }
+                                } else {
+                                    updatedStatusSignal = combineLatest(messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: true), context.account.pendingMessageManager.pendingMessageStatus(message.id) |> map { $0.0 })
+                                    |> map { resourceStatus, pendingStatus -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
+                                        if let pendingStatus = pendingStatus {
+                                            var progress: Float = pendingStatus.progress.progress
+                                            if let id = media.id, let mediaProgress = pendingStatus.progress.mediaProgress[id] {
+                                                progress = mediaProgress
+                                            }
+                                            let adjustedProgress = max(progress, 0.027)
+                                            return (.Fetching(isActive: pendingStatus.isRunning, progress: adjustedProgress), resourceStatus)
+                                        } else {
+                                            return (resourceStatus, nil)
+                                        }
+                                    }
                                 }
                             } else {
                                 updatedStatusSignal = combineLatest(messageMediaFileStatus(context: context, messageId: message.id, file: file, adjustForVideoThumbnail: true), context.account.pendingMessageManager.pendingMessageStatus(message.id) |> map { $0.0 })
@@ -2503,12 +2528,30 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                         if let strongSelf = strongSelf {
                                             strongSelf.fetchStatus = status
                                             strongSelf.actualFetchStatus = actualFetchStatus
-                                            //mycode HLS 时这个状态是原始文件的，镜像给徽标用
-                                            strongSelf.rgHLSOriginalFetchStatus = rgStatusIsHLSOriginal ? status : nil
+                                            //mycode HLS 非发送中时这个状态是原始文件的，镜像给徽标用；
+                                            //发送中镜像由单独订阅维护，这里不能清掉
+                                            if rgStatusIsHLSOriginal {
+                                                strongSelf.rgHLSOriginalFetchStatus = status
+                                            }
                                             strongSelf.updateStatus(animated: synchronousLoads)
                                         }
                                     }
                                 }))
+                                //mycode 发送中原始文件状态单独镜像，发送完成即可直接显示绿对号；
+                                //换成非 HLS 媒体时清掉旧订阅，避免串状态
+                                if let rgHLSOriginalStatusSignal = rgHLSOriginalStatusSignal {
+                                    strongSelf.rgHLSOriginalStatusDisposable.set((rgHLSOriginalStatusSignal
+                                    |> deliverOnMainQueue).startStrict(next: { [weak strongSelf] status in
+                                        displayLinkDispatcher.dispatch {
+                                            if let strongSelf = strongSelf {
+                                                strongSelf.rgHLSOriginalFetchStatus = status
+                                                strongSelf.updateStatus(animated: synchronousLoads)
+                                            }
+                                        }
+                                    }))
+                                } else {
+                                    strongSelf.rgHLSOriginalStatusDisposable.set(nil)
+                                }
                             }
                             
                             if let updatedVideoNodeReadySignal = updatedVideoNodeReadySignal {
@@ -3169,7 +3212,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 if isHLS || (!wideLayout && !isPreview) {
                     //mycode HLS 用原始文件状态（到达前先显示原徽标，preview 按 Remote 显示）；
                     //非 HLS 用上面修正后的实际状态，与中心按钮状态一致
-                    let rgStatus = isHLS ? (self.rgHLSOriginalFetchStatus ?? (isPreview ? EngineMediaResourceStatus.Remote(progress: 0.0) : nil)) : rgEffectiveFetchStatus
+                    //mycode 兜底：镜像还没到时同步查本地完整文件，有就按已下载显示；
+                    //不能拿 fetchStatus 兜底，那是缩略图调整过的状态会误显对号
+                    var rgHLSFallbackStatus: EngineMediaResourceStatus?
+                    if isHLS, self.rgHLSOriginalFetchStatus == nil, !isPreview, let context = self.context, context.account.postbox.mediaBox.completedResourcePath(file.resource) != nil {
+                        rgHLSFallbackStatus = .Local
+                    }
+                    let rgStatus = isHLS ? (self.rgHLSOriginalFetchStatus ?? rgHLSFallbackStatus ?? (isPreview ? EngineMediaResourceStatus.Remote(progress: 0.0) : nil)) : rgEffectiveFetchStatus
                     if let rgStatus {
                         let formatting = DataSizeStringFormatting(strings: strings, decimalSeparator: decimalSeparator)
                         //mycode 分隔符区分 HLS 与非 HLS
