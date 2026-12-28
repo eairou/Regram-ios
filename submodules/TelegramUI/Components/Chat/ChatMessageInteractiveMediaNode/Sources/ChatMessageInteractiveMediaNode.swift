@@ -1687,7 +1687,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 }
                             } else {
                                 updateImageSignal = { synchronousLoad, highQuality in
-                                    return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality)
+                                    //mycode 列表显示层最小缩略图兜底也按分开控制的限制拉，不绕过档位/KB 上限
+                                    return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgThumbnailMaxDimension: RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280, rgThumbnailProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgThumbnailAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
                                 }
                                 updateBlurredImageSignal = { synchronousLoad, _ in
                                     return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true)
