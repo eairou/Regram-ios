@@ -346,7 +346,7 @@
 "Settings.PhotoBadgeDisplayRange" = "档位徽标显示";
 "Settings.PhotoBadgeDisplayRange.below1280" = "1280以下";
 "Settings.PhotoBadgeDisplayRange.atOrAbove1280" = "1280及以上";
-"Settings.PhotoBadgeDisplayRange.Notice" = "自动下载图片尺寸在所选范围内时，聊天列表图片左上角显示徽标：已下载档实际长边P•实际大小KB，渐进式带 **，没下载也标 **。";
+"Settings.PhotoBadgeDisplayRange.Notice" = "自动下载图片尺寸在所选范围内时，聊天列表图片左上角显示徽标：已下载档实际长边P•实际大小KB，渐进式星号置前 **多少P•多少KB，没下载也标 **，限制内无可用图片时也标 **。";
 "Storage.DeselectAll" = "取消全选";
 "Storage.SelectAll" = "全选";
 

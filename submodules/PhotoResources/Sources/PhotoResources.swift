@@ -2036,7 +2036,7 @@ public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId
 }
 
 // mycode 图片档位徽标信息：已下载档长边、已下载字节数、是否渐进式。
-// dimension 为 nil 表示还没下到可用档：非渐进式不显徽标，渐进式显 **。
+// dimension 为 nil 表示还没下到可用档：渐进式显 **，普通图限制内无可用档时也显 **（节点判定）。
 public struct RGPhotoDownloadedBadgeInfo: Equatable {
     public let dimension: Int?
     public let byteSize: Int64?
@@ -2049,7 +2049,7 @@ public struct RGPhotoDownloadedBadgeInfo: Equatable {
     }
 }
 
-// mycode 已下载最高档信息信号，供徽标显示 多少P•多少KB，渐进式另带 **。
+// mycode 已下载最高档信息信号，供徽标显示 多少P•多少KB，渐进式星号置前 **多少P•多少KB。
 // 非渐进式：整文件完整的最高档，P 是该档实际长边、KB 是该档资源实际文件大小；
 // 渐进式：已完整覆盖的最高分界段，P 是该档实际长边、KB 是已拉字节段实际大小。
 // 两样都取数据源实际值，不用设置档位或估算等效值冒充。

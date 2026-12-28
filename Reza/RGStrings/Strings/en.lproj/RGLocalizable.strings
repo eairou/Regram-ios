@@ -381,7 +381,7 @@ Matching is case-insensitive.";
 "Settings.PhotoBadgeDisplayRange" = "Photo Size Badge";
 "Settings.PhotoBadgeDisplayRange.below1280" = "Below 1280";
 "Settings.PhotoBadgeDisplayRange.atOrAbove1280" = "1280 and Above";
-"Settings.PhotoBadgeDisplayRange.Notice" = "Shows the downloaded photo badge in the chat list only when the auto-download photo size is in the selected range. The badge shows the actual downloaded size and file size; progressive photos are marked **, shown even before downloading.";
+"Settings.PhotoBadgeDisplayRange.Notice" = "Shows the downloaded photo badge in the chat list only when the auto-download photo size is in the selected range. The badge shows the actual downloaded size and file size; progressive photos are marked with a leading **, shown even before downloading; ** is also shown when no photo size is available within the current limit.";
 "Storage.DeselectAll" = "Deselect All";
 "Storage.SelectAll" = "Select All";
 
