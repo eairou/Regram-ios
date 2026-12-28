@@ -89,6 +89,7 @@ private enum RGBoolSetting: String {
     case downloadSpeedBoost
     case mediaLoadingExperiment
     case showMediaMetadata // MARK: Regram
+    case showGalleryThumbnailStrip // mycode 相册缩略图条
     case showProfileId
     case showMutualContact // MARK: Regram
     case warnOnStoriesOpen
@@ -381,6 +382,9 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     // MARK: Regram — "Media Info" in the photo/video viewer's menu.
     entries.append(.toggle(id: id.count, section: .media, settingName: .showMediaMetadata, value: RGSimpleSettings.shared.showMediaMetadata, text: i18n("MediaMetadata.Setting", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("MediaMetadata.Setting.Notice", lang)))
+    // mycode 相册缩略图条放媒体区，紧跟媒体信息；关掉源头切断整条链路
+    entries.append(.toggle(id: id.count, section: .media, settingName: .showGalleryThumbnailStrip, value: RGSimpleSettings.shared.showGalleryThumbnailStrip, text: i18n("Settings.GalleryThumbnailStrip", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.GalleryThumbnailStrip.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .input, settingName: .sendWithReturnKey, value: RGSimpleSettings.shared.sendWithReturnKey, text: i18n("Settings.SendWithReturnKey", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .stickers, settingName: .forceEmojiTab, value: RGSimpleSettings.shared.forceEmojiTab, text: i18n("Settings.ForceEmojiTab", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .stickers, settingName: .defaultEmojisFirst, value: RGSimpleSettings.shared.defaultEmojisFirst, text: i18n("Settings.DefaultEmojisFirst", lang), enabled: true))
@@ -554,6 +558,8 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             RGSimpleSettings.shared.mediaLoadingExperiment = value
         case .showMediaMetadata:
             RGSimpleSettings.shared.showMediaMetadata = value
+        case .showGalleryThumbnailStrip: // mycode 相册缩略图条
+            RGSimpleSettings.shared.showGalleryThumbnailStrip = value
         case .hideReactions:
             RGSimpleSettings.shared.hideReactions = value
         case .hideMessageForwardButton:

@@ -517,6 +517,8 @@ Matching is case-insensitive.";
 /* MARK: Regram — media information in the photo/video viewer */
 "MediaMetadata.Setting" = "Show Media Info";
 "MediaMetadata.Setting.Notice" = "Adds \"Media Info\" to the photo and video viewer menu: resolution, file size, duration, frame rate, bitrate and codec, read from the downloaded file.";
+"Settings.GalleryThumbnailStrip" = "Show Album Thumbnail Strip";
+"Settings.GalleryThumbnailStrip.Notice" = "Shows a strip of all media in the album below the progress bar in the fullscreen viewer. Turning it off stops the strip from being created and its thumbnails from loading; swipe to switch media still works.";
 "MediaMetadata.MenuItem" = "Media Info";
 "MediaMetadata.Title" = "Media Info";
 "MediaMetadata.Type" = "Type";

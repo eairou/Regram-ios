@@ -155,6 +155,7 @@ public enum RGSettingsCatalog {
         .init("settings.media", "mediaLoadingExperiment", "Settings.MediaLoadingExperiment"),
         .init("settings.media", "defaultVideoQuality", "Settings.DefaultVideoQuality"),
         .init("settings.media", "showMediaMetadata", "MediaMetadata.Setting"),
+        .init("settings.media", "showGalleryThumbnailStrip", "Settings.GalleryThumbnailStrip"), // mycode 相册缩略图条
         .init("settings.messageActions", "sendWithReturnKey", "Settings.SendWithReturnKey"),
         .init("settings.stickers", "forceEmojiTab", "Settings.ForceEmojiTab"),
         .init("settings.stickers", "defaultEmojisFirst", "Settings.DefaultEmojisFirst"),

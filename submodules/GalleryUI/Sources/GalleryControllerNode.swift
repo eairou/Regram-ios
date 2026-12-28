@@ -8,6 +8,7 @@ import UndoUI
 import EdgeEffect
 import ComponentFlow
 import ComponentDisplayAdapters
+import RGSimpleSettings // mycode 相册缩略图条开关
 
 private final class GalleryControllerNodeView: UITracingLayerView {
     override var accessibilityElements: [Any]? {
@@ -217,7 +218,8 @@ open class GalleryControllerNode: ASDisplayNode, ASScrollViewDelegate, ASGesture
                 if let layout = strongSelf.containerLayout?.1, layout.size.width < layout.size.height {
                     thumbnailContainerVisible = !strongSelf.areControlsHidden
                 }
-                if let (updatedItems, index, progress) = itemsIndexAndProgress {
+                // mycode 开关关掉时源头切断：不扫描同组、不创建缩略图条、不订阅缩略图加载，footer 占位高度随节点为空归零
+                if RGSimpleSettings.shared.showGalleryThumbnailStrip, let (updatedItems, index, progress) = itemsIndexAndProgress {
                     if let (centralId, centralItem) = strongSelf.pager.items[index].thumbnailItem() {
                         var items: [GalleryThumbnailItem]
                         var indexes: [Int]
