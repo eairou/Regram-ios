@@ -3360,8 +3360,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     rgPhotoBadgeMasked = true
                 }
                 if self.rgPhotoBadgeShouldShow(), !rgPhotoBadgeMasked, let dimension = self.rgPhotoDownloadedDimension, dimension > 0 {
-                    let dimensionText = "\(dimension)"
-                    //mycode 相册窄格防溢出：徽标宽约 14 加每位数字 7.5，
+                    //mycode 徽标数字后加大写 P，如 320P/800P/1280P
+                    let dimensionText = "\(dimension)P"
+                    //mycode 相册窄格防溢出：徽标宽约 14 加每字符 7.5（含 P），
                     //格子放不下徽标加左右边距时不显示，高度不够也不显示
                     let estimatedBadgeWidth = 14.0 + CGFloat(dimensionText.count) * 7.5
                     if self.imageNode.bounds.width >= estimatedBadgeWidth + 12.0 && self.imageNode.bounds.height >= 30.0 {
