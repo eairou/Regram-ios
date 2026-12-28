@@ -493,9 +493,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     //mycode 发送中副本单独订阅原始文件状态镜像给徽标，不改变发送进度状态
     private let rgHLSOriginalStatusDisposable = MetaDisposable()
     private let rgHLSOriginalDownloadDisposable = MetaDisposable()
-    //mycode 图片已下载最高档长边镜像给档位徽标用；只在档位落在徽标显示范围内时订阅，
-    //节点复用换媒体时清掉，避免串到上一张图。rgPhotoBadgeImage 留着设置切换时补订阅
-    private var rgPhotoDownloadedDimension: Int?
+    //mycode 图片已下载档信息镜像给档位徽标用（实际长边、实际字节数、是否渐进式）；
+    //只在档位落在徽标显示范围内时订阅，节点复用换媒体时清掉，避免串到上一张图。
+    //rgPhotoBadgeImage 留着设置切换时补订阅
+    private var rgPhotoDownloadedBadgeInfo: RGPhotoDownloadedBadgeInfo?
     private var rgPhotoBadgeImage: TelegramMediaImage?
     private var rgPhotoDimensionSubscribed = false
     private let rgPhotoDimensionDisposable = MetaDisposable()
@@ -736,15 +737,15 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
 
     //mycode 订阅图片已下载最高档信号并镜像给徽标；传 nil 表示取消订阅并清镜像。
     //回调里核对图片身份，节点复用后旧订阅迟到的回调不能串到新图片上
-    private func rgSetPhotoDimensionSignal(_ signal: Signal<Int?, NoError>?, image: TelegramMediaImage?) {
-        self.rgPhotoDownloadedDimension = nil
+    private func rgSetPhotoDimensionSignal(_ signal: Signal<RGPhotoDownloadedBadgeInfo, NoError>?, image: TelegramMediaImage?) {
+        self.rgPhotoDownloadedBadgeInfo = nil
         self.rgPhotoDimensionSubscribed = signal != nil
         if let signal = signal {
             self.rgPhotoDimensionDisposable.set((signal
-            |> deliverOnMainQueue).startStrict(next: { [weak self] dimension in
+            |> deliverOnMainQueue).startStrict(next: { [weak self] badgeInfo in
                 displayLinkDispatcher.dispatch {
                     if let strongSelf = self, strongSelf.rgPhotoBadgeImage === image {
-                        strongSelf.rgPhotoDownloadedDimension = dimension
+                        strongSelf.rgPhotoDownloadedBadgeInfo = badgeInfo
                         strongSelf.updateStatus(animated: false)
                     }
                 }
@@ -766,7 +767,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     private func rgPhotoAutoDownloadSizeChanged() {
         if self.rgPhotoBadgeShouldShow() {
             if !self.rgPhotoDimensionSubscribed, let context = self.context, let image = self.rgPhotoBadgeImage {
-                self.rgSetPhotoDimensionSignal(rgPhotoDownloadedDimensionSignal(context: context, photo: image), image: image)
+                self.rgSetPhotoDimensionSignal(rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image), image: image)
             }
         } else if self.rgPhotoDimensionSubscribed {
             self.rgSetPhotoDimensionSignal(nil, image: nil)
@@ -1398,7 +1399,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     //mycode 图片档位徽标：状态更新时记录解包后的图片，档位在显示范围内才订阅
                     var rgPhotoBadgeImageUpdated = false
                     var rgNextPhotoBadgeImage: TelegramMediaImage?
-                    var rgPhotoDimensionSignal: Signal<Int?, NoError>?
+                    var rgPhotoDimensionSignal: Signal<RGPhotoDownloadedBadgeInfo, NoError>?
                     var updatedFetchControls: FetchControls?
                     
                     var mediaUpdated = false
@@ -1695,10 +1696,18 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             
                             updatedFetchControls = FetchControls(fetch: { manual in
                                 if let strongSelf = self {
-                                    // mycode 自动下载按图片尺寸档位拉取，手动点下载仍拉最大档
-                                    let rgMaxDimension = manual ? 1280 : (RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280)
-                                    if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension) {
-                                        strongSelf.fetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                    if manual {
+                                        // mycode 手动点下载不受尺寸档位/KB 上限限制，仍拉最大档全量
+                                        if let largest = largestRepresentationForPhoto(image) {
+                                            strongSelf.fetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: largest.resource, range: nil, userInitiated: true, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                        }
+                                    } else {
+                                        // mycode 自动下载分开控制：非渐进式看尺寸档位、渐进式看 KB 上限，
+                                        // 限制内无可用资源且不许超档时 capped 为空，不下载
+                                        let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+                                        if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
+                                            strongSelf.fetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: false, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                        }
                                     }
                                 }
                             }, cancel: {
@@ -1913,11 +1922,17 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     } else {
                                         disposableSet.add(messageMediaFileInteractiveFetched(context: context, message: message, file: file, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
                                     }
-                                    // mycode Live Photo 的图片部分同样按档位自动下载，手动仍最大档
+                                    // mycode Live Photo 的图片部分同样分开控制自动下载，手动仍最大档全量
                                     if let image = media as? TelegramMediaImage {
-                                        let rgMaxDimension = manual ? 1280 : (RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280)
-                                        if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension) {
-                                            disposableSet.add(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                        if manual {
+                                            if let largest = largestRepresentationForPhoto(image) {
+                                                disposableSet.add(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: largest.resource, range: nil, userInitiated: true, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                            }
+                                        } else {
+                                            let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+                                            if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
+                                                disposableSet.add(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: false, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                            }
                                         }
                                     }
                                     strongSelf.fetchDisposable.set(disposableSet)
@@ -1974,7 +1989,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
                             let rgBadgeRange = RGPhotoBadgeDisplayRange(rawValue: RGSimpleSettings.shared.photoBadgeDisplayRange) ?? .below1280
                             if rgBadgeRange.shouldShow(maxDimension: rgMaxDimension) {
-                                rgPhotoDimensionSignal = rgPhotoDownloadedDimensionSignal(context: context, photo: image)
+                                rgPhotoDimensionSignal = rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image)
                             }
                         }
 
@@ -1994,7 +2009,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     }
                                 }
                             } else {
-                                updatedStatusSignal = chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280) // mycode 状态按所选档判定
+                                updatedStatusSignal = chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280, rgProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) // mycode 状态按分开控制的所选档判定
                                 |> map { resourceStatus -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
                                     return (resourceStatus, nil)
                                 }
@@ -3346,8 +3361,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     }
                 }
             } else if let image = rgMedia as? TelegramMediaImage, image.video == nil, !message.flags.isSending {
-                //mycode 图片档位徽标：档位落在显示范围设置内才显示，
-                //数字是已完整下载的最高档长边，一档都没完整时镜像为 nil 不显示；
+                //mycode 图片档位徽标：档位落在显示范围设置内才显示；已下载显实际长边P•实际KB，
+                //渐进式带 **，没下载到可用档时渐进式只显 **、非渐进式不显。
                 //发送中上面已排除，保密媒体外层已排除，这里再排除剧透/敏感遮罩下
                 var rgPhotoBadgeMasked = false
                 if !RGSimpleSettings.shared.automaticallyRevealSpoilers && message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
@@ -3359,17 +3374,32 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 if let context = self.context, !self.showSensitiveContent, message.isSensitiveContent(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) {
                     rgPhotoBadgeMasked = true
                 }
-                if self.rgPhotoBadgeShouldShow(), !rgPhotoBadgeMasked, let dimension = self.rgPhotoDownloadedDimension, dimension > 0 {
-                    //mycode 徽标数字后加大写 P，如 320P/800P/1280P
-                    let dimensionText = "\(dimension)P"
-                    //mycode 相册窄格防溢出：徽标宽约 14 加每字符 7.5（含 P），
-                    //格子放不下徽标加左右边距时不显示，高度不够也不显示
-                    let estimatedBadgeWidth = 14.0 + CGFloat(dimensionText.count) * 7.5
-                    if self.imageNode.bounds.width >= estimatedBadgeWidth + 12.0 && self.imageNode.bounds.height >= 30.0 {
-                        badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: dimensionText), iconName: nil)
-                        mediaDownloadState = nil
-                        rgBadgeApplied = true
-                        rgPhotoBadgeApplied = true
+                if self.rgPhotoBadgeShouldShow(), !rgPhotoBadgeMasked {
+                    //mycode 镜像还没到时同步判定是否渐进式，未下载的 ** 不等信号
+                    let rgBadgeInfo = self.rgPhotoDownloadedBadgeInfo
+                    let rgIsProgressive = rgBadgeInfo?.isProgressive ?? rgPhotoIsProgressive(image)
+                    var rgBadgeText: String?
+                    if let dimension = rgBadgeInfo?.dimension, dimension > 0 {
+                        if let byteSize = rgBadgeInfo?.byteSize, byteSize > 0 {
+                            //mycode KB 用实际字节数换算（1024 进制，四舍五入到整数）
+                            let kilobytes = max(Int64(1), (byteSize + 512) / 1024)
+                            rgBadgeText = "\(dimension)P•\(kilobytes)KB" + (rgIsProgressive ? "**" : "")
+                        } else {
+                            rgBadgeText = "\(dimension)P" + (rgIsProgressive ? "**" : "")
+                        }
+                    } else if rgIsProgressive {
+                        rgBadgeText = "**"
+                    }
+                    if let rgBadgeText = rgBadgeText {
+                        //mycode 相册窄格防溢出：徽标宽约 14 加每字符 7.5，
+                        //格子放不下徽标加左右边距时不显示，高度不够也不显示
+                        let estimatedBadgeWidth = 14.0 + CGFloat(rgBadgeText.count) * 7.5
+                        if self.imageNode.bounds.width >= estimatedBadgeWidth + 12.0 && self.imageNode.bounds.height >= 30.0 {
+                            badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: rgBadgeText), iconName: nil)
+                            mediaDownloadState = nil
+                            rgBadgeApplied = true
+                            rgPhotoBadgeApplied = true
+                        }
                     }
                 }
             }

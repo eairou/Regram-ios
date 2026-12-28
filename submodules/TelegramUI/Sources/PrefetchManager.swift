@@ -33,6 +33,9 @@ private final class PrefetchManagerInnerImpl {
     private let fetchManager: FetchManager
     
     private var listDisposable: Disposable?
+    // mycode 图片档位/KB 设置变化时作废旧后台预取，按新限制重建
+    private var rgPhotoSettingsObserver: NSObjectProtocol?
+    private var rgLastPreload: ([PrefetchMediaItem], MediaAutoDownloadSettings, MediaAutoDownloadNetworkType)?
     
     private var contexts: [EngineMedia.Id: PrefetchMediaContext] = [:]
 
@@ -100,13 +103,29 @@ private final class PrefetchManagerInnerImpl {
         
         self.listDisposable = (combineLatest(orderedPreloadMedia, sharedContext.automaticMediaDownloadSettings, networkType)
         |> deliverOn(self.queue)).startStrict(next: { [weak self] orderedPreloadMedia, automaticDownloadSettings, networkType in
+            self?.rgLastPreload = (orderedPreloadMedia, automaticDownloadSettings, networkType) // mycode 留一份供设置变化重建
             self?.updateOrderedPreloadMedia(orderedPreloadMedia, automaticDownloadSettings: automaticDownloadSettings, networkType: networkType)
         })
+        // mycode 尺寸档位/KB 上限/超档开关变化：旧限制的后台预取全部作废重建，
+        // 避免继续按旧上限下载；队列是主队列，通知也在主队列投递
+        self.rgPhotoSettingsObserver = NotificationCenter.default.addObserver(forName: RGPhotoAutoDownloadSize.settingsChanged, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, let last = self.rgLastPreload else {
+                return
+            }
+            for (_, context) in self.contexts {
+                context.fetchDisposable.dispose()
+            }
+            self.contexts.removeAll()
+            self.updateOrderedPreloadMedia(last.0, automaticDownloadSettings: last.1, networkType: last.2)
+        }
     }
     
     deinit {
         assert(self.queue.isCurrent())
         self.listDisposable?.dispose()
+        if let rgPhotoSettingsObserver = self.rgPhotoSettingsObserver { // mycode
+            NotificationCenter.default.removeObserver(rgPhotoSettingsObserver)
+        }
     }
     
     private func updateOrderedPreloadMedia(_ items: [PrefetchMediaItem], automaticDownloadSettings: MediaAutoDownloadSettings, networkType: MediaAutoDownloadNetworkType) {
@@ -148,7 +167,8 @@ private final class PrefetchManagerInnerImpl {
                     if let telegramImage = mediaItem.media.media as? TelegramMediaImage {
                         // mycode 后台预取图片按设置档位选资源
                         let maxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
-                        if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension) {
+                        // mycode 非渐进式看尺寸档位、渐进式看 KB 上限，无限制内资源不预取
+                        if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
                             mediaResource = EngineMediaResource(capped.representation.resource)
                             mediaRange = capped.range
                         }
@@ -176,8 +196,9 @@ private final class PrefetchManagerInnerImpl {
                     }
                     
                     validIds.insert(id)
-                    // mycode 档位变化后资源不同：作废旧任务按新档位重建
-                    if let current = self.contexts[id], current.resourceId != resource.id.stringRepresentation {
+                    // mycode 档位/KB 变化后资源或字节段不同：作废旧任务按新限制重建
+                    let rgContextId = resource.id.stringRepresentation + ":" + String(mediaRange?.upperBound ?? -1)
+                    if let current = self.contexts[id], current.resourceId != rgContextId {
                         current.fetchDisposable.dispose()
                         self.contexts.removeValue(forKey: id)
                     }
@@ -185,7 +206,7 @@ private final class PrefetchManagerInnerImpl {
                     if let current = self.contexts[id] {
                         context = current
                     } else {
-                        context = PrefetchMediaContext(resourceId: resource.id.stringRepresentation)
+                        context = PrefetchMediaContext(resourceId: rgContextId) // mycode 身份含字节段上限
                         self.contexts[id] = context
 
                         let media = mediaItem.media.media

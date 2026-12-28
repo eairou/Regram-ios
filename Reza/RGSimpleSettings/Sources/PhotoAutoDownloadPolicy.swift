@@ -1,4 +1,5 @@
-// mycode 自动下载图片尺寸档位：只限制自动下载/预取拉哪一档，手动下载和全屏画廊仍拉最大档
+// mycode 自动下载图片分开控制：尺寸档位只管非渐进式，渐进式单独按 KB 上限拉字节段；
+// 手动下载和全屏画廊仍拉最大档，不受这两项限制
 import Foundation
 
 public enum RGPhotoAutoDownloadSize: String, CaseIterable {
@@ -43,4 +44,10 @@ public enum RGPhotoBadgeDisplayRange: String, CaseIterable {
             return maxDimension >= 1280
         }
     }
+}
+
+// mycode 渐进式图片 KB 上限默认值；只设上限不设范围，用户填多少按多少，
+// 下载不超过上限的最大分界段
+public enum RGPhotoProgressiveAutoDownloadPolicy {
+    public static let defaultMaxKB = 80
 }

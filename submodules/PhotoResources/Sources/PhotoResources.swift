@@ -35,28 +35,41 @@ public func largestRepresentationForPhoto(_ photo: TelegramMediaImage, maxSize: 
     return photo.representationForDisplayAtSize(maxSize)
 }
 
-// mycode 自动下载图片选档：上限内取最大档（representationForDisplayAtSize 是取不小于目标的最小档，
-// 故这里按长边不超过上限选）；渐进式图片只拉对应字节段。
-// 上限 1280 时与原 largestRepresentationForPhoto 全量行为完全一致；2560 时取高清档，没有则取不超过上限的最大档。
-public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, maxDimension: Int) -> (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)? {
-    if maxDimension >= 1280 {
-        guard let representation = largestRepresentationForPhoto(photo, maxSize: PixelDimensions(width: Int32(maxDimension), height: Int32(maxDimension))) else {
+// mycode 自动下载图片选档分开控制：非渐进式按尺寸档位上限取长边不超过上限的最大档；
+// 渐进式不看尺寸档位，按 KB 上限取不超过上限的最大分界段（1KB 按 1024 字节算），
+// 堵住旧实现渐进式 800 档落到全量段的口子。限制内无可用资源时默认返回 nil 不下载、
+// 绝不超档；allowOverLimitLowest 开启时才取超限后的最低档/最小分界段。
+// 手动下载与全屏画廊不走这里，仍拉最大档。
+public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, maxDimension: Int, progressiveMaxKB: Int = 80, allowOverLimitLowest: Bool = false) -> (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)? {
+    if let progressiveRepresentation = progressiveImageRepresentation(photo.representations) {
+        // mycode 分界点去重排序，只认正数；上限内取最大分界段
+        let boundaries = Array(Set(progressiveRepresentation.progressiveSizes.map { Int64($0) }.filter { $0 > 0 })).sorted()
+        guard !boundaries.isEmpty else {
             return nil
         }
-        return (representation, nil)
+        let limitBytes = Int64(max(progressiveMaxKB, 0)) * 1024
+        if let boundary = boundaries.last(where: { $0 <= limitBytes }) {
+            return (progressiveRepresentation, 0 ..< boundary)
+        }
+        if allowOverLimitLowest, let boundary = boundaries.first {
+            return (progressiveRepresentation, 0 ..< boundary)
+        }
+        return nil
     }
-    if let progressiveRepresentation = progressiveImageRepresentation(photo.representations), progressiveRepresentation.progressiveSizes.count > 1 {
-        return (progressiveRepresentation, representationFetchRangeForDisplayAtSize(representation: progressiveRepresentation, dimension: maxDimension))
-    }
-    let withinLimit = photo.representations.filter { max($0.dimensions.width, $0.dimensions.height) <= Int32(maxDimension) }
+    let representations = photo.representations.filter { max($0.dimensions.width, $0.dimensions.height) > 0 }
+    let withinLimit = representations.filter { max($0.dimensions.width, $0.dimensions.height) <= Int32(maxDimension) }
     if let representation = withinLimit.max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) {
         return (representation, nil)
     }
-    // mycode 没有不超过上限的档时取最小档，避免反而拉最大档
-    guard let representation = photo.representations.min(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) else {
-        return nil
+    if allowOverLimitLowest, let representation = representations.min(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) {
+        return (representation, nil)
     }
-    return (representation, nil)
+    return nil
+}
+
+// mycode 是否渐进式图片：档位清单里有带字节分界点的档即是，供徽标 ** 标记用
+public func rgPhotoIsProgressive(_ photo: TelegramMediaImage) -> Bool {
+    return progressiveImageRepresentation(photo.representations) != nil
 }
 
 private let progressiveRangeMap: [(Int, [Int])] = [
@@ -1973,24 +1986,26 @@ public func internalMediaGridMessageVideo(postbox: Postbox, userLocation: MediaR
     }
 }
 
-public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId, photoReference: ImageMediaReference, displayAtSize: Int? = nil, rgAutoDownloadMaxDimension: Int = 1280) -> Signal<MediaResourceStatus, NoError> {
-    // mycode 状态按自动下载所选档判定：所选档完整或大档完整都算已下载，
-    // 否则只下小档时徽标一直显示未下载、点开变成下载大图。默认 1280 与原行为一致。
-    guard let largestRepresentation = largestRepresentationForPhoto(photoReference.media),
-          let capped = rgAutoDownloadRepresentationForPhoto(photoReference.media, maxDimension: rgAutoDownloadMaxDimension) else {
+public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId, photoReference: ImageMediaReference, displayAtSize: Int? = nil, rgAutoDownloadMaxDimension: Int = 1280, rgProgressiveMaxKB: Int = 80, rgAllowOverLimitLowest: Bool = false) -> Signal<MediaResourceStatus, NoError> {
+    // mycode 状态按自动下载所选档判定：非渐进式看尺寸档位、渐进式看 KB 上限分界段；
+    // 所选档完整或大档完整都算已下载。限制内无可用资源且不许超档时 capped 为空，
+    // 状态只按最大档判定（已缓存算已下载，否则未下载），不能返回 never 卡住节点状态。
+    guard let largestRepresentation = largestRepresentationForPhoto(photoReference.media) else {
         return .never()
     }
-    let range = capped.range ?? representationFetchRangeForDisplayAtSize(representation: largestRepresentation, dimension: displayAtSize)
+    let capped = rgAutoDownloadRepresentationForPhoto(photoReference.media, maxDimension: rgAutoDownloadMaxDimension, progressiveMaxKB: rgProgressiveMaxKB, allowOverLimitLowest: rgAllowOverLimitLowest)
+    let cappedRepresentation = capped?.representation ?? largestRepresentation
+    let range = capped?.range ?? representationFetchRangeForDisplayAtSize(representation: largestRepresentation, dimension: displayAtSize)
     return combineLatest(
-        context.fetchManager.fetchStatus(category: .image, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: capped.representation.resource),
+        context.fetchManager.fetchStatus(category: .image, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: cappedRepresentation.resource),
         context.fetchManager.fetchStatus(category: .image, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: largestRepresentation.resource),
-        context.engine.resources.resourceRangesStatus(resource: EngineMediaResource(capped.representation.resource))
+        context.engine.resources.resourceRangesStatus(resource: EngineMediaResource(cappedRepresentation.resource))
     )
     |> map { cappedStatus, largestStatus, rangeStatus -> MediaResourceStatus in
-        if let range = range, rangeStatus.isSuperset(of: RangeSet<Int64>(range)) {
+        if capped != nil, let range = range, rangeStatus.isSuperset(of: RangeSet<Int64>(range)) {
             return .Local
         }
-        if case .Local = cappedStatus {
+        if capped != nil, case .Local = cappedStatus {
             return .Local
         }
         if case .Local = largestStatus {
@@ -2020,13 +2035,62 @@ public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId
     |> distinctUntilChanged
 }
 
-// mycode 已完整下载的最高档长边（像素），供档位徽标显示；一档都没完整时为 nil。
-// 合并各档的已下载区间：普通档整文件完整才算该档；渐进式档按 progressiveSizes
-// 分界换算等效长边（与 representationFetchRangeForDisplayAtSize 的分界一致：
-// 第 0 段约 100、第 3 段约 400、第 4 段约 600，整文件完整为实际长边）。
+// mycode 图片档位徽标信息：已下载档长边、已下载字节数、是否渐进式。
+// dimension 为 nil 表示还没下到可用档：非渐进式不显徽标，渐进式显 **。
+public struct RGPhotoDownloadedBadgeInfo: Equatable {
+    public let dimension: Int?
+    public let byteSize: Int64?
+    public let isProgressive: Bool
+
+    public init(dimension: Int?, byteSize: Int64?, isProgressive: Bool) {
+        self.dimension = dimension
+        self.byteSize = byteSize
+        self.isProgressive = isProgressive
+    }
+}
+
+// mycode 已下载最高档信息信号，供徽标显示 多少P•多少KB，渐进式另带 **。
+// 非渐进式：整文件完整的最高档，P 是该档实际长边、KB 是该档资源实际文件大小；
+// 渐进式：已完整覆盖的最高分界段，P 是该档实际长边、KB 是已拉字节段实际大小。
+// 两样都取数据源实际值，不用设置档位或估算等效值冒充。
 // 只看本地缓存，不触发任何下载。
-public func rgPhotoDownloadedDimensionSignal(context: AccountContext, photo: TelegramMediaImage) -> Signal<Int?, NoError> {
-    // mycode 同一 resource 只订阅一次，保留其中长边最大的一档
+public func rgPhotoDownloadedBadgeInfoSignal(context: AccountContext, photo: TelegramMediaImage) -> Signal<RGPhotoDownloadedBadgeInfo, NoError> {
+    if let progressiveRepresentation = progressiveImageRepresentation(photo.representations) {
+        let longEdge = Int(max(progressiveRepresentation.dimensions.width, progressiveRepresentation.dimensions.height))
+        return context.engine.resources.resourceRangesStatus(resource: EngineMediaResource(progressiveRepresentation.resource))
+        |> map { ranges -> RGPhotoDownloadedBadgeInfo in
+            // mycode 从头连续已下载的字节数
+            var prefixBytes: Int64 = 0
+            for range in ranges.ranges where range.lowerBound <= 0 {
+                prefixBytes = max(prefixBytes, range.upperBound)
+            }
+            let boundaries = progressiveRepresentation.progressiveSizes.map { Int64($0) }
+            var fullByteSize = progressiveRepresentation.resource.size ?? boundaries.last
+            let completedPath = context.account.postbox.mediaBox.completedResourcePath(progressiveRepresentation.resource)
+            if let completedPath = completedPath, fullByteSize == nil || fullByteSize == 0 {
+                // mycode 资源大小未知时从本地完整文件取实际大小
+                let attributes = try? FileManager.default.attributesOfItem(atPath: completedPath)
+                fullByteSize = (attributes?[.size] as? NSNumber)?.int64Value ?? fullByteSize
+            }
+            let isComplete = completedPath != nil
+                || (fullByteSize.map { $0 > 0 && prefixBytes >= $0 } ?? false)
+            if isComplete {
+                return RGPhotoDownloadedBadgeInfo(dimension: longEdge > 0 ? longEdge : nil, byteSize: fullByteSize, isProgressive: true)
+            }
+            // mycode 找已完整覆盖的最高分界段；一段都没覆盖算未下载，徽标只显 **
+            var completedIndex: Int?
+            for (index, boundary) in boundaries.enumerated() where boundary > 0 && prefixBytes >= boundary {
+                completedIndex = index
+            }
+            guard completedIndex != nil else {
+                return RGPhotoDownloadedBadgeInfo(dimension: nil, byteSize: nil, isProgressive: true)
+            }
+            // mycode P 用该档实际长边，KB 用从头连续已拉字节的实际大小
+            return RGPhotoDownloadedBadgeInfo(dimension: longEdge > 0 ? longEdge : nil, byteSize: prefixBytes, isProgressive: true)
+        }
+        |> distinctUntilChanged
+    }
+    // mycode 非渐进式同一 resource 只订阅一次，保留其中长边最大的一档
     var representationsByResourceId: [MediaResourceId: TelegramMediaImageRepresentation] = [:]
     for representation in photo.representations {
         let longEdge = max(representation.dimensions.width, representation.dimensions.height)
@@ -2046,43 +2110,33 @@ public func rgPhotoDownloadedDimensionSignal(context: AccountContext, photo: Tel
         return max(lhs.dimensions.width, lhs.dimensions.height) < max(rhs.dimensions.width, rhs.dimensions.height)
     })
     guard !representations.isEmpty else {
-        return .single(nil)
+        return .single(RGPhotoDownloadedBadgeInfo(dimension: nil, byteSize: nil, isProgressive: false))
     }
     let signals = representations.map { representation in
         return context.engine.resources.resourceRangesStatus(resource: EngineMediaResource(representation.resource))
     }
     return combineLatest(signals)
-    |> map { rangesList -> Int? in
-        var highestDimension: Int?
+    |> map { rangesList -> RGPhotoDownloadedBadgeInfo in
+        var best: RGPhotoDownloadedBadgeInfo?
         for (representation, ranges) in zip(representations, rangesList) {
             let longEdge = Int(max(representation.dimensions.width, representation.dimensions.height))
-            var dimension: Int?
-            // mycode 整文件已在本地直接按实际长边算：先用区间判定，
-            // 大小未知的小档或区间对不上时再查完整文件是否存在
-            if let size = representation.resource.size, size > 0, ranges.isSuperset(of: RangeSet<Int64>(0 ..< size)) {
-                dimension = longEdge
-            } else if context.account.postbox.mediaBox.completedResourcePath(representation.resource) != nil {
-                dimension = longEdge
-            } else if representation.progressiveSizes.count > 1 {
-                // mycode 渐进式只下了一部分：从高到低找已完整覆盖的分界，
-                // 等效长边不超过这档的实际长边
-                let boundaries: [(index: Int, dimension: Int)] = [(index: 4, dimension: 600), (index: 3, dimension: 400), (index: 0, dimension: 100)]
-                for boundary in boundaries {
-                    guard boundary.index < representation.progressiveSizes.count else {
-                        continue
-                    }
-                    let byteSize = Int64(representation.progressiveSizes[boundary.index])
-                    if byteSize > 0, ranges.isSuperset(of: RangeSet<Int64>(0 ..< byteSize)) {
-                        dimension = min(boundary.dimension, longEdge)
-                        break
-                    }
+            var byteSize = representation.resource.size
+            var isComplete = false
+            if let size = byteSize, size > 0, ranges.isSuperset(of: RangeSet<Int64>(0 ..< size)) {
+                isComplete = true
+            } else if let completedPath = context.account.postbox.mediaBox.completedResourcePath(representation.resource) {
+                isComplete = true
+                // mycode 资源大小未知时从本地完整文件取大小，徽标 KB 才有数
+                if byteSize == nil || byteSize == 0 {
+                    let attributes = try? FileManager.default.attributesOfItem(atPath: completedPath)
+                    byteSize = (attributes?[.size] as? NSNumber)?.int64Value
                 }
             }
-            if let dimension = dimension {
-                highestDimension = max(highestDimension ?? 0, dimension)
+            if isComplete, best?.dimension.map({ longEdge > $0 }) ?? true {
+                best = RGPhotoDownloadedBadgeInfo(dimension: longEdge, byteSize: byteSize, isProgressive: false)
             }
         }
-        return highestDimension
+        return best ?? RGPhotoDownloadedBadgeInfo(dimension: nil, byteSize: nil, isProgressive: false)
     }
     |> distinctUntilChanged
 }

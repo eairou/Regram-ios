@@ -270,7 +270,9 @@ public class RGSimpleSettings {
         case showMediaMetadata // MARK: Regram — "Media Info" in the photo/video viewer menu
         case showGalleryThumbnailStrip // mycode 相册缩略图条开关，关掉源头切断不创建不加载
         case defaultVideoQuality // MARK: Regram
-        case photoAutoDownloadSize // mycode 自动下载图片尺寸档位
+        case photoAutoDownloadSize // mycode 自动下载图片尺寸档位，只管非渐进式
+        case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片自动下载 KB 上限
+        case photoAutoDownloadAllowOverLimitLowest // mycode 无限制内资源时是否下载超限最低档
         case photoBadgeDisplayRange // mycode 图片档位徽标显示范围
         case bottomTabStyle
         case rememberLastFolder
@@ -538,7 +540,9 @@ public class RGSimpleSettings {
         Keys.showMediaMetadata.rawValue: true,
         Keys.showGalleryThumbnailStrip.rawValue: true, // mycode 默认显示，与原行为一致
         Keys.defaultVideoQuality.rawValue: RGVideoQualityPreference.automatic.rawValue,
-        Keys.photoAutoDownloadSize.rawValue: RGPhotoAutoDownloadSize.size1280.rawValue, // mycode 默认 1280 档，与原行为一致
+        Keys.photoAutoDownloadSize.rawValue: RGPhotoAutoDownloadSize.size1280.rawValue, // mycode 默认 1280 档，只管非渐进式
+        Keys.photoProgressiveAutoDownloadMaxKB.rawValue: RGPhotoProgressiveAutoDownloadPolicy.defaultMaxKB, // mycode 渐进式默认上限 80KB
+        Keys.photoAutoDownloadAllowOverLimitLowest.rawValue: false, // mycode 默认无限制内资源不下载，绝不超档
         Keys.photoBadgeDisplayRange.rawValue: RGPhotoBadgeDisplayRange.below1280.rawValue, // mycode 默认 1280 以下显示徽标
         Keys.rememberLastFolder.rawValue: false,
         Keys.bottomTabStyle.rawValue: BottomTabStyleValues.telegram.rawValue,
@@ -880,9 +884,23 @@ public class RGSimpleSettings {
         didSet { NotificationCenter.default.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
     }
 
-    // mycode 自动下载图片尺寸：服务器五档 100/320/800/1280/2560，只限制自动下载与预取
+    // mycode 自动下载图片尺寸：五档上限 100/320/800/1280/2560，只管非渐进式图片
     @UserDefault(key: Keys.photoAutoDownloadSize.rawValue)
     public var photoAutoDownloadSize: String {
+        didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
+    }
+
+    // mycode 渐进式图片自动下载 KB 上限：用户自定义填数字，只上限不设范围，
+    // 拉不超过上限的最大分界段；与尺寸档位共用同一变更通知刷新预取与徽标
+    @UserDefault(key: Keys.photoProgressiveAutoDownloadMaxKB.rawValue)
+    public var photoProgressiveAutoDownloadMaxKB: Int32 {
+        didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
+    }
+
+    // mycode 限制内无可用资源时是否下载超限后的最低档：默认关，不下载绝不超档；
+    // 开启后非渐进式取超档最低档、渐进式取超 KB 上限的最小分界段
+    @UserDefault(key: Keys.photoAutoDownloadAllowOverLimitLowest.rawValue)
+    public var photoAutoDownloadAllowOverLimitLowest: Bool {
         didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
     }
 
@@ -1221,7 +1239,7 @@ public class RGSimpleSettings {
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
-        if touches("photoAutoDownloadSize", "photoBadgeDisplayRange") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位与徽标范围
+        if touches("photoAutoDownloadSize", "photoProgressiveAutoDownloadMaxKB", "photoAutoDownloadAllowOverLimitLowest", "photoBadgeDisplayRange") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位与徽标范围
         if touches("mediaLoadingExperiment") { center.post(name: RGMediaLoadingPolicy.settingsChanged, object: nil) }
         if touches("automaticallyRevealSpoilers") { center.post(name: Self.spoilerSettingsDidChange, object: nil) }
         if touches("revokedMarkerStyle", "revokedMarkerText", "revokedMarkerColor", "revokedMarkerDimMessages", "antiRevoke", "antiRevokePeerIds", "antiRevokeDisabledPeerIds") { center.post(name: Self.revokedMarkerDidChange, object: nil) }

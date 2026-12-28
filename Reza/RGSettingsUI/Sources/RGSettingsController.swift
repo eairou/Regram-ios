@@ -90,6 +90,7 @@ private enum RGBoolSetting: String {
     case mediaLoadingExperiment
     case showMediaMetadata // MARK: Regram
     case showGalleryThumbnailStrip // mycode 相册缩略图条
+    case photoAutoDownloadAllowOverLimitLowest // mycode 无限制内资源时下载超限最低档
     case showProfileId
     case showMutualContact // MARK: Regram
     case warnOnStoriesOpen
@@ -159,7 +160,8 @@ private enum RGOneFromManySetting: String {
 
     case nyStyle
     case defaultVideoQuality
-    case photoAutoDownloadSize // mycode 自动下载图片尺寸
+    case photoAutoDownloadSize // mycode 自动下载图片尺寸，只管非渐进式
+    case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片 KB 上限，填数字
     case photoBadgeDisplayRange // mycode 图片档位徽标显示范围
     case allChatsTitleLengthOverride
 //    case allChatsFolderPositionOverride
@@ -384,6 +386,11 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     // mycode 自动下载图片尺寸放媒体区，紧跟默认视频画质
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGSimpleSettings.shared.photoAutoDownloadSize)", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadSize.Notice", lang)))
+    // mycode 渐进式单独 KB 上限：点开填数字，行上标注 KB；超档开关紧跟其后
+    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveAutoDownloadMaxKB, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), value: "\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)KB", enabled: true))
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .media, settingName: .photoAutoDownloadAllowOverLimitLowest, value: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice", lang)))
     // mycode 档位徽标显示范围紧跟图片档位下面
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoBadgeDisplayRange, text: i18n("Settings.PhotoBadgeDisplayRange", lang), value: i18n("Settings.PhotoBadgeDisplayRange.\(RGSimpleSettings.shared.photoBadgeDisplayRange)", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoBadgeDisplayRange.Notice", lang)))
@@ -458,6 +465,7 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
     if page == .transcription { return rgSTTSettingsController(context: context, focusSetting: focusSetting) }
 
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
+    var presentAlertImpl: ((UIAlertController) -> Void)? // mycode KB 上限数字输入弹窗走 UIKit
     var pushControllerImpl: ((ViewController) -> Void)?
 //    var getRootControllerImpl: (() -> UIViewController?)?
 //    var getNavigationControllerImpl: (() -> NavigationController?)?
@@ -568,6 +576,9 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             RGSimpleSettings.shared.showMediaMetadata = value
         case .showGalleryThumbnailStrip: // mycode 相册缩略图条
             RGSimpleSettings.shared.showGalleryThumbnailStrip = value
+        case .photoAutoDownloadAllowOverLimitLowest: // mycode 无限制内资源时下载超限最低档
+            RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest = value
+            simplePromise.set(true)
         case .hideReactions:
             RGSimpleSettings.shared.hideReactions = value
         case .hideMessageForwardButton:
@@ -767,6 +778,25 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                         simplePromise.set(true)
                     }))
                 }
+            case .photoProgressiveAutoDownloadMaxKB: // mycode 渐进式 KB 上限自定义填数字，只上限不设范围
+                let lang = presentationData.strings.rgLanguageCode
+                let alert = UIAlertController(title: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), message: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt", lang), preferredStyle: .alert)
+                alert.addTextField { field in
+                    field.keyboardType = .numberPad
+                    field.text = String(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)
+                    field.placeholder = "80"
+                    field.autocorrectionType = .no
+                }
+                alert.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
+                alert.addAction(UIAlertAction(title: presentationData.strings.Common_Done, style: .default) { [weak alert] _ in
+                    // mycode 只认正整数数字，填空或非数字保持原值不动
+                    if let text = alert?.textFields?.first?.text, let value = Int32(text), value > 0 {
+                        RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB = value
+                        simplePromise.set(true)
+                    }
+                })
+                presentAlertImpl?(alert)
+                return
             case .photoBadgeDisplayRange: // mycode 图片档位徽标显示范围两项
                 let lang = presentationData.strings.rgLanguageCode
                 for range in RGPhotoBadgeDisplayRange.allCases {
@@ -988,6 +1018,14 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
     }
     presentControllerImpl = { [weak controller] c, a in
         controller?.present(c, in: .window(.root), with: a)
+    }
+    // mycode UIKit 弹窗从最顶层控制器弹出，避免被设置页模态盖住
+    presentAlertImpl = { [weak controller] alert in
+        guard var presenter = controller?.view.window?.rootViewController else { return }
+        while let presented = presenter.presentedViewController {
+            presenter = presented
+        }
+        presenter.present(alert, animated: true)
     }
     pushControllerImpl = { [weak controller] c in
         (controller?.navigationController as? NavigationController)?.pushViewController(c)

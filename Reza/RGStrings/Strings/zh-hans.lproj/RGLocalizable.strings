@@ -337,11 +337,16 @@
 "Settings.PhotoAutoDownloadSize.800" = "800";
 "Settings.PhotoAutoDownloadSize.1280" = "1280";
 "Settings.PhotoAutoDownloadSize.2560" = "2560";
-"Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表里自动下载和预取拉取的图片档位，档位越小越省流量；点开图片仍加载大档。100 档在列表里会被模糊，2560 档只有高清发送的图片才有。";
+"Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表里非渐进式图片自动下载和预取拉取的档位，档位越小越省流量；点开图片仍加载大档。100 档在列表里会被模糊，2560 档只有高清发送的图片才有。渐进式图片不看这个档位，按下面的 KB 上限拉取。";
+"Settings.PhotoProgressiveAutoDownloadMaxKB" = "渐进式图片自动下载上限";
+"Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "渐进式图片只下载到这个 KB 数为止，拉上限内最大的分界段。数字自己填，不设范围，默认 80KB。";
+"Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "填上限数字，单位 KB。只下载上限内最大的分界段。";
+"Settings.PhotoAutoDownloadAllowOverLimitLowest" = "无限制内资源时下载超限最低档";
+"Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice" = "限制内没有可用图片时，改下载超限后的最低档。默认关：不下载，绝不超档。尺寸档位和渐进式 KB 上限都适用。";
 "Settings.PhotoBadgeDisplayRange" = "档位徽标显示";
 "Settings.PhotoBadgeDisplayRange.below1280" = "1280以下";
 "Settings.PhotoBadgeDisplayRange.atOrAbove1280" = "1280及以上";
-"Settings.PhotoBadgeDisplayRange.Notice" = "自动下载图片尺寸在所选范围内时，聊天列表图片左上角显示已下载档位徽标。";
+"Settings.PhotoBadgeDisplayRange.Notice" = "自动下载图片尺寸在所选范围内时，聊天列表图片左上角显示徽标：已下载档实际长边P•实际大小KB，渐进式带 **，没下载也标 **。";
 "Storage.DeselectAll" = "取消全选";
 "Storage.SelectAll" = "全选";
 
