@@ -2020,6 +2020,73 @@ public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId
     |> distinctUntilChanged
 }
 
+// mycode 已完整下载的最高档长边（像素），供档位徽标显示；一档都没完整时为 nil。
+// 合并各档的已下载区间：普通档整文件完整才算该档；渐进式档按 progressiveSizes
+// 分界换算等效长边（与 representationFetchRangeForDisplayAtSize 的分界一致：
+// 第 0 段约 100、第 3 段约 400、第 4 段约 600，整文件完整为实际长边）。
+// 只看本地缓存，不触发任何下载。
+public func rgPhotoDownloadedDimensionSignal(context: AccountContext, photo: TelegramMediaImage) -> Signal<Int?, NoError> {
+    // mycode 同一 resource 只订阅一次，保留其中长边最大的一档
+    var representationsByResourceId: [MediaResourceId: TelegramMediaImageRepresentation] = [:]
+    for representation in photo.representations {
+        let longEdge = max(representation.dimensions.width, representation.dimensions.height)
+        guard longEdge > 0 else {
+            continue
+        }
+        let resourceId = representation.resource.id
+        if let existing = representationsByResourceId[resourceId] {
+            let existingLongEdge = max(existing.dimensions.width, existing.dimensions.height)
+            if longEdge <= existingLongEdge {
+                continue
+            }
+        }
+        representationsByResourceId[resourceId] = representation
+    }
+    let representations = representationsByResourceId.values.sorted(by: { lhs, rhs in
+        return max(lhs.dimensions.width, lhs.dimensions.height) < max(rhs.dimensions.width, rhs.dimensions.height)
+    })
+    guard !representations.isEmpty else {
+        return .single(nil)
+    }
+    let signals = representations.map { representation in
+        return context.engine.resources.resourceRangesStatus(resource: EngineMediaResource(representation.resource))
+    }
+    return combineLatest(signals)
+    |> map { rangesList -> Int? in
+        var highestDimension: Int?
+        for (representation, ranges) in zip(representations, rangesList) {
+            let longEdge = Int(max(representation.dimensions.width, representation.dimensions.height))
+            var dimension: Int?
+            // mycode 整文件已在本地直接按实际长边算：先用区间判定，
+            // 大小未知的小档或区间对不上时再查完整文件是否存在
+            if let size = representation.resource.size, size > 0, ranges.isSuperset(of: RangeSet<Int64>(0 ..< size)) {
+                dimension = longEdge
+            } else if context.account.postbox.mediaBox.completedResourcePath(representation.resource) != nil {
+                dimension = longEdge
+            } else if representation.progressiveSizes.count > 1 {
+                // mycode 渐进式只下了一部分：从高到低找已完整覆盖的分界，
+                // 等效长边不超过这档的实际长边
+                let boundaries: [(index: Int, dimension: Int)] = [(index: 4, dimension: 600), (index: 3, dimension: 400), (index: 0, dimension: 100)]
+                for boundary in boundaries {
+                    guard boundary.index < representation.progressiveSizes.count else {
+                        continue
+                    }
+                    let byteSize = Int64(representation.progressiveSizes[boundary.index])
+                    if byteSize > 0, ranges.isSuperset(of: RangeSet<Int64>(0 ..< byteSize)) {
+                        dimension = min(boundary.dimension, longEdge)
+                        break
+                    }
+                }
+            }
+            if let dimension = dimension {
+                highestDimension = max(highestDimension ?? 0, dimension)
+            }
+        }
+        return highestDimension
+    }
+    |> distinctUntilChanged
+}
+
 public func standaloneChatMessagePhotoInteractiveFetched(account: Account, userLocation: MediaResourceUserLocation, photoReference: ImageMediaReference) -> Signal<FetchResourceSourceType, FetchResourceError> {
     if let largestRepresentation = largestRepresentationForPhoto(photoReference.media) {
         return TelegramEngine(account: account).resources.fetch(reference: photoReference.resourceReference(largestRepresentation.resource), userLocation: userLocation, userContentType: .image, statsCategory: .image, reportResultStatus: true)

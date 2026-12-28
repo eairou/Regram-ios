@@ -493,7 +493,14 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     //mycode 发送中副本单独订阅原始文件状态镜像给徽标，不改变发送进度状态
     private let rgHLSOriginalStatusDisposable = MetaDisposable()
     private let rgHLSOriginalDownloadDisposable = MetaDisposable()
-    
+    //mycode 图片已下载最高档长边镜像给档位徽标用；只在档位设置小于 1280 时订阅，
+    //节点复用换媒体时清掉，避免串到上一张图。rgPhotoBadgeImage 留着设置切换时补订阅
+    private var rgPhotoDownloadedDimension: Int?
+    private var rgPhotoBadgeImage: TelegramMediaImage?
+    private var rgPhotoDimensionSubscribed = false
+    private let rgPhotoDimensionDisposable = MetaDisposable()
+    private var rgPhotoSettingsObserver: NSObjectProtocol?
+
     private let videoNodeReadyDisposable = MetaDisposable()
     // MARK: Regram — page-scoped admission and gallery/first-frame handoff.
     private let rgDisplayReadyDisposable = MetaDisposable()
@@ -720,8 +727,47 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 transition.updateAlpha(node: statusNode, alpha: 1.0 - factor)
             }
         }
+
+        //mycode 档位设置切换后档位徽标尽量即时生效，不等节点复用或重进聊天
+        self.rgPhotoSettingsObserver = NotificationCenter.default.addObserver(forName: RGPhotoAutoDownloadSize.settingsChanged, object: nil, queue: .main) { [weak self] _ in
+            self?.rgPhotoAutoDownloadSizeChanged()
+        }
     }
-    
+
+    //mycode 订阅图片已下载最高档信号并镜像给徽标；传 nil 表示取消订阅并清镜像。
+    //回调里核对图片身份，节点复用后旧订阅迟到的回调不能串到新图片上
+    private func rgSetPhotoDimensionSignal(_ signal: Signal<Int?, NoError>?, image: TelegramMediaImage?) {
+        self.rgPhotoDownloadedDimension = nil
+        self.rgPhotoDimensionSubscribed = signal != nil
+        if let signal = signal {
+            self.rgPhotoDimensionDisposable.set((signal
+            |> deliverOnMainQueue).startStrict(next: { [weak self] dimension in
+                displayLinkDispatcher.dispatch {
+                    if let strongSelf = self, strongSelf.rgPhotoBadgeImage === image {
+                        strongSelf.rgPhotoDownloadedDimension = dimension
+                        strongSelf.updateStatus(animated: false)
+                    }
+                }
+            }))
+        } else {
+            self.rgPhotoDimensionDisposable.set(nil)
+        }
+    }
+
+    //mycode 设置切到小于 1280 时补上订阅（布局时没订阅的节点）；
+    //切回 1280/2560 时取消订阅清镜像，整条链关掉，不只是隐藏徽标
+    private func rgPhotoAutoDownloadSizeChanged() {
+        let maxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+        if maxDimension < 1280 {
+            if !self.rgPhotoDimensionSubscribed, let context = self.context, let image = self.rgPhotoBadgeImage {
+                self.rgSetPhotoDimensionSignal(rgPhotoDownloadedDimensionSignal(context: context, photo: image), image: image)
+            }
+        } else if self.rgPhotoDimensionSubscribed {
+            self.rgSetPhotoDimensionSignal(nil, image: nil)
+        }
+        self.updateStatus(animated: false)
+    }
+
     deinit {
         self.statusDisposable.dispose()
         self.videoNodeReadyDisposable.dispose()
@@ -733,6 +779,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         //mycode
         self.rgHLSOriginalStatusDisposable.dispose()
         self.rgHLSOriginalDownloadDisposable.dispose()
+        self.rgPhotoDimensionDisposable.dispose()
+        if let rgPhotoSettingsObserver = self.rgPhotoSettingsObserver {
+            NotificationCenter.default.removeObserver(rgPhotoSettingsObserver)
+        }
         self.secretTimer?.invalidate()
         self.hlsInlinePlaybackRangeDisposable?.dispose()
     }
@@ -1339,6 +1389,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     var rgStatusIsHLSOriginal = false
                     //mycode 发送中也订阅原始文件状态，只镜像给徽标，发送进度仍走原信号
                     var rgHLSOriginalStatusSignal: Signal<EngineMediaResourceStatus, NoError>?
+                    //mycode 图片档位徽标：状态更新时记录解包后的图片，档位设置小于 1280 才订阅
+                    var rgPhotoBadgeImageUpdated = false
+                    var rgNextPhotoBadgeImage: TelegramMediaImage?
+                    var rgPhotoDimensionSignal: Signal<Int?, NoError>?
                     var updatedFetchControls: FetchControls?
                     
                     var mediaUpdated = false
@@ -1904,7 +1958,19 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 media = mediaValue
                             }
                         }
-                        
+
+                        //mycode 图片档位徽标只认解包后的普通图片：保密媒体和 Live Photo
+                        //（左上角已有图标、徽标本来就被清掉）不订阅，省掉无用订阅；
+                        //档位设置 1280/2560 时不订阅，图片先记下，设置切小后靠通知补订阅
+                        rgPhotoBadgeImageUpdated = true
+                        if let image = media as? TelegramMediaImage, image.video == nil, !isSecretMedia {
+                            rgNextPhotoBadgeImage = image
+                            let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+                            if rgMaxDimension < 1280 {
+                                rgPhotoDimensionSignal = rgPhotoDownloadedDimensionSignal(context: context, photo: image)
+                            }
+                        }
+
                         if let image = media as? TelegramMediaImage {
                             if message.flags.isSending {
                                 updatedStatusSignal = combineLatest(chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image)), context.account.pendingMessageManager.pendingMessageStatus(message.id) |> map { $0.0 })
@@ -2559,7 +2625,18 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     strongSelf.rgHLSOriginalStatusDisposable.set(nil)
                                 }
                             }
-                            
+
+                            //mycode 图片档位徽标订阅跟状态一起换：换媒体清镜像防串图；
+                            //同一张图只是消息标记变化（如发送完成）时保留已有订阅和镜像，
+                            //不重新订阅，避免徽标闪一下消失
+                            if rgPhotoBadgeImageUpdated {
+                                let rgSamePhotoBadgeImage = rgNextPhotoBadgeImage != nil && rgNextPhotoBadgeImage === strongSelf.rgPhotoBadgeImage
+                                strongSelf.rgPhotoBadgeImage = rgNextPhotoBadgeImage
+                                if !(rgSamePhotoBadgeImage && rgPhotoDimensionSignal != nil && strongSelf.rgPhotoDimensionSubscribed) {
+                                    strongSelf.rgSetPhotoDimensionSignal(rgPhotoDimensionSignal, image: rgNextPhotoBadgeImage)
+                                }
+                            }
+
                             if let updatedVideoNodeReadySignal = updatedVideoNodeReadySignal {
                                 strongSelf.videoNodeReadyDisposable.set((updatedVideoNodeReadySignal
                                 |> deliverOnMainQueue).startStrict(next: { [weak strongSelf] status in
@@ -2903,6 +2980,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         var rgHLSPlayerDuration: Int32 = 0
         var rgEffectiveFetchStatus: EngineMediaResourceStatus?
         var rgBadgeApplied = false
+        //mycode 图片档位徽标只是显示档位，不响应点击，点击穿透到图片本身
+        var rgPhotoBadgeApplied = false
         
         if isSecretMedia {
             backgroundColor = messageTheme.mediaDateAndStatusFillColor
@@ -3259,6 +3338,33 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         rgBadgeApplied = true
                     }
                 }
+            } else if let image = rgMedia as? TelegramMediaImage, image.video == nil, !message.flags.isSending {
+                //mycode 图片档位徽标：档位设置小于 1280 才显示（1280/2560 不显示），
+                //数字是已完整下载的最高档长边，一档都没完整时镜像为 nil 不显示；
+                //发送中上面已排除，保密媒体外层已排除，这里再排除剧透/敏感遮罩下
+                let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+                var rgPhotoBadgeMasked = false
+                if !RGSimpleSettings.shared.automaticallyRevealSpoilers && message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
+                    rgPhotoBadgeMasked = true
+                }
+                if rgExtendedMedia != nil && isPreview {
+                    rgPhotoBadgeMasked = true
+                }
+                if let context = self.context, !self.showSensitiveContent, message.isSensitiveContent(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) {
+                    rgPhotoBadgeMasked = true
+                }
+                if rgMaxDimension < 1280, !rgPhotoBadgeMasked, let dimension = self.rgPhotoDownloadedDimension, dimension > 0 {
+                    let dimensionText = "\(dimension)"
+                    //mycode 相册窄格防溢出：徽标宽约 14 加每位数字 7.5，
+                    //格子放不下徽标加左右边距时不显示，高度不够也不显示
+                    let estimatedBadgeWidth = 14.0 + CGFloat(dimensionText.count) * 7.5
+                    if self.imageNode.bounds.width >= estimatedBadgeWidth + 12.0 && self.imageNode.bounds.height >= 30.0 {
+                        badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: dimensionText), iconName: nil)
+                        mediaDownloadState = nil
+                        rgBadgeApplied = true
+                        rgPhotoBadgeApplied = true
+                    }
+                }
             }
         }
 
@@ -3400,6 +3506,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 }
             }
             self.badgeNode?.isGlass = self.isBubblelessGlassPlates
+            //mycode 图片档位徽标不拦截点击，其余徽标保持原点击行为（节点复用时恢复）
+            self.badgeNode?.isUserInteractionEnabled = !rgPhotoBadgeApplied
             self.badgeNode?.update(theme: theme, content: badgeContent, mediaDownloadState: mediaDownloadState, animated: animated)
         } else if let badgeNode = self.badgeNode {
             self.badgeNode = nil
