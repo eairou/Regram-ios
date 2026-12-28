@@ -28,3 +28,19 @@ public enum RGPhotoAutoDownloadSize: String, CaseIterable {
 
     public static let settingsChanged = Notification.Name("Regram.PhotoAutoDownloadSizeChanged")
 }
+
+// mycode 图片档位徽标显示范围：按自动下载档位设置分两段，默认 1280 以下显示
+public enum RGPhotoBadgeDisplayRange: String, CaseIterable {
+    case below1280 = "below1280"
+    case atOrAbove1280 = "atOrAbove1280"
+
+    // mycode 当前档位是否落在所选显示范围；切档位或切范围都靠同一通知即时生效
+    public func shouldShow(maxDimension: Int) -> Bool {
+        switch self {
+        case .below1280:
+            return maxDimension < 1280
+        case .atOrAbove1280:
+            return maxDimension >= 1280
+        }
+    }
+}

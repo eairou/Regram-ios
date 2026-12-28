@@ -373,6 +373,10 @@ Matching is case-insensitive.";
 "Settings.PhotoAutoDownloadSize.1280" = "1280";
 "Settings.PhotoAutoDownloadSize.2560" = "2560";
 "Settings.PhotoAutoDownloadSize.Notice" = "Limits which photo size automatic download and prefetch fetch in the chat list. Smaller sizes use less data; opening a photo still loads the large size. The 100 size is blurred in the list, and 2560 only exists for photos sent in high quality.";
+"Settings.PhotoBadgeDisplayRange" = "Photo Size Badge";
+"Settings.PhotoBadgeDisplayRange.below1280" = "Below 1280";
+"Settings.PhotoBadgeDisplayRange.atOrAbove1280" = "1280 and Above";
+"Settings.PhotoBadgeDisplayRange.Notice" = "Shows the downloaded photo size badge in the chat list only when the auto-download photo size is in the selected range.";
 "Storage.DeselectAll" = "Deselect All";
 "Storage.SelectAll" = "Select All";
 

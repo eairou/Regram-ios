@@ -160,6 +160,7 @@ private enum RGOneFromManySetting: String {
     case nyStyle
     case defaultVideoQuality
     case photoAutoDownloadSize // mycode 自动下载图片尺寸
+    case photoBadgeDisplayRange // mycode 图片档位徽标显示范围
     case allChatsTitleLengthOverride
 //    case allChatsFolderPositionOverride
     case translationBackend
@@ -383,6 +384,9 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     // mycode 自动下载图片尺寸放媒体区，紧跟默认视频画质
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGSimpleSettings.shared.photoAutoDownloadSize)", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadSize.Notice", lang)))
+    // mycode 档位徽标显示范围紧跟图片档位下面
+    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoBadgeDisplayRange, text: i18n("Settings.PhotoBadgeDisplayRange", lang), value: i18n("Settings.PhotoBadgeDisplayRange.\(RGSimpleSettings.shared.photoBadgeDisplayRange)", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoBadgeDisplayRange.Notice", lang)))
     // MARK: Regram — "Media Info" in the photo/video viewer's menu.
     entries.append(.toggle(id: id.count, section: .media, settingName: .showMediaMetadata, value: RGSimpleSettings.shared.showMediaMetadata, text: i18n("MediaMetadata.Setting", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("MediaMetadata.Setting.Notice", lang)))
@@ -760,6 +764,15 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                     items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoAutoDownloadSize.\(size.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
                         actionSheet?.dismissAnimated()
                         RGSimpleSettings.shared.photoAutoDownloadSize = size.rawValue
+                        simplePromise.set(true)
+                    }))
+                }
+            case .photoBadgeDisplayRange: // mycode 图片档位徽标显示范围两项
+                let lang = presentationData.strings.rgLanguageCode
+                for range in RGPhotoBadgeDisplayRange.allCases {
+                    items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoBadgeDisplayRange.\(range.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
+                        actionSheet?.dismissAnimated()
+                        RGSimpleSettings.shared.photoBadgeDisplayRange = range.rawValue
                         simplePromise.set(true)
                     }))
                 }

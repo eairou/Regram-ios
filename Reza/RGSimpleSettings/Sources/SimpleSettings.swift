@@ -271,6 +271,7 @@ public class RGSimpleSettings {
         case showGalleryThumbnailStrip // mycode 相册缩略图条开关，关掉源头切断不创建不加载
         case defaultVideoQuality // MARK: Regram
         case photoAutoDownloadSize // mycode 自动下载图片尺寸档位
+        case photoBadgeDisplayRange // mycode 图片档位徽标显示范围
         case bottomTabStyle
         case rememberLastFolder
         case lastAccountFolders
@@ -538,6 +539,7 @@ public class RGSimpleSettings {
         Keys.showGalleryThumbnailStrip.rawValue: true, // mycode 默认显示，与原行为一致
         Keys.defaultVideoQuality.rawValue: RGVideoQualityPreference.automatic.rawValue,
         Keys.photoAutoDownloadSize.rawValue: RGPhotoAutoDownloadSize.size1280.rawValue, // mycode 默认 1280 档，与原行为一致
+        Keys.photoBadgeDisplayRange.rawValue: RGPhotoBadgeDisplayRange.below1280.rawValue, // mycode 默认 1280 以下显示徽标
         Keys.rememberLastFolder.rawValue: false,
         Keys.bottomTabStyle.rawValue: BottomTabStyleValues.telegram.rawValue,
         Keys.lastAccountFolders.rawValue: [:],
@@ -883,6 +885,12 @@ public class RGSimpleSettings {
     public var photoAutoDownloadSize: String {
         didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
     }
+
+    // mycode 图片档位徽标显示范围：1280 以下 / 1280 及以上，与档位共用同一变更通知
+    @UserDefault(key: Keys.photoBadgeDisplayRange.rawValue)
+    public var photoBadgeDisplayRange: String {
+        didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
+    }
     
     @UserDefault(key: Keys.rememberLastFolder.rawValue)
     public var rememberLastFolder: Bool
@@ -1213,7 +1221,7 @@ public class RGSimpleSettings {
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
-        if touches("photoAutoDownloadSize") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位
+        if touches("photoAutoDownloadSize", "photoBadgeDisplayRange") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位与徽标范围
         if touches("mediaLoadingExperiment") { center.post(name: RGMediaLoadingPolicy.settingsChanged, object: nil) }
         if touches("automaticallyRevealSpoilers") { center.post(name: Self.spoilerSettingsDidChange, object: nil) }
         if touches("revokedMarkerStyle", "revokedMarkerText", "revokedMarkerColor", "revokedMarkerDimMessages", "antiRevoke", "antiRevokePeerIds", "antiRevokeDisabledPeerIds") { center.post(name: Self.revokedMarkerDidChange, object: nil) }

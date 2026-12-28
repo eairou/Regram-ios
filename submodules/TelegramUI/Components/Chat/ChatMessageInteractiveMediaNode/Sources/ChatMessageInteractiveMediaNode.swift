@@ -493,7 +493,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     //mycode 发送中副本单独订阅原始文件状态镜像给徽标，不改变发送进度状态
     private let rgHLSOriginalStatusDisposable = MetaDisposable()
     private let rgHLSOriginalDownloadDisposable = MetaDisposable()
-    //mycode 图片已下载最高档长边镜像给档位徽标用；只在档位设置小于 1280 时订阅，
+    //mycode 图片已下载最高档长边镜像给档位徽标用；只在档位落在徽标显示范围内时订阅，
     //节点复用换媒体时清掉，避免串到上一张图。rgPhotoBadgeImage 留着设置切换时补订阅
     private var rgPhotoDownloadedDimension: Int?
     private var rgPhotoBadgeImage: TelegramMediaImage?
@@ -754,11 +754,17 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         }
     }
 
-    //mycode 设置切到小于 1280 时补上订阅（布局时没订阅的节点）；
-    //切回 1280/2560 时取消订阅清镜像，整条链关掉，不只是隐藏徽标
-    private func rgPhotoAutoDownloadSizeChanged() {
+    //mycode 当前档位是否落在徽标显示范围设置内
+    private func rgPhotoBadgeShouldShow() -> Bool {
         let maxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
-        if maxDimension < 1280 {
+        let range = RGPhotoBadgeDisplayRange(rawValue: RGSimpleSettings.shared.photoBadgeDisplayRange) ?? .below1280
+        return range.shouldShow(maxDimension: maxDimension)
+    }
+
+    //mycode 档位或显示范围切进范围内时补上订阅（布局时没订阅的节点）；
+    //切出范围时取消订阅清镜像，整条链关掉，不只是隐藏徽标
+    private func rgPhotoAutoDownloadSizeChanged() {
+        if self.rgPhotoBadgeShouldShow() {
             if !self.rgPhotoDimensionSubscribed, let context = self.context, let image = self.rgPhotoBadgeImage {
                 self.rgSetPhotoDimensionSignal(rgPhotoDownloadedDimensionSignal(context: context, photo: image), image: image)
             }
@@ -1389,7 +1395,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     var rgStatusIsHLSOriginal = false
                     //mycode 发送中也订阅原始文件状态，只镜像给徽标，发送进度仍走原信号
                     var rgHLSOriginalStatusSignal: Signal<EngineMediaResourceStatus, NoError>?
-                    //mycode 图片档位徽标：状态更新时记录解包后的图片，档位设置小于 1280 才订阅
+                    //mycode 图片档位徽标：状态更新时记录解包后的图片，档位在显示范围内才订阅
                     var rgPhotoBadgeImageUpdated = false
                     var rgNextPhotoBadgeImage: TelegramMediaImage?
                     var rgPhotoDimensionSignal: Signal<Int?, NoError>?
@@ -1961,12 +1967,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
 
                         //mycode 图片档位徽标只认解包后的普通图片：保密媒体和 Live Photo
                         //（左上角已有图标、徽标本来就被清掉）不订阅，省掉无用订阅；
-                        //档位设置 1280/2560 时不订阅，图片先记下，设置切小后靠通知补订阅
+                        //档位不在显示范围内时不订阅，图片先记下，设置切进范围后靠通知补订阅
                         rgPhotoBadgeImageUpdated = true
                         if let image = media as? TelegramMediaImage, image.video == nil, !isSecretMedia {
                             rgNextPhotoBadgeImage = image
                             let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
-                            if rgMaxDimension < 1280 {
+                            let rgBadgeRange = RGPhotoBadgeDisplayRange(rawValue: RGSimpleSettings.shared.photoBadgeDisplayRange) ?? .below1280
+                            if rgBadgeRange.shouldShow(maxDimension: rgMaxDimension) {
                                 rgPhotoDimensionSignal = rgPhotoDownloadedDimensionSignal(context: context, photo: image)
                             }
                         }
@@ -3339,10 +3346,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     }
                 }
             } else if let image = rgMedia as? TelegramMediaImage, image.video == nil, !message.flags.isSending {
-                //mycode 图片档位徽标：档位设置小于 1280 才显示（1280/2560 不显示），
+                //mycode 图片档位徽标：档位落在显示范围设置内才显示，
                 //数字是已完整下载的最高档长边，一档都没完整时镜像为 nil 不显示；
                 //发送中上面已排除，保密媒体外层已排除，这里再排除剧透/敏感遮罩下
-                let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
                 var rgPhotoBadgeMasked = false
                 if !RGSimpleSettings.shared.automaticallyRevealSpoilers && message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
                     rgPhotoBadgeMasked = true
@@ -3353,7 +3359,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 if let context = self.context, !self.showSensitiveContent, message.isSensitiveContent(platform: "ios", contentSettings: context.currentContentSettings.with { $0 }) {
                     rgPhotoBadgeMasked = true
                 }
-                if rgMaxDimension < 1280, !rgPhotoBadgeMasked, let dimension = self.rgPhotoDownloadedDimension, dimension > 0 {
+                if self.rgPhotoBadgeShouldShow(), !rgPhotoBadgeMasked, let dimension = self.rgPhotoDownloadedDimension, dimension > 0 {
                     let dimensionText = "\(dimension)"
                     //mycode 相册窄格防溢出：徽标宽约 14 加每位数字 7.5，
                     //格子放不下徽标加左右边距时不显示，高度不够也不显示

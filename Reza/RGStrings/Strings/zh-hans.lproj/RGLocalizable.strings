@@ -338,6 +338,10 @@
 "Settings.PhotoAutoDownloadSize.1280" = "1280";
 "Settings.PhotoAutoDownloadSize.2560" = "2560";
 "Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表里自动下载和预取拉取的图片档位，档位越小越省流量；点开图片仍加载大档。100 档在列表里会被模糊，2560 档只有高清发送的图片才有。";
+"Settings.PhotoBadgeDisplayRange" = "档位徽标显示";
+"Settings.PhotoBadgeDisplayRange.below1280" = "1280以下";
+"Settings.PhotoBadgeDisplayRange.atOrAbove1280" = "1280及以上";
+"Settings.PhotoBadgeDisplayRange.Notice" = "自动下载图片尺寸在所选范围内时，聊天列表图片左上角显示已下载档位徽标。";
 "Storage.DeselectAll" = "取消全选";
 "Storage.SelectAll" = "全选";
 
