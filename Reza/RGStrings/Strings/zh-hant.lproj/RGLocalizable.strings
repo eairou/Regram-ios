@@ -323,7 +323,7 @@
 "Settings.PhotoBadgeDisplayRange" = "檔位徽標顯示";
 "Settings.PhotoBadgeDisplayRange.below1280" = "1280以下";
 "Settings.PhotoBadgeDisplayRange.atOrAbove1280" = "1280及以上";
-"Settings.PhotoBadgeDisplayRange.Notice" = "自動下載圖片尺寸在所選範圍內時，聊天列表圖片左上角顯示徽標：已下載檔實際長邊P•實際大小KB，漸進式星號置前 **多少P•多少KB，沒下載也標 **，限制內無可用圖片時也標 **。";
+"Settings.PhotoBadgeDisplayRange.Notice" = "自動下載圖片尺寸在所選範圍內時，聊天列表圖片左上角顯示徽標：已下載檔實際長邊P•實際大小KB，漸進式星號置前 **多少P•多少KB，沒下載也標 **，漸進式限制內無可用時標 **，普通圖片限制內無可用時不顯徽標。";
 
 // MARK: Regram — Telegram 13 appearance controls.
 "Settings.Tabs.Width" = "底欄寬度";

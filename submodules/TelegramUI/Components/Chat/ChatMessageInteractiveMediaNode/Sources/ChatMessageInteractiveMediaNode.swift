@@ -3362,8 +3362,8 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 }
             } else if let image = rgMedia as? TelegramMediaImage, image.video == nil, !message.flags.isSending {
                 //mycode 图片档位徽标：档位落在显示范围设置内才显示；已下载显实际长边P•实际KB，
-                //渐进式星号置前 **多少P•多少KB；没下载到可用档时渐进式显 **，
-                //当前限制内无可用图片资源时普通图也显 **。
+                //渐进式星号置前 **多少P•多少KB；渐进式限制内无可用时显 **，
+                //普通图片限制内无可用时不显徽标。
                 //发送中上面已排除，保密媒体外层已排除，这里再排除剧透/敏感遮罩下
                 var rgPhotoBadgeMasked = false
                 if !RGSimpleSettings.shared.automaticallyRevealSpoilers && message.attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) {
@@ -3391,15 +3391,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             rgBadgeText = "\(rgProgressivePrefix)\(dimension)P"
                         }
                     } else if rgIsProgressive {
+                        //mycode 渐进式没下载到可用段（含限制内无可用段）显 **；
+                        //普通图片没下载到可用档不显徽标，限制内无可用档也一样
                         rgBadgeText = "**"
-                    } else {
-                        //mycode 普通图没下载到可用档时，当前尺寸限制内无可用档也显 **；
-                        //限制内有可用档只是还没下则不显。超档开关不影响这个判定，
-                        //开关开着时限制内仍是无可用，下到超档最低档后改显实际P•KB
-                        let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
-                        if rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: false) == nil {
-                            rgBadgeText = "**"
-                        }
                     }
                     if let rgBadgeText = rgBadgeText {
                         //mycode 相册窄格防溢出：徽标宽约 14 加每字符 7.5，

@@ -2011,6 +2011,15 @@ public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId
         if case .Local = largestStatus {
             return .Local
         }
+        // mycode 不小于所选档的中间档已完整缓存也算已下载，避免状态显未下载又重复拉小档；
+        // 小于所选档的缩略图完整不算，不能挡住自动下载所选档
+        let cappedLongEdge = capped.map { max($0.representation.dimensions.width, $0.representation.dimensions.height) }
+        if photoReference.media.representations.contains(where: { representation in
+            let longEdge = max(representation.dimensions.width, representation.dimensions.height)
+            return (cappedLongEdge.map { longEdge >= $0 } ?? true) && context.account.postbox.mediaBox.completedResourcePath(representation.resource) != nil
+        }) {
+            return .Local
+        }
         // mycode 未完整时优先显示正在下载的进度（自动小档或手动大档都算）
         var fetchingProgress: Float?
         var pausedProgress: Float?
@@ -2036,7 +2045,7 @@ public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId
 }
 
 // mycode 图片档位徽标信息：已下载档长边、已下载字节数、是否渐进式。
-// dimension 为 nil 表示还没下到可用档：渐进式显 **，普通图限制内无可用档时也显 **（节点判定）。
+// dimension 为 nil 表示还没下到可用档：渐进式显 **，普通图片不显徽标。
 public struct RGPhotoDownloadedBadgeInfo: Equatable {
     public let dimension: Int?
     public let byteSize: Int64?
@@ -2064,7 +2073,7 @@ public func rgPhotoDownloadedBadgeInfoSignal(context: AccountContext, photo: Tel
             for range in ranges.ranges where range.lowerBound <= 0 {
                 prefixBytes = max(prefixBytes, range.upperBound)
             }
-            let boundaries = progressiveRepresentation.progressiveSizes.map { Int64($0) }
+            let boundaries = Array(Set(progressiveRepresentation.progressiveSizes.map { Int64($0) }.filter { $0 > 0 })).sorted() // mycode 分界点排序去重，全量大小取最大分界
             var fullByteSize = progressiveRepresentation.resource.size ?? boundaries.last
             let completedPath = context.account.postbox.mediaBox.completedResourcePath(progressiveRepresentation.resource)
             if let completedPath = completedPath, fullByteSize == nil || fullByteSize == 0 {

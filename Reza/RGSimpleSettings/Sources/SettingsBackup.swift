@@ -167,8 +167,12 @@ public struct RGSettingsBackup: Codable {
         case "summaryLLMPrompt", "translationLLMPrompt": if case let .string(v) = value { return v.utf8.count <= 16000 }; return false
         case "summaryLLMAPIFormat", "translationLLMAPIFormat": if case let .string(v) = value { return v == "openai" || v == "anthropic" }; return false
         case "summaryLLMBaseURL", "summaryLLMEndpoint", "summaryLLMModel", "translationLLMBaseURL", "translationLLMEndpoint", "translationLLMModel": if case let .string(v) = value { return v.utf8.count <= 2048 }; return false
-        case "photoProgressiveAutoDownloadMaxKB": // mycode 只要求正数上限，不设范围
-            if case let .integer(v) = value { return v > 0 }; return false
+        case "photoProgressiveAutoDownloadMaxKB": // mycode 只要求正数上限，不设业务范围；Int32 是存储类型上限，防恢复时截断
+            if case let .integer(v) = value { return v > 0 && v <= Int64(Int32.max) }; return false
+        case "photoAutoDownloadSize": // mycode 备份只认五档枚举值，防无效值进设置界面
+            if case let .string(v) = value { return RGPhotoAutoDownloadSize(rawValue: v) != nil }; return false
+        case "photoBadgeDisplayRange": // mycode 备份只认两项枚举值
+            if case let .string(v) = value { return RGPhotoBadgeDisplayRange(rawValue: v) != nil }; return false
         case "stickerSize": if case let .integer(v) = value { return (0...200).contains(v) }; return false
         case "recentStickerLimit": if case let .integer(v) = value { return (1...1000).contains(v) }; return false
         case "bottomBarLayout":
@@ -186,7 +190,7 @@ public struct RGSettingsBackup: Codable {
             if case let .string(v) = value { return (try? JSONDecoder().decode([String: RGChatPreferences].self, from: Data(v.utf8))) != nil }; return false
         case "fontImportedLatin", "fontImportedChinese":
             if case let .string(v) = value { return v.isEmpty || RGFontSelection(id: v) != nil }; return false
-        case "sttLanguage", "fontFamily", "fontChineseFamily", "downloadSpeedBoost", "defaultVideoQuality", "photoAutoDownloadSize", "photoBadgeDisplayRange", "defaultOutgoingFormatting", "chatListLines", "allChatsTitleLengthOverride", "messageDoubleTapActionOutgoing", "messageDoubleTapAction", "messageDoubleTapActionWithoutEditPermission","translationBackend", "transcriptionBackend", "customAppBadge", "nyStyle", "pinnedMessageNotifications", "mentionsAndRepliesNotifications":
+        case "sttLanguage", "fontFamily", "fontChineseFamily", "downloadSpeedBoost", "defaultVideoQuality", "defaultOutgoingFormatting", "chatListLines", "allChatsTitleLengthOverride", "messageDoubleTapActionOutgoing", "messageDoubleTapAction", "messageDoubleTapActionWithoutEditPermission","translationBackend", "transcriptionBackend", "customAppBadge", "nyStyle", "pinnedMessageNotifications", "mentionsAndRepliesNotifications":
             if case let .string(v) = value { return v.utf8.count <= 256 }; return false
         default: if case .bool = value { return true }; return false
         }

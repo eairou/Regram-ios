@@ -769,7 +769,7 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                         simplePromise.set(true)
                     }))
                 }
-            case .photoAutoDownloadSize: // mycode 自动下载图片尺寸三档
+            case .photoAutoDownloadSize: // mycode 自动下载图片尺寸五档
                 let lang = presentationData.strings.rgLanguageCode
                 for size in RGPhotoAutoDownloadSize.allCases {
                     items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoAutoDownloadSize.\(size.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
