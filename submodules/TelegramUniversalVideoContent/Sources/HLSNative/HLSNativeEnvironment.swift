@@ -71,6 +71,8 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
     private var nextWaiterId = 0
     
     var onDiskStateKnown: (() -> Void)?
+    // mycode: 任一档位磁盘区间变化时回调，节点据此刷新缓冲条的磁盘缓存区间。
+    var onRangesChanged: (() -> Void)?
     
     // True once every level's ranges status has delivered its first value.
     var isDiskStateKnown: Bool {
@@ -154,6 +156,17 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         return RangeSet(range).subtracting(ranges).ranges.reduce(Int64(0), { $0 + Int64($1.count) })
     }
     
+    // mycode: 直接查区间集合是否整段覆盖，避免逐段做集合相减；区间通常很少，线性扫够用。
+    func isOnDisk(level: Int, range: Range<Int64>) -> Bool {
+        if range.isEmpty {
+            return true
+        }
+        guard level >= 0 && level < self.levelStates.count, let ranges = self.levelStates[level].ranges else {
+            return false
+        }
+        return ranges.ranges.contains(where: { $0.lowerBound <= range.lowerBound && range.upperBound <= $0.upperBound })
+    }
+
     func load(level: Int, range: Range<Int64>, priority: HLSLoadPriority, progress: @escaping (Int64) -> Void, completion: @escaping (HLSLoadOutcome) -> Void) -> HLSCancellable {
         guard level >= 0 && level < self.levelStates.count else {
             DispatchQueue.main.async {
@@ -239,6 +252,8 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
     private func rangesUpdated(level: Int, ranges: RangeSet<Int64>) {
         let state = self.levelStates[level]
         let wasKnown = self.isDiskStateKnown
+        // mycode: 区间没变就不通知节点重算磁盘缓存区间。
+        let rgRangesChanged = state.ranges != ranges
         state.ranges = ranges
         
         // Callbacks may start or cancel loads: walk a snapshot.
@@ -259,6 +274,10 @@ final class HLSNativeEnvironment: HLSPlaybackEnvironment {
         
         if !wasKnown && self.isDiskStateKnown {
             self.onDiskStateKnown?()
+        }
+        // mycode: 磁盘区间已更新，通知节点刷新缓冲条；放在 waiter 回调之后，状态已稳定。
+        if rgRangesChanged {
+            self.onRangesChanged?()
         }
     }
 }

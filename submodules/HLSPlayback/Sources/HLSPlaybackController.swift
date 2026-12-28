@@ -448,6 +448,33 @@ self.playlists = Array(repeating: nil, count: levels.count)
         return self.buffer.forwardLength(from: self.position)
     }
     
+    // mycode: 磁盘上已缓存的时间区间，任一档位有该段（且该档 init 也在磁盘上）即算已缓存，
+    // 调度选档本来就优先用磁盘上有的。缓冲条报这个与装载窗口的并集，全缓存时满条，
+    // 部分缓存如实留空洞；原始文件完整不算，播 HLS 档位时拖动仍要拉分段。
+    public var diskCachedTimeRanges: [Range<Double>] {
+        var ranges: [Range<Double>] = []
+        for level in 0 ..< self.levels.count {
+            guard let playlist = self.playlists[level], self.environment.isOnDisk(level: level, range: playlist.initSegment) else {
+                continue
+            }
+            for segment in playlist.segments where segment.end > segment.start && self.environment.isOnDisk(level: level, range: segment.byteRange) {
+                ranges.append(segment.start ..< segment.end)
+            }
+        }
+        ranges.sort(by: { $0.lowerBound < $1.lowerBound })
+        var merged: [Range<Double>] = []
+        for range in ranges {
+            if let last = merged.last, range.lowerBound <= last.upperBound + 0.001 {
+                if range.upperBound > last.upperBound {
+                    merged[merged.count - 1] = last.lowerBound ..< range.upperBound
+                }
+            } else {
+                merged.append(range)
+            }
+        }
+        return merged
+    }
+
     // MARK: State
     
     private var maxAutoLevel: Int {

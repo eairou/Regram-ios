@@ -104,6 +104,11 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     private let controller: HLSPlaybackController
     private let playerSource: HLSNativePlayerSource
     
+    // mycode: 缓冲条上报的最近状态，磁盘区间或播放列表变化时只刷新缓冲条、不重置播放器 parts。
+    private var rgLastBufferParts: [HLSBufferedPart] = []
+    private var rgLastBufferDuration: Double?
+    private var rgDiskCachedRanges: [Range<Double>] = []
+
     private var preferredVideoQuality: UniversalVideoContentVideoQuality = .auto
     private var videoQualityStateValue: VideoQualityState?
     private let videoQualityStatePromise = Promise<VideoQualityState?>(nil)
@@ -250,7 +255,12 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
             Logger.shared.log("HLSNative", "\(fileId): \(line)")
         }
         self.playlistLoader.onPlaylist = { [weak self] level, playlist in
-            self?.controller.setPlaylist(playlist, level: level)
+            guard let self else {
+                return
+            }
+            self.controller.setPlaylist(playlist, level: level)
+            // mycode: 播放列表到齐后磁盘区间才算得全，刷新一次缓冲条。
+            self.rgRefreshDiskCachedRanges()
         }
         self.playlistLoader.onPlaylistUnavailable = { [weak self] level in
             self?.controller.setPlaylistUnavailable(level: level)
@@ -275,6 +285,10 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
             self.stats.notePlayhead(level: self.controller.level(at: position), isPlaying: self.isEffectivelyPlaying, now: CACurrentMediaTime())
             self.updateVideoQualityState()
             self.updateDownloadPriority()
+        }
+        // mycode: 磁盘区间变化（下载落盘、缓存清理）时刷新缓冲条的磁盘缓存区间。
+        self.environment.onRangesChanged = { [weak self] in
+            self?.rgRefreshDiskCachedRanges()
         }
         self.environment.onDiskStateKnown = { [weak self] in
             guard let self else {
@@ -358,20 +372,43 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         // The controller's clock is the player's (`CACurrentMediaTime`).
         self.playerSource.partsPromise.set(.single(ChunkMediaPlayerPartsState(duration: duration, content: .parts(playerParts), startNotBefore: self.controller.startNotBefore)))
         
-        if let duration, duration > 0.0 {
-            // Widened by 0.2 s each way, as the JavaScript player reported it; the scrubber reads only the ratio.
-            var ranges = RangeSet<Int64>()
-            for part in parts {
-                let lower = max(0.0, part.start - 0.2)
-                let upper = min(duration, part.end + 0.2)
-                if lower < upper {
-                    ranges.formUnion(RangeSet<Int64>(Int64(lower * 1000.0) ..< Int64(upper * 1000.0)))
-                }
-            }
-            self._bufferingStatus.set(.single((ranges, Int64(duration * 1000.0))))
-        }
+        // mycode: 记下最近状态，磁盘区间变化时可只刷新缓冲条。
+        self.rgLastBufferParts = parts
+        self.rgLastBufferDuration = duration
+        self.rgUpdateBufferingStatus()
         self.updateVideoQualityState()
         self.updateDownloadPriority()
+    }
+
+    // mycode: 重算磁盘已缓存区间并刷新缓冲条；只在磁盘区间或播放列表变化时调用，不随每帧 parts 重算。
+    private func rgRefreshDiskCachedRanges() {
+        self.rgDiskCachedRanges = self.controller.diskCachedTimeRanges
+        self.rgUpdateBufferingStatus()
+    }
+
+    // mycode: 缓冲条报装载窗口与磁盘已缓存区间的并集：全缓存满条，部分缓存如实留空洞，
+    // 不再只跟随播放头前 60 秒窗口。原始文件完整不计入，播 HLS 档位拖动仍要拉分段。
+    private func rgUpdateBufferingStatus() {
+        guard let duration = self.rgLastBufferDuration, duration > 0.0 else {
+            return
+        }
+        // Widened by 0.2 s each way, as the JavaScript player reported it; the scrubber reads only the ratio.
+        var ranges = RangeSet<Int64>()
+        for part in self.rgLastBufferParts {
+            let lower = max(0.0, part.start - 0.2)
+            let upper = min(duration, part.end + 0.2)
+            if lower < upper {
+                ranges.formUnion(RangeSet<Int64>(Int64(lower * 1000.0) ..< Int64(upper * 1000.0)))
+            }
+        }
+        for range in self.rgDiskCachedRanges {
+            let lower = max(0.0, range.lowerBound - 0.2)
+            let upper = min(duration, range.upperBound + 0.2)
+            if lower < upper {
+                ranges.formUnion(RangeSet<Int64>(Int64(lower * 1000.0) ..< Int64(upper * 1000.0)))
+            }
+        }
+        self._bufferingStatus.set(.single((ranges, Int64(duration * 1000.0))))
     }
 
     private func updateDownloadPriority() {

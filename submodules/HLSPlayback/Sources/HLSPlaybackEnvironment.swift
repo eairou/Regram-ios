@@ -49,6 +49,8 @@ public protocol HLSPlaybackEnvironment: AnyObject {
     func schedule(after delay: Double, _ action: @escaping () -> Void) -> HLSCancellable
     // The bytes of `range` of the level's quality file that are not on disk; the whole range while that is unknown.
     func missingBytes(level: Int, range: Range<Int64>) -> Int64
+    // mycode: 整段字节是否已在磁盘上，供缓冲条按磁盘缓存报区间；默认用 missingBytes 判断。
+    func isOnDisk(level: Int, range: Range<Int64>) -> Bool
     // Makes `range` of the level's quality file present on disk. `progress` reports the network bytes so far, as
     // they land; `completion` fires once, unless the load is cancelled first.
     func load(level: Int, range: Range<Int64>, priority: HLSLoadPriority, progress: @escaping (_ networkBytesSoFar: Int64) -> Void, completion: @escaping (HLSLoadOutcome) -> Void) -> HLSCancellable
@@ -56,4 +58,11 @@ public protocol HLSPlaybackEnvironment: AnyObject {
     func append(level: Int, request: HLSAppendRequest, completion: @escaping (HLSAppendOutcome) -> Void)
     // The player no longer needs these parts.
     func remove(keys: [HLSSegmentKey])
+}
+
+extension HLSPlaybackEnvironment {
+    // mycode: 默认实现，真实环境可覆写为直接查区间集合，避免逐段做集合相减。
+    public func isOnDisk(level: Int, range: Range<Int64>) -> Bool {
+        return self.missingBytes(level: level, range: range) == 0
+    }
 }
