@@ -289,12 +289,19 @@ private final class MediaPlayerScrubbingBufferingNode: ASDisplayNode {
     }
 
     func updateStatus(_ ranges: RangeSet<Int64>, _ size: Int64) {
+        //mycode 相同区间不重复布局，避免无变化时反复触发段帧过渡
+        if let currentRanges = self.ranges, currentRanges.1 == size, currentRanges.0.ranges == ranges.ranges {
+            return
+        }
         self.ranges = (ranges, size)
         /*#if DEBUG
         self.ranges = (RangeSet(0 ..< size / 2), size)
         #endif*/
         if !self.bounds.width.isZero {
-            self.updateLayout(size: self.bounds.size, transition: .animated(duration: 0.15, curve: .easeInOut))
+            //mycode 缓冲段离散更新直接到位，不做帧动画。带动画时区间拆分会让旧节点
+            //缩向第一段、新节点从零宽长出，按后退键时缓冲条右端先缩回去再回来；
+            //且每帧布局本就是 immediate，两者还会互相打架
+            self.updateLayout(size: self.bounds.size, transition: .immediate)
         }
     }
 
@@ -315,15 +322,14 @@ private final class MediaPlayerScrubbingBufferingNode: ASDisplayNode {
                 frames.append(CGRect(x: x, y: 0.0, width: width, height: size.height))
             }
         }
-        //mycode 节点池与段数对齐：多了移除，少了新建（从零宽长出来，走同一动画过渡）
+        //mycode 节点池与段数对齐：多了移除，少了新建（初始帧直接是最终帧，不从零宽长）
         while self.segmentNodes.count > frames.count {
             let node = self.segmentNodes.removeLast()
             node.removeFromSupernode()
         }
         while self.segmentNodes.count < frames.count {
             let node = self.makeSegmentNode()
-            let frame = frames[self.segmentNodes.count]
-            node.frame = CGRect(x: frame.minX, y: 0.0, width: 0.0, height: size.height)
+            node.frame = frames[self.segmentNodes.count]
             self.containerNode.addSubnode(node)
             self.segmentNodes.append(node)
         }
