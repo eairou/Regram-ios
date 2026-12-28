@@ -270,6 +270,7 @@ public class RGSimpleSettings {
         case showMediaMetadata // MARK: Regram — "Media Info" in the photo/video viewer menu
         case showGalleryThumbnailStrip // mycode 相册缩略图条开关，关掉源头切断不创建不加载
         case defaultVideoQuality // MARK: Regram
+        case photoAutoDownloadSize // mycode 自动下载图片尺寸档位
         case bottomTabStyle
         case rememberLastFolder
         case lastAccountFolders
@@ -536,6 +537,7 @@ public class RGSimpleSettings {
         Keys.showMediaMetadata.rawValue: true,
         Keys.showGalleryThumbnailStrip.rawValue: true, // mycode 默认显示，与原行为一致
         Keys.defaultVideoQuality.rawValue: RGVideoQualityPreference.automatic.rawValue,
+        Keys.photoAutoDownloadSize.rawValue: RGPhotoAutoDownloadSize.size1280.rawValue, // mycode 默认 1280 档，与原行为一致
         Keys.rememberLastFolder.rawValue: false,
         Keys.bottomTabStyle.rawValue: BottomTabStyleValues.telegram.rawValue,
         Keys.lastAccountFolders.rawValue: [:],
@@ -875,6 +877,12 @@ public class RGSimpleSettings {
     public var defaultVideoQuality: String {
         didSet { NotificationCenter.default.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
     }
+
+    // mycode 自动下载图片尺寸：服务器五档 100/320/800/1280/2560，只限制自动下载与预取
+    @UserDefault(key: Keys.photoAutoDownloadSize.rawValue)
+    public var photoAutoDownloadSize: String {
+        didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
+    }
     
     @UserDefault(key: Keys.rememberLastFolder.rawValue)
     public var rememberLastFolder: Bool
@@ -1205,6 +1213,7 @@ public class RGSimpleSettings {
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
+        if touches("photoAutoDownloadSize") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位
         if touches("mediaLoadingExperiment") { center.post(name: RGMediaLoadingPolicy.settingsChanged, object: nil) }
         if touches("automaticallyRevealSpoilers") { center.post(name: Self.spoilerSettingsDidChange, object: nil) }
         if touches("revokedMarkerStyle", "revokedMarkerText", "revokedMarkerColor", "revokedMarkerDimMessages", "antiRevoke", "antiRevokePeerIds", "antiRevokeDisabledPeerIds") { center.post(name: Self.revokedMarkerDidChange, object: nil) }

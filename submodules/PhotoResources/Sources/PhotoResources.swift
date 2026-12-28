@@ -35,6 +35,30 @@ public func largestRepresentationForPhoto(_ photo: TelegramMediaImage, maxSize: 
     return photo.representationForDisplayAtSize(maxSize)
 }
 
+// mycode 自动下载图片选档：上限内取最大档（representationForDisplayAtSize 是取不小于目标的最小档，
+// 故这里按长边不超过上限选）；渐进式图片只拉对应字节段。
+// 上限 1280 时与原 largestRepresentationForPhoto 全量行为完全一致；2560 时取高清档，没有则取不超过上限的最大档。
+public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, maxDimension: Int) -> (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)? {
+    if maxDimension >= 1280 {
+        guard let representation = largestRepresentationForPhoto(photo, maxSize: PixelDimensions(width: Int32(maxDimension), height: Int32(maxDimension))) else {
+            return nil
+        }
+        return (representation, nil)
+    }
+    if let progressiveRepresentation = progressiveImageRepresentation(photo.representations), progressiveRepresentation.progressiveSizes.count > 1 {
+        return (progressiveRepresentation, representationFetchRangeForDisplayAtSize(representation: progressiveRepresentation, dimension: maxDimension))
+    }
+    let withinLimit = photo.representations.filter { max($0.dimensions.width, $0.dimensions.height) <= Int32(maxDimension) }
+    if let representation = withinLimit.max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) {
+        return (representation, nil)
+    }
+    // mycode 没有不超过上限的档时取最小档，避免反而拉最大档
+    guard let representation = photo.representations.min(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) else {
+        return nil
+    }
+    return (representation, nil)
+}
+
 private let progressiveRangeMap: [(Int, [Int])] = [
     (100, [0]),
     (400, [3]),
@@ -1949,36 +1973,51 @@ public func internalMediaGridMessageVideo(postbox: Postbox, userLocation: MediaR
     }
 }
 
-public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId, photoReference: ImageMediaReference, displayAtSize: Int? = nil) -> Signal<MediaResourceStatus, NoError> {
-    if let largestRepresentation = largestRepresentationForPhoto(photoReference.media) {
-        if let range = representationFetchRangeForDisplayAtSize(representation: largestRepresentation, dimension: displayAtSize) {
-            return combineLatest(
-                context.fetchManager.fetchStatus(category: .image, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: largestRepresentation.resource),
-                context.engine.resources.resourceRangesStatus(resource: EngineMediaResource(largestRepresentation.resource))
-            )
-            |> map { status, rangeStatus -> MediaResourceStatus in
-                if rangeStatus.isSuperset(of: RangeSet<Int64>(range)) {
-                    return .Local
-                }
-                
-                switch status {
-                case .Local:
-                    return .Local
-                case let .Remote(progress):
-                    return .Remote(progress: progress)
-                case let .Fetching(isActive, progress):
-                    return .Fetching(isActive: isActive, progress: max(progress, 0.0))
-                case let .Paused(progress):
-                    return .Paused(progress: progress)
-                }
-            }
-            |> distinctUntilChanged
-        } else {
-            return context.fetchManager.fetchStatus(category: .image, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: largestRepresentation.resource)
-        }
-    } else {
+public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId, photoReference: ImageMediaReference, displayAtSize: Int? = nil, rgAutoDownloadMaxDimension: Int = 1280) -> Signal<MediaResourceStatus, NoError> {
+    // mycode 状态按自动下载所选档判定：所选档完整或大档完整都算已下载，
+    // 否则只下小档时徽标一直显示未下载、点开变成下载大图。默认 1280 与原行为一致。
+    guard let largestRepresentation = largestRepresentationForPhoto(photoReference.media),
+          let capped = rgAutoDownloadRepresentationForPhoto(photoReference.media, maxDimension: rgAutoDownloadMaxDimension) else {
         return .never()
     }
+    let range = capped.range ?? representationFetchRangeForDisplayAtSize(representation: largestRepresentation, dimension: displayAtSize)
+    return combineLatest(
+        context.fetchManager.fetchStatus(category: .image, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: capped.representation.resource),
+        context.fetchManager.fetchStatus(category: .image, location: .chat(messageId.peerId), locationKey: .messageId(messageId), resource: largestRepresentation.resource),
+        context.engine.resources.resourceRangesStatus(resource: EngineMediaResource(capped.representation.resource))
+    )
+    |> map { cappedStatus, largestStatus, rangeStatus -> MediaResourceStatus in
+        if let range = range, rangeStatus.isSuperset(of: RangeSet<Int64>(range)) {
+            return .Local
+        }
+        if case .Local = cappedStatus {
+            return .Local
+        }
+        if case .Local = largestStatus {
+            return .Local
+        }
+        // mycode 未完整时优先显示正在下载的进度（自动小档或手动大档都算）
+        var fetchingProgress: Float?
+        var pausedProgress: Float?
+        for status in [cappedStatus, largestStatus] {
+            switch status {
+            case let .Fetching(_, progress):
+                fetchingProgress = max(fetchingProgress ?? 0.0, max(progress, 0.0))
+            case let .Paused(progress):
+                pausedProgress = max(pausedProgress ?? 0.0, progress)
+            case .Local, .Remote:
+                break
+            }
+        }
+        if let fetchingProgress = fetchingProgress {
+            return .Fetching(isActive: true, progress: fetchingProgress)
+        }
+        if let pausedProgress = pausedProgress {
+            return .Paused(progress: pausedProgress)
+        }
+        return .Remote(progress: 0.0)
+    }
+    |> distinctUntilChanged
 }
 
 public func standaloneChatMessagePhotoInteractiveFetched(account: Account, userLocation: MediaResourceUserLocation, photoReference: ImageMediaReference) -> Signal<FetchResourceSourceType, FetchResourceError> {

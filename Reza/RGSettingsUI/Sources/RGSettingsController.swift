@@ -159,6 +159,7 @@ private enum RGOneFromManySetting: String {
 
     case nyStyle
     case defaultVideoQuality
+    case photoAutoDownloadSize // mycode 自动下载图片尺寸
     case allChatsTitleLengthOverride
 //    case allChatsFolderPositionOverride
     case translationBackend
@@ -379,6 +380,9 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .media, settingName: .mediaLoadingExperiment, value: RGSimpleSettings.shared.mediaLoadingExperiment, text: i18n("Settings.MediaLoadingExperiment", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaLoadingExperiment.Notice", lang)))
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .defaultVideoQuality, text: i18n("Settings.DefaultVideoQuality", lang), value: i18n("Settings.DefaultVideoQuality.\(RGSimpleSettings.shared.defaultVideoQuality)", lang), enabled: true))
+    // mycode 自动下载图片尺寸放媒体区，紧跟默认视频画质
+    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGSimpleSettings.shared.photoAutoDownloadSize)", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadSize.Notice", lang)))
     // MARK: Regram — "Media Info" in the photo/video viewer's menu.
     entries.append(.toggle(id: id.count, section: .media, settingName: .showMediaMetadata, value: RGSimpleSettings.shared.showMediaMetadata, text: i18n("MediaMetadata.Setting", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("MediaMetadata.Setting.Notice", lang)))
@@ -747,6 +751,15 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                     items.append(ActionSheetButtonItem(title: i18n("Settings.DefaultVideoQuality.\(preference.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
                         actionSheet?.dismissAnimated()
                         RGSimpleSettings.shared.defaultVideoQuality = preference.rawValue
+                        simplePromise.set(true)
+                    }))
+                }
+            case .photoAutoDownloadSize: // mycode 自动下载图片尺寸三档
+                let lang = presentationData.strings.rgLanguageCode
+                for size in RGPhotoAutoDownloadSize.allCases {
+                    items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoAutoDownloadSize.\(size.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
+                        actionSheet?.dismissAnimated()
+                        RGSimpleSettings.shared.photoAutoDownloadSize = size.rawValue
                         simplePromise.set(true)
                     }))
                 }

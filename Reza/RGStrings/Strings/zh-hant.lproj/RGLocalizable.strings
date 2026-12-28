@@ -308,6 +308,13 @@
 "Settings.DefaultVideoQuality.automatic" = "自動";
 "Settings.DefaultVideoQuality.highest" = "最高可用畫質";
 "Settings.DefaultVideoQuality.lowest" = "最低可用畫質";
+"Settings.PhotoAutoDownloadSize" = "自動下載圖片尺寸";
+"Settings.PhotoAutoDownloadSize.100" = "100";
+"Settings.PhotoAutoDownloadSize.320" = "320";
+"Settings.PhotoAutoDownloadSize.800" = "800";
+"Settings.PhotoAutoDownloadSize.1280" = "1280";
+"Settings.PhotoAutoDownloadSize.2560" = "2560";
+"Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表裡自動下載和預取拉取的圖片檔位，檔位越小越省流量；點開圖片仍載入大檔。100 檔在列表裡會被模糊，2560 檔只有高清傳送的圖片才有。";
 
 // MARK: Regram — Telegram 13 appearance controls.
 "Settings.Tabs.Width" = "底欄寬度";

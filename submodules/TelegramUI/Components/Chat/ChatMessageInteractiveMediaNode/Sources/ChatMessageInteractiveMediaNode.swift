@@ -1635,8 +1635,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             
                             updatedFetchControls = FetchControls(fetch: { manual in
                                 if let strongSelf = self {
-                                    if let representation = largestRepresentationForPhoto(image) {
-                                        strongSelf.fetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: representation.resource, range: representationFetchRangeForDisplayAtSize(representation: representation, dimension: nil/*isSecretMedia ? nil : 600*/), userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                    // mycode 自动下载按图片尺寸档位拉取，手动点下载仍拉最大档
+                                    let rgMaxDimension = manual ? 1280 : (RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280)
+                                    if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension) {
+                                        strongSelf.fetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
                                     }
                                 }
                             }, cancel: {
@@ -1851,8 +1853,12 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     } else {
                                         disposableSet.add(messageMediaFileInteractiveFetched(context: context, message: message, file: file, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
                                     }
-                                    if let image = media as? TelegramMediaImage, let representation = largestRepresentationForPhoto(image) {
-                                        disposableSet.add(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: representation.resource, range: representationFetchRangeForDisplayAtSize(representation: representation, dimension: nil/*isSecretMedia ? nil : 600*/), userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                    // mycode Live Photo 的图片部分同样按档位自动下载，手动仍最大档
+                                    if let image = media as? TelegramMediaImage {
+                                        let rgMaxDimension = manual ? 1280 : (RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280)
+                                        if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension) {
+                                            disposableSet.add(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: manual, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                        }
                                     }
                                     strongSelf.fetchDisposable.set(disposableSet)
                                 }
@@ -1915,7 +1921,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     }
                                 }
                             } else {
-                                updatedStatusSignal = chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil)
+                                updatedStatusSignal = chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280) // mycode 状态按所选档判定
                                 |> map { resourceStatus -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
                                     return (resourceStatus, nil)
                                 }

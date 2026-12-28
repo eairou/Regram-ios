@@ -331,6 +331,13 @@
 "Settings.DefaultVideoQuality.highest" = "最高可用画质";
 "Settings.DefaultVideoQuality.lowest" = "最低可用画质";
 "Settings.DefaultVideoQuality.original" = "原画";
+"Settings.PhotoAutoDownloadSize" = "自动下载图片尺寸";
+"Settings.PhotoAutoDownloadSize.100" = "100";
+"Settings.PhotoAutoDownloadSize.320" = "320";
+"Settings.PhotoAutoDownloadSize.800" = "800";
+"Settings.PhotoAutoDownloadSize.1280" = "1280";
+"Settings.PhotoAutoDownloadSize.2560" = "2560";
+"Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表里自动下载和预取拉取的图片档位，档位越小越省流量；点开图片仍加载大档。100 档在列表里会被模糊，2560 档只有高清发送的图片才有。";
 "Storage.DeselectAll" = "取消全选";
 "Storage.SelectAll" = "全选";
 

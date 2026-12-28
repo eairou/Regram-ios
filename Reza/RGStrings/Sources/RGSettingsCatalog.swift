@@ -154,6 +154,7 @@ public enum RGSettingsCatalog {
         .init("settings.media", "downloadSpeedBoost", "Settings.DownloadsBoost"),
         .init("settings.media", "mediaLoadingExperiment", "Settings.MediaLoadingExperiment"),
         .init("settings.media", "defaultVideoQuality", "Settings.DefaultVideoQuality"),
+        .init("settings.media", "photoAutoDownloadSize", "Settings.PhotoAutoDownloadSize"), // mycode 自动下载图片尺寸
         .init("settings.media", "showMediaMetadata", "MediaMetadata.Setting"),
         .init("settings.media", "showGalleryThumbnailStrip", "Settings.GalleryThumbnailStrip"), // mycode 相册缩略图条
         .init("settings.messageActions", "sendWithReturnKey", "Settings.SendWithReturnKey"),

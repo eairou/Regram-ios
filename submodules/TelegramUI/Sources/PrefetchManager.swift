@@ -10,11 +10,14 @@ import UniversalMediaPlayer
 import ChatMessageInteractiveMediaNode
 import ChatMessageAnimatedStickerItemNode
 import TelegramUniversalVideoContent
+import RGSimpleSettings // mycode 自动下载图片尺寸档位
 
 private final class PrefetchMediaContext {
     let fetchDisposable = MetaDisposable()
-    
-    init() {
+    let resourceId: String? // mycode 档位变化后资源不同，旧任务作废重建
+
+    init(resourceId: String? = nil) {
+        self.resourceId = resourceId
     }
 }
 
@@ -140,9 +143,15 @@ private final class PrefetchManagerInnerImpl {
                         peerType = .otherPrivate
                     }
                     var mediaResource: EngineMediaResource?
-                    
+                    var mediaRange: Range<Int64>? // mycode 渐进式图片只拉所选档位字节段
+
                     if let telegramImage = mediaItem.media.media as? TelegramMediaImage {
-                        mediaResource = (largestRepresentationForPhoto(telegramImage)?.resource).flatMap(EngineMediaResource.init)
+                        // mycode 后台预取图片按设置档位选资源
+                        let maxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+                        if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension) {
+                            mediaResource = EngineMediaResource(capped.representation.resource)
+                            mediaRange = capped.range
+                        }
                         if shouldDownloadMediaAutomatically(settings: automaticDownloadSettings, peerType: peerType, networkType: networkType, authorPeerId: nil, contactsPeerIds: [], media: .image(telegramImage)) {
                             automaticDownload = .full
                         }
@@ -167,20 +176,25 @@ private final class PrefetchManagerInnerImpl {
                     }
                     
                     validIds.insert(id)
+                    // mycode 档位变化后资源不同：作废旧任务按新档位重建
+                    if let current = self.contexts[id], current.resourceId != resource.id.stringRepresentation {
+                        current.fetchDisposable.dispose()
+                        self.contexts.removeValue(forKey: id)
+                    }
                     let context: PrefetchMediaContext
                     if let current = self.contexts[id] {
                         context = current
                     } else {
-                        context = PrefetchMediaContext()
+                        context = PrefetchMediaContext(resourceId: resource.id.stringRepresentation)
                         self.contexts[id] = context
-                        
+
                         let media = mediaItem.media.media
                         
                         let priority: FetchManagerPriority = .backgroundPrefetch(locationOrder: mediaItem.preloadIndex, localOrder: mediaItem.media.index)
                         
                         if case .full = automaticDownload {
                             if let image = media as? TelegramMediaImage {
-                                context.fetchDisposable.set(messageMediaImageInteractiveFetched(fetchManager: self.fetchManager, messageId: mediaItem.media.index.id, messageReference: MessageReference(peer: mediaItem.media.peer, author: nil, id: mediaItem.media.index.id, timestamp: mediaItem.media.index.timestamp, incoming: true, secret: false, threadId: nil), image: image, resource: resource._asResource(), userInitiated: false, priority: priority, storeToDownloadsPeerId: nil).startStrict())
+                                context.fetchDisposable.set(messageMediaImageInteractiveFetched(fetchManager: self.fetchManager, messageId: mediaItem.media.index.id, messageReference: MessageReference(peer: mediaItem.media.peer, author: nil, id: mediaItem.media.index.id, timestamp: mediaItem.media.index.timestamp, incoming: true, secret: false, threadId: nil), image: image, resource: resource._asResource(), range: mediaRange, userInitiated: false, priority: priority, storeToDownloadsPeerId: nil).startStrict()) // mycode range 为所选档位字节段
                             } else if let _ = media as? TelegramMediaWebFile {
                                 //strongSelf.fetchDisposable.set(chatMessageWebFileInteractiveFetched(account: context.account, image: image).startStrict())
                             } else if let file = media as? TelegramMediaFile {

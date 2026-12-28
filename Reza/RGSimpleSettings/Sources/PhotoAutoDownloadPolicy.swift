@@ -1,0 +1,30 @@
+// mycode 自动下载图片尺寸档位：只限制自动下载/预取拉哪一档，手动下载和全屏画廊仍拉最大档
+import Foundation
+
+public enum RGPhotoAutoDownloadSize: String, CaseIterable {
+    case size100 = "100"
+    case size320 = "320"
+    case size800 = "800"
+    case size1280 = "1280"
+    case size2560 = "2560"
+
+    // mycode 服务器五档上限（长边像素），默认 1280 与原行为一致；
+    // 2560 档只有高清发送的图片才有，没有时取不超过上限的最大档；
+    // 100 档低于绘制层 200 模糊门槛，选它列表里会被模糊处理
+    public var maxDimension: Int {
+        switch self {
+        case .size100:
+            return 100
+        case .size320:
+            return 320
+        case .size800:
+            return 800
+        case .size1280:
+            return 1280
+        case .size2560:
+            return 2560
+        }
+    }
+
+    public static let settingsChanged = Notification.Name("Regram.PhotoAutoDownloadSizeChanged")
+}

@@ -366,6 +366,13 @@ Matching is case-insensitive.";
 "Settings.DefaultVideoQuality.highest" = "Highest available";
 "Settings.DefaultVideoQuality.lowest" = "Lowest available";
 "Settings.DefaultVideoQuality.original" = "Original";
+"Settings.PhotoAutoDownloadSize" = "Auto-Download Photo Size";
+"Settings.PhotoAutoDownloadSize.100" = "100";
+"Settings.PhotoAutoDownloadSize.320" = "320";
+"Settings.PhotoAutoDownloadSize.800" = "800";
+"Settings.PhotoAutoDownloadSize.1280" = "1280";
+"Settings.PhotoAutoDownloadSize.2560" = "2560";
+"Settings.PhotoAutoDownloadSize.Notice" = "Limits which photo size automatic download and prefetch fetch in the chat list. Smaller sizes use less data; opening a photo still loads the large size. The 100 size is blurred in the list, and 2560 only exists for photos sent in high quality.";
 "Storage.DeselectAll" = "Deselect All";
 "Storage.SelectAll" = "Select All";
 
