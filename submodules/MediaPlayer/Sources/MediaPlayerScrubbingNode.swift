@@ -290,7 +290,8 @@ private final class MediaPlayerScrubbingBufferingNode: ASDisplayNode {
 
     func updateStatus(_ ranges: RangeSet<Int64>, _ size: Int64) {
         //mycode 相同区间不重复布局，避免无变化时反复触发段帧过渡
-        if let currentRanges = self.ranges, currentRanges.1 == size, currentRanges.0.ranges == ranges.ranges {
+        //mycode RangeSet 本身可比较，.ranges 视图不可比较，构建报错后改回整体比较
+        if let currentRanges = self.ranges, currentRanges.1 == size, currentRanges.0 == ranges {
             return
         }
         self.ranges = (ranges, size)
