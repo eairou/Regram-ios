@@ -54,23 +54,46 @@ git -C build-system/bazel-rules/rules_apple apply ../../patches/rules_apple-loca
   --//Telegram:disableExtensions=false --//Reza/RGAppGroupIdentifier:sandboxOnly=false \
   --//Reza/RGSimpleSettings:mediaLoadingExperimentDefault=true
 
-# mycode ci-cache 不设上限、不裁剪：之前按未压缩大小裁到 4.8GiB 是口径错了，
-# actions/cache 在 macOS runner 上存时用 zstd 压缩，GitHub 10GB 配额占的是
-# 压缩后的大小（实测未压缩 4.8GiB 存出来约 1.4GB），原始缓存不到 10GiB
-# 压缩后远低于配额，裁掉反而让下次构建多重编。构建后关 server，
-# 只打印原始大小供对照存出来的压缩大小，不删任何缓存条目。
+# mycode ci-cache 未压缩上限 25GiB，构建后保存前裁剪：
+# actions/cache 存时 zstd 压缩，GitHub 每仓库 10GB 配额占的是压缩后大小。
+# 实测未压缩 28.11GiB 压缩后 9.14GB（约三成），单份再涨过 10GB 会被整份
+# 淘汰、下次冷构建。裁到 25GiB 未压缩预计压缩后约 8.1GB，留有余量。
+# 不用 --experimental_disk_cache_gc_max_size：它要 server 空闲 5 分钟才跑，
+# CI 构建完立刻关 server，触发不了。改在关 server 后按最久未用优先删：
+# Bazel 命中缓存会刷新条目访问时间，本次构建用到的排在最后，删的只是
+# 长期没命中的旧条目，缺失部分下次重编，不影响本次产物
+# （bazel-bin 输出不在 ci-cache 里）。
 "$bazel_path" --nohome_rc shutdown || true
 python3 - <<'PYEOF'
 import os
 root = os.path.join(os.getcwd(), 'build-input', 'ci-cache')
+limit = 25 * 1024 ** 3
+files = []
 total = 0
 for dirpath, _dirnames, filenames in os.walk(root):
     for name in filenames:
+        path = os.path.join(dirpath, name)
         try:
-            total += os.stat(os.path.join(dirpath, name)).st_size
+            stat = os.stat(path)
         except OSError:
             continue
-print(f'mycode ci-cache 原始大小 {total / 1024 ** 3:.2f} GiB（未压缩，不裁剪）')
+        # mycode 最近使用时间取 atime 与 mtime 较大者，相同再按 mtime 旧的先删
+        files.append((max(stat.st_atime, stat.st_mtime), stat.st_mtime, stat.st_size, path))
+        total += stat.st_size
+print(f'mycode ci-cache 裁剪前 {total / 1024 ** 3:.2f} GiB（未压缩）')
+if total > limit:
+    files.sort()
+    removed = 0
+    for _used, _mtime, size, path in files:
+        if total <= limit:
+            break
+        try:
+            os.remove(path)
+            total -= size
+            removed += 1
+        except OSError:
+            pass
+    print(f'mycode ci-cache 裁剪后 {total / 1024 ** 3:.2f} GiB（未压缩，删 {removed} 个最久未用条目）')
 PYEOF
 
 python3 build-system/ci/package.py --ipa bazel-bin/Telegram/Reza.ipa \
