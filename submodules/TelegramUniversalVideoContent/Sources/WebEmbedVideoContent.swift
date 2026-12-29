@@ -99,7 +99,7 @@ final class WebEmbedVideoContentNode: ASDisplayNode, UniversalVideoContentNode {
         self.addSubnode(self.imageNode)
         
         if let image = webpageContent.image {
-            self.imageNode.setSignal(chatMessagePhoto(postbox: postbox, userLocation: userLocation, photoReference: .webPage(webPage: WebpageReference(webPage), media: image)))
+            self.imageNode.setSignal(chatMessagePhoto(postbox: postbox, userLocation: userLocation, photoReference: .webPage(webPage: WebpageReference(webPage), media: image), rgBypassPhotoLimit: true)) // mycode 网页视频封面不参与图片限制
             self.imageNode.imageUpdated = { [weak self] _ in
                 self?._ready.set(.single(Void()))
             }

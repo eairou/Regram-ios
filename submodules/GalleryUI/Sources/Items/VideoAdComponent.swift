@@ -119,7 +119,7 @@ final class VideoAdComponent: Component {
             if isFirstTime {
                 let signal: Signal<(TransformImageArguments) -> DrawingContext?, NoError>
                 if let photo = media as? TelegramMediaImage {
-                    signal = mediaGridMessagePhoto(account: component.context.account, userLocation: .other, photoReference: .standalone(media: photo))
+                    signal = mediaGridMessagePhoto(account: component.context.account, userLocation: .other, photoReference: .standalone(media: photo), rgBypassPhotoLimit: true) // mycode 广告图不是聊天图片，不参与图片限制
                 } else if let file = media as? TelegramMediaFile {
                     signal = mediaGridMessageVideo(postbox: component.context.account.postbox, userLocation: .other, videoReference: .standalone(media: file))
                 } else {

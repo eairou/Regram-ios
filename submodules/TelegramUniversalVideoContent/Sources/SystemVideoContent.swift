@@ -112,7 +112,7 @@ private final class SystemVideoContentNode: ASDisplayNode, UniversalVideoContent
         
         super.init()
         
-        self.imageNode.setSignal(chatMessagePhoto(postbox: postbox, userLocation: userLocation, photoReference: imageReference))
+        self.imageNode.setSignal(chatMessagePhoto(postbox: postbox, userLocation: userLocation, photoReference: imageReference, rgBypassPhotoLimit: true)) // mycode 视频封面不参与图片限制
         
         self.addSubnode(self.imageNode)
         self.addSubnode(self.playerNode)
