@@ -72,8 +72,12 @@ private func generateBlurredThumbnail(image: UIImage, adjustSaturation: Bool = f
     return thumbnailContext.generateImage()
 }
 
-private func storeImage(context: DrawingContext, mediaBox: MediaBox, resourceId: MediaResourceId, imageType: DirectMediaImageCache.ImageType) -> UIImage? {
-    let representationId: String
+// mycode 缩放缓存键：限制路径的渐进式段把段字节数编进键，同一 resource
+// 不同段同宽不再共用一份缩放图。否则兜底小段的同宽缩放图会被误认成所选段
+// 已到齐（直接 final 不再下载），切设置换段同宽也换不掉。
+// rgSizeLimit 为 Int64.max（普通档/视频封面/Story/头像）保持原键不动
+private func rgScaledRepresentationId(imageType: DirectMediaImageCache.ImageType, rgSizeLimit: Int64) -> String {
+    var representationId: String
     switch imageType {
     case .blurredThumbnail:
         representationId = "blurred32"
@@ -83,7 +87,15 @@ private func storeImage(context: DrawingContext, mediaBox: MediaBox, resourceId:
         } else {
             representationId = "shm\(width)-\(aspectRatio)"
         }
+        if rgSizeLimit < Int64.max {
+            representationId += "-rg\(rgSizeLimit)"
+        }
     }
+    return representationId
+}
+
+private func storeImage(context: DrawingContext, mediaBox: MediaBox, resourceId: MediaResourceId, imageType: DirectMediaImageCache.ImageType, rgSizeLimit: Int64 = Int64.max) -> UIImage? {
+    let representationId = rgScaledRepresentationId(imageType: imageType, rgSizeLimit: rgSizeLimit)
     let path = mediaBox.cachedRepresentationPathForId(resourceId.stringRepresentation, representationId: representationId, keepDuration: .general)
     
     if context.size.width <= 70.0 && context.size.height <= 70.0 {
@@ -313,11 +325,17 @@ public final class DirectMediaImageCache {
         public let image: UIImage?
         public let blurredImage: UIImage?
         public let loadSignal: Signal<UIImage?, NoError>?
+        // mycode 真图片专用：(图, 是否本代 final)，final 通知与设置观察者保活拆开。
+        // loadSignal 只发图、不完成（完成是终态，会连观察者一起销毁，切设置就换不了图）；
+        // 本代到齐发 (图, true)，切设置重建后新一代再发一轮 degraded/final，
+        // 同宽新图靠 final 被网格接受替换兜底图。消费方二选一订阅，不要两个都订
+        public let rgImageFinalSignal: Signal<(UIImage?, Bool), NoError>?
 
-        init(image: UIImage?, blurredImage: UIImage? = nil, loadSignal: Signal<UIImage?, NoError>?) {
+        init(image: UIImage?, blurredImage: UIImage? = nil, loadSignal: Signal<UIImage?, NoError>?, rgImageFinalSignal: Signal<(UIImage?, Bool), NoError>? = nil) {
             self.image = image
             self.blurredImage = blurredImage
             self.loadSignal = loadSignal
+            self.rgImageFinalSignal = rgImageFinalSignal
         }
     }
 
@@ -332,27 +350,19 @@ public final class DirectMediaImageCache {
         self.account = account
     }
 
-    private func getCachePath(resourceId: MediaResourceId, imageType: ImageType) -> String {
-        let representationId: String
-        switch imageType {
-        case .blurredThumbnail:
-            representationId = "blurred32"
-        case let .square(width, aspectRatio):
-            if aspectRatio == 1.0 {
-                representationId = "shm\(width)"
-            } else {
-                representationId = "shm\(width)-\(aspectRatio)"
-            }
-        }
+    private func getCachePath(resourceId: MediaResourceId, imageType: ImageType, rgSizeLimit: Int64 = Int64.max) -> String {
+        // mycode 与 storeImage 同一键规则，限制路径按段字节区分同宽缩放图
+        let representationId = rgScaledRepresentationId(imageType: imageType, rgSizeLimit: rgSizeLimit)
         return TelegramEngine(account: self.account).resources.cachedRepresentationPath(id: resourceId.stringRepresentation, representationId: representationId, keepDuration: .general)
     }
 
-    private func getLoadSignal(width: Int, aspectRatio: CGFloat, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resource: MediaResourceReference, resourceSizeLimit: Int64, rgFetchAllowed: Bool = true, rgFallbackResource: MediaResourceReference? = nil, rgFallbackSize: Int64 = Int64.max) -> Signal<UIImage?, NoError>? {
+    private func getLoadSignal(width: Int, aspectRatio: CGFloat, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resource: MediaResourceReference, resourceSizeLimit: Int64, rgFetchAllowed: Bool = true, rgFallbackResource: MediaResourceReference? = nil, rgFallbackSize: Int64 = Int64.max, rgScaledCacheSizeLimit: Int64 = Int64.max) -> Signal<UIImage?, NoError>? {
         // mycode 小于所选质量的本地候选先兜底显示，所选档下完再切换；
-        // 兜底只读本地零下载，所选档到齐后不再被兜底覆盖
+        // 兜底只读本地零下载，所选档到齐后不再被兜底覆盖。
+        // 兜底与所选各按自己的段字节存缩放缓存，同宽不互相冒充
         if let rgFallbackResource = rgFallbackResource, rgFallbackResource.resource.id != resource.resource.id || rgFallbackSize != resourceSizeLimit {
-            let rgMainSignal = self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: userContentType, resource: resource, resourceSizeLimit: resourceSizeLimit, rgFetchAllowed: rgFetchAllowed)
-            let rgFallbackSignal = self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: userContentType, resource: rgFallbackResource, resourceSizeLimit: rgFallbackSize, rgFetchAllowed: false)
+            let rgMainSignal = self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: userContentType, resource: resource, resourceSizeLimit: resourceSizeLimit, rgFetchAllowed: rgFetchAllowed, rgScaledCacheSizeLimit: rgScaledCacheSizeLimit)
+            let rgFallbackSignal = self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: userContentType, resource: rgFallbackResource, resourceSizeLimit: rgFallbackSize, rgFetchAllowed: false, rgScaledCacheSizeLimit: rgFallbackSize)
             return Signal { subscriber in
                 let rgLock = NSLock()
                 var rgMainArrived = false
@@ -424,7 +434,7 @@ public final class DirectMediaImageCache {
                         context.draw(image.cgImage!, in: imageRect)
                     }
 
-                    if let scaledImage = storeImage(context: scaledContext, mediaBox: self.account.postbox.mediaBox, resourceId: resource.resource.id, imageType: .square(width: width, aspectRatio: aspectRatio)) {
+                    if let scaledImage = storeImage(context: scaledContext, mediaBox: self.account.postbox.mediaBox, resourceId: resource.resource.id, imageType: .square(width: width, aspectRatio: aspectRatio), rgSizeLimit: rgScaledCacheSizeLimit) { // mycode 限制路径按段存缩放缓存
                         subscriber.putNext(scaledImage)
                         subscriber.putCompletion()
                     }
@@ -487,6 +497,7 @@ public final class DirectMediaImageCache {
         var rgFetchAllowed = true // mycode 限制内无可用档时只读本地，零下载
         var rgFallbackResource: MediaResourceReference? // mycode 小于所选质量的本地候选，只兜底显示
         var rgFallbackSize: Int64 = Int64.max
+        var rgIsCapped = false // mycode 是否走了限制选档，缩放缓存键按段区分只限这条路
         if let image = media as? TelegramMediaImage {
             immediateThumbnailData = image.immediateThumbnailData
             // mycode 剧透模糊态只用内嵌预览，零下载也不读本地清晰图；
@@ -505,6 +516,7 @@ public final class DirectMediaImageCache {
                 rgFetchAllowed = rgCapped.fetchAllowed
                 rgFallbackResource = rgCapped.fallbackResource
                 rgFallbackSize = rgCapped.fallbackSize
+                rgIsCapped = true
             } else if !rgBypassPhotoLimit && RGSimpleSettings.shared.photoAutoDownloadLimitEnabled {
                 // mycode 限制开且没有任何可用档：只剩内嵌预览，零下载
                 var rgBlurredImage: UIImage?
@@ -530,23 +542,28 @@ public final class DirectMediaImageCache {
             blurredImage = blurredImageValue
         }
         
+        // mycode 限制路径缩放缓存按所选段字节查：兜底小段的同宽缩放图
+        // 不再冒充所选段已到齐，所选段照常下载/读本地并同宽替换兜底图；
+        // 切设置换段同宽也查新段的键，能换。非限制路径保持原键
+        let rgSelectedCacheSizeLimit = rgIsCapped ? resource.size : Int64.max
         var resultImage: UIImage?
         for otherWidth in possibleWidths.reversed() {
             if otherWidth == width {
-                if let data = try? Data(contentsOf: URL(fileURLWithPath: self.getCachePath(resourceId: resource.resource.resource.id, imageType: .square(width: otherWidth, aspectRatio: aspectRatio)))), let image = loadImage(data: data) {
+                if let data = try? Data(contentsOf: URL(fileURLWithPath: self.getCachePath(resourceId: resource.resource.resource.id, imageType: .square(width: otherWidth, aspectRatio: aspectRatio), rgSizeLimit: rgSelectedCacheSizeLimit))), let image = loadImage(data: data) {
                     return GetMediaResult(image: image, blurredImage: blurredImage, loadSignal: nil)
                 }
             } else {
-                if let data = try? Data(contentsOf: URL(fileURLWithPath: self.getCachePath(resourceId: resource.resource.resource.id, imageType: .square(width: otherWidth, aspectRatio: aspectRatio)))), let image = loadImage(data: data) {
+                if let data = try? Data(contentsOf: URL(fileURLWithPath: self.getCachePath(resourceId: resource.resource.resource.id, imageType: .square(width: otherWidth, aspectRatio: aspectRatio), rgSizeLimit: rgSelectedCacheSizeLimit))), let image = loadImage(data: data) {
                     resultImage = image
                 }
             }
         }
 
         if resultImage == nil, let rgFallbackResource = rgFallbackResource {
-            // mycode 兜底候选已有缩放缓存就先显示它，所选档下完 loadSignal 再切换
+            // mycode 兜底候选按它自己的段字节查缩放缓存，先显示它，
+            // 所选档下完再同宽替换
             for otherWidth in possibleWidths.reversed() {
-                if let data = try? Data(contentsOf: URL(fileURLWithPath: self.getCachePath(resourceId: rgFallbackResource.resource.id, imageType: .square(width: otherWidth, aspectRatio: aspectRatio)))), let image = loadImage(data: data) {
+                if let data = try? Data(contentsOf: URL(fileURLWithPath: self.getCachePath(resourceId: rgFallbackResource.resource.id, imageType: .square(width: otherWidth, aspectRatio: aspectRatio), rgSizeLimit: rgFallbackSize))), let image = loadImage(data: data) {
                     resultImage = image
                     break
                 }
@@ -562,7 +579,7 @@ public final class DirectMediaImageCache {
             }
         }
         
-        return GetMediaResult(image: resultImage, blurredImage: blurredImage, loadSignal: self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: .image, resource: resource.resource, resourceSizeLimit: resource.size, rgFetchAllowed: rgFetchAllowed, rgFallbackResource: rgFallbackResource, rgFallbackSize: rgFallbackSize)) // mycode 只拉所选档或只读本地，兜底候选只读显示
+        return GetMediaResult(image: resultImage, blurredImage: blurredImage, loadSignal: self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: .image, resource: resource.resource, resourceSizeLimit: resource.size, rgFetchAllowed: rgFetchAllowed, rgFallbackResource: rgFallbackResource, rgFallbackSize: rgFallbackSize, rgScaledCacheSizeLimit: rgSelectedCacheSizeLimit)) // mycode 只拉所选档或只读本地，兜底候选只读显示
     }
 
     public func blurredImmediateThumbnail(media: Media) -> UIImage? {
@@ -617,16 +634,21 @@ public final class DirectMediaImageCache {
             }
             |> runOn(.concurrentDefaultQueue()))
         }
-        // mycode 真图片的 loadSignal 切图片设置立即作废旧拉取、按新设置重建；
-        // 视频文件和视频封面豁免不包装，行为保持原样。只改徽标全显不重建
+        // mycode 真图片切图片设置立即作废旧拉取、按新设置重建；
+        // 视频文件和视频封面豁免不包装，行为保持原样。只改徽标全显不重建。
+        // final 通知与观察者保活拆开：信号完成是终态且会销毁观察者，
+        // 所以这里永不 putCompletion，本代到齐发 (图, true) 表示 final，
+        // 观察者活到消费方 dispose 为止，切设置能再发新一代同宽图替换
         guard let rgResult = rgResult, media is TelegramMediaImage, !rgBypassPhotoLimit else {
             return rgResult
         }
         let rgInitialLoadSignal = rgResult.loadSignal
-        let rgWrappedLoadSignal: Signal<UIImage?, NoError> = Signal { subscriber in
+        let rgInitialImage = rgResult.image
+        let rgImageFinalSignal: Signal<(UIImage?, Bool), NoError> = Signal { subscriber in
             let rgLock = NSLock()
             var rgCurrentDisposable: Disposable?
             var rgDisposed = false
+            var rgGeneration = 0
             var rgFingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
             func rgStart(_ loadSignal: Signal<UIImage?, NoError>?, image: UIImage?) {
                 rgLock.lock()
@@ -634,20 +656,47 @@ public final class DirectMediaImageCache {
                     rgLock.unlock()
                     return
                 }
+                rgGeneration += 1
+                let rgCurrentGeneration = rgGeneration
                 let rgPreviousDisposable = rgCurrentDisposable
                 rgCurrentDisposable = nil
                 rgLock.unlock()
                 rgPreviousDisposable?.dispose()
+                var rgLastImage = image
+                if loadSignal == nil {
+                    // mycode 本代已是同宽缓存图/模糊图/无图，直接 final；
+                    // 同宽替换靠这个 final，观察者仍保活等下次切设置
+                    subscriber.putNext((image, true))
+                    return
+                }
                 if let image = image {
-                    subscriber.putNext(image)
+                    subscriber.putNext((image, false))
                 }
                 let rgDisposable = loadSignal?.start(next: { nextImage in
-                    if let nextImage = nextImage {
-                        subscriber.putNext(nextImage)
+                    guard let nextImage = nextImage else {
+                        return
+                    }
+                    rgLock.lock()
+                    let rgIsCurrent = !rgDisposed && rgGeneration == rgCurrentGeneration
+                    if rgIsCurrent {
+                        rgLastImage = nextImage
+                    }
+                    rgLock.unlock()
+                    if rgIsCurrent {
+                        subscriber.putNext((nextImage, false))
+                    }
+                }, completed: {
+                    rgLock.lock()
+                    let rgIsCurrent = !rgDisposed && rgGeneration == rgCurrentGeneration
+                    let rgFinalImage = rgLastImage
+                    rgLock.unlock()
+                    if rgIsCurrent {
+                        // mycode 内层完成只转成 final 通知，不完成外层信号
+                        subscriber.putNext((rgFinalImage, true))
                     }
                 })
                 rgLock.lock()
-                if rgDisposed {
+                if rgDisposed || rgGeneration != rgCurrentGeneration {
                     rgLock.unlock()
                     rgDisposable?.dispose()
                 } else {
@@ -655,7 +704,7 @@ public final class DirectMediaImageCache {
                     rgLock.unlock()
                 }
             }
-            rgStart(rgInitialLoadSignal, image: nil)
+            rgStart(rgInitialLoadSignal, image: rgInitialImage)
             let rgObserver = NotificationCenter.default.addObserver(forName: RGPhotoAutoDownloadSize.settingsChanged, object: nil, queue: .main) { [weak self] _ in
                 guard let self = self else {
                     return
@@ -670,7 +719,8 @@ public final class DirectMediaImageCache {
                 guard rgChanged else {
                     return
                 }
-                // mycode 按新设置重新选档：旧 loadSignal 先作废，新所选档再启动
+                // mycode 按新设置重新选档：旧一代先作废，新所选档再启动，
+                // 新图同宽也以新一代 final 发出，能换掉旧图
                 let rgNextResult = self.getImageSynchronous(message: message, userLocation: .peer(message.id.peerId), media: media, width: width, aspectRatio: 1.0, possibleWidths: possibleWidths, includeBlurred: includeBlurred, rgBypassPhotoLimit: false)
                 rgStart(rgNextResult?.loadSignal, image: rgNextResult?.image)
             }
@@ -684,7 +734,35 @@ public final class DirectMediaImageCache {
                 NotificationCenter.default.removeObserver(rgObserver)
             }
         }
-        return GetMediaResult(image: rgResult.image, blurredImage: rgResult.blurredImage, loadSignal: rgWrappedLoadSignal)
+        // mycode loadSignal 由 final 信号派生只发图：同步已返回的首图不重发，
+        // final 重复同一张图不重发，切设置同宽新图照常发。不完成，
+        // 观察者保活不依赖完成语义
+        let rgWrappedLoadSignal: Signal<UIImage?, NoError> = Signal { subscriber in
+            let rgLock = NSLock()
+            var rgLastForwardedImage: UIImage?
+            var rgSkipInitialImage = synchronous && rgInitialImage != nil
+            return rgImageFinalSignal.start(next: { rgImage, rgIsFinal in
+                guard let rgImage = rgImage else {
+                    return
+                }
+                rgLock.lock()
+                if rgSkipInitialImage {
+                    rgSkipInitialImage = false
+                    rgLastForwardedImage = rgImage
+                    rgLock.unlock()
+                    return
+                }
+                let rgIsRepeatFinal = rgIsFinal && rgLastForwardedImage === rgImage
+                if !rgIsRepeatFinal {
+                    rgLastForwardedImage = rgImage
+                }
+                rgLock.unlock()
+                if !rgIsRepeatFinal {
+                    subscriber.putNext(rgImage)
+                }
+            })
+        }
+        return GetMediaResult(image: rgResult.image, blurredImage: rgResult.blurredImage, loadSignal: rgWrappedLoadSignal, rgImageFinalSignal: rgImageFinalSignal)
     }
     
     private func getImageSynchronous(peer: PeerReference, story: EngineStoryItem, userLocation: MediaResourceUserLocation, media: Media, width: Int, aspectRatio: CGFloat, possibleWidths: [Int], includeBlurred: Bool) -> GetMediaResult? {

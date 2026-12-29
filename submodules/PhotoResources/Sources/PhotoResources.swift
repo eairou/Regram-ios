@@ -2698,15 +2698,17 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
     return combineLatest(rgProgressiveInfoSignal, rgNormalInfoSignal)
     |> map { progressiveInfo, normalInfo -> RGPhotoDownloadedBadgeInfo in
         // mycode 徽标与下载认账、状态、显示同一达标判定：达标候选优先，
-        // 达标里优先当前路线来源；没有达标的报长边最大的兜底候选实际值。
+        // 达标里优先当前路线来源；没有达标的兜底与聊天显示一致长边优先，
+        // 长边相同优先当前路线来源，再比字节，报实际显示那张的实际值。
         // 星号按实际来源：渐进式来源标 **，普通来源不标
         let rgCandidates = [progressiveInfo, normalInfo].filter { $0.dimension != nil }
         let rgMeeting = rgCandidates.filter {
             rgPhotoCandidateMeetsSelected(dimension: Int32($0.dimension ?? 0), byteSize: $0.byteSize, isProgressive: $0.isProgressive, capped: rgCapped)
         }
-        let rgPool = rgMeeting.isEmpty ? rgCandidates : rgMeeting
+        let rgIsFallback = rgMeeting.isEmpty
+        let rgPool = rgIsFallback ? rgCandidates : rgMeeting
         let rgBest = rgPool.max(by: { lhs, rhs in
-            if rgPhotoLimitEnabled {
+            if rgPhotoLimitEnabled && !rgIsFallback {
                 let lhsRoute = lhs.isProgressive == rgRouteIsProgressive
                 let rhsRoute = rhs.isProgressive == rgRouteIsProgressive
                 if lhsRoute != rhsRoute {
@@ -2715,6 +2717,13 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
             }
             if (lhs.dimension ?? 0) != (rhs.dimension ?? 0) {
                 return (lhs.dimension ?? 0) < (rhs.dimension ?? 0)
+            }
+            if rgPhotoLimitEnabled {
+                let lhsRoute = lhs.isProgressive == rgRouteIsProgressive
+                let rhsRoute = rhs.isProgressive == rgRouteIsProgressive
+                if lhsRoute != rhsRoute {
+                    return rhsRoute
+                }
             }
             return (lhs.byteSize ?? 0) < (rhs.byteSize ?? 0)
         })

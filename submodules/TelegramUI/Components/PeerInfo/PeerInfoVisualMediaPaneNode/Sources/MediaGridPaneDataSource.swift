@@ -231,7 +231,23 @@ final class MediaGridPaneDataSource: MediaGridDataSource {
             }
         }
         let rgIncludeBlurred = !rgIsVideoCover && (self.rgHasSpoiler?(message) ?? message._asMessage().attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }))
-        guard let result = self.directMediaImageCache.getImage(message: message._asMessage(), media: media._asMedia(), width: width, possibleWidths: mediaGridPanePreviewWidths, includeBlurred: rgIncludeBlurred, synchronous: false, rgBypassPhotoLimit: rgIsVideoCover), let loadSignal = result.loadSignal else {
+        guard let result = self.directMediaImageCache.getImage(message: message._asMessage(), media: media._asMedia(), width: width, possibleWidths: mediaGridPanePreviewWidths, includeBlurred: rgIncludeBlurred, synchronous: false, rgBypassPhotoLimit: rgIsVideoCover), result.loadSignal != nil || result.rgImageFinalSignal != nil else {
+            return nil
+        }
+        // mycode 真图片走 final 信号：degraded 图同宽会被 cell 拒收，
+        // 所选档/切设置的新图靠 final 同宽替换兜底图；信号不完成，
+        // 设置观察者保活。视频封面豁免没有 final 信号，保持原完成语义
+        if let rgImageFinalSignal = result.rgImageFinalSignal {
+            let disposable = (rgImageFinalSignal
+            |> deliverOnMainQueue).start(next: { image, isFinal in
+                guard let image else {
+                    return
+                }
+                completion(image, !isFinal)
+            })
+            return MediaGridPaneImageRequest(disposable: disposable)
+        }
+        guard let loadSignal = result.loadSignal else {
             return nil
         }
         var lastImage: UIImage?
