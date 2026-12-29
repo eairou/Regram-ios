@@ -422,7 +422,7 @@ public final class DirectMediaImageCache {
         return self.getProgressiveSize(mediaReference: MediaReference.story(peer: peer, id: story.id, media: file).abstract, width: width, representations: file.previewRepresentations)
     }
 
-    private func getImageSynchronous(message: Message, userLocation: MediaResourceUserLocation, media: Media, width: Int, aspectRatio: CGFloat, possibleWidths: [Int], includeBlurred: Bool) -> GetMediaResult? {
+    private func getImageSynchronous(message: Message, userLocation: MediaResourceUserLocation, media: Media, width: Int, aspectRatio: CGFloat, possibleWidths: [Int], includeBlurred: Bool, rgBypassPhotoLimit: Bool = false) -> GetMediaResult? { // mycode 视频封面豁免图片限制，保持上游拉取
         var immediateThumbnailData: Data?
         var resource: (resource: MediaResourceReference, size: Int64)?
         var rgFetchAllowed = true // mycode 限制内无可用档时只读本地，零下载
@@ -430,7 +430,7 @@ public final class DirectMediaImageCache {
             immediateThumbnailData = image.immediateThumbnailData
             // mycode 剧透模糊态只用内嵌预览，零下载也不读本地清晰图；
             // includeBlurred 由资料页网格按剧透/敏感状态传入，视频文件不走这条
-            if includeBlurred {
+            if includeBlurred && !rgBypassPhotoLimit {
                 var rgBlurredImage: UIImage?
                 if let data = immediateThumbnailData.flatMap(decodeTinyThumbnail), let loadedImage = loadImage(data: data) {
                     rgBlurredImage = generateBlurredThumbnail(image: loadedImage, adjustSaturation: true)
@@ -439,10 +439,10 @@ public final class DirectMediaImageCache {
             }
             // mycode 资料页媒体网格接入图片限制：限制开只拉所选档/段，
             // 不再按网格宽度拉渐进式段或普通档绕过上限；所选档为空零下载只读本地
-            if let rgCapped = rgProfileGridCappedResource(message: message, image: image, mediaBox: self.account.postbox.mediaBox) {
+            if !rgBypassPhotoLimit, let rgCapped = rgProfileGridCappedResource(message: message, image: image, mediaBox: self.account.postbox.mediaBox) {
                 resource = (rgCapped.resource, rgCapped.size)
                 rgFetchAllowed = rgCapped.fetchAllowed
-            } else if RGSimpleSettings.shared.photoAutoDownloadLimitEnabled {
+            } else if !rgBypassPhotoLimit && RGSimpleSettings.shared.photoAutoDownloadLimitEnabled {
                 // mycode 限制开且没有任何可用档：只剩内嵌预览，零下载
                 var rgBlurredImage: UIImage?
                 if let data = immediateThumbnailData.flatMap(decodeTinyThumbnail), let loadedImage = loadImage(data: data) {
@@ -506,9 +506,9 @@ public final class DirectMediaImageCache {
         return generateBlurredThumbnail(image: image)
     }
 
-    public func getImage(message: Message, media: Media, width: Int, possibleWidths: [Int], includeBlurred: Bool = false, synchronous: Bool) -> GetMediaResult? {
+    public func getImage(message: Message, media: Media, width: Int, possibleWidths: [Int], includeBlurred: Bool = false, synchronous: Bool, rgBypassPhotoLimit: Bool = false) -> GetMediaResult? { // mycode 视频封面豁免图片限制
         if synchronous {
-            return self.getImageSynchronous(message: message, userLocation: .peer(message.id.peerId), media: media, width: width, aspectRatio: 1.0, possibleWidths: possibleWidths, includeBlurred: includeBlurred)
+            return self.getImageSynchronous(message: message, userLocation: .peer(message.id.peerId), media: media, width: width, aspectRatio: 1.0, possibleWidths: possibleWidths, includeBlurred: includeBlurred, rgBypassPhotoLimit: rgBypassPhotoLimit)
         } else {
             var immediateThumbnailData: Data?
             if let image = media as? TelegramMediaImage {

@@ -149,6 +149,20 @@ public final class PeerInfoMediaGridPaneNode: ASDisplayNode, PeerInfoVisualMedia
         cellProvider = { [weak self] in
             return self
         }
+        // mycode 剧透/敏感判定与 cellState 同一口径，数据源据此让剧透图片零下载
+        self.dataSource.rgHasSpoiler = { [weak self] message in
+            guard let self else {
+                return message._asMessage().attributes.contains(where: { $0 is MediaSpoilerMessageAttribute })
+            }
+            var hasSpoiler = message._asMessage().attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }) && !self.revealedSpoilerMessageIds.contains(message.id) && !RGSimpleSettings.shared.automaticallyRevealSpoilers
+            if message._asMessage().isSensitiveContent(platform: "ios", contentSettings: self.context.currentContentSettings.with { $0 }) {
+                hasSpoiler = true
+            }
+            if self.hiddenMedia[message.id] != nil {
+                hasSpoiler = false
+            }
+            return hasSpoiler
+        }
 
         self.contextGestureContainerNode.addSubnode(self.hostNode)
         self.addSubnode(self.contextGestureContainerNode)

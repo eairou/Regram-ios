@@ -1033,6 +1033,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
                 layer.updateHasSpoiler(hasSpoiler: hasSpoiler)
                 
                 var selectedMedia: EngineMedia?
+                var rgIsVideoCover = false // mycode 视频封面不走图片限制，保持上游拉取
                 for media in message.effectiveMedia {
                     if let image = media as? TelegramMediaImage {
                         selectedMedia = .image(image)
@@ -1040,6 +1041,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
                     } else if let file = media as? TelegramMediaFile {
                         if let cover = file.videoCover {
                             selectedMedia = .image(cover)
+                            rgIsVideoCover = true
                         } else {
                             selectedMedia = .file(file)
                         }
@@ -1048,7 +1050,7 @@ private final class SparseItemGridBindingImpl: SparseItemGridBinding, ListShimme
                 }
 
                 if let selectedMedia = selectedMedia?._asMedia() {
-                    if let result = directMediaImageCache.getImage(message: message, media: selectedMedia, width: imageWidthSpec, possibleWidths: SparseItemGridBindingImpl.widthSpecs.1, includeBlurred: hasSpoiler, synchronous: synchronous == .full) {
+                    if let result = directMediaImageCache.getImage(message: message, media: selectedMedia, width: imageWidthSpec, possibleWidths: SparseItemGridBindingImpl.widthSpecs.1, includeBlurred: hasSpoiler, synchronous: synchronous == .full, rgBypassPhotoLimit: rgIsVideoCover) {
                         if let image = result.image {
                             layer.setContents(image)
                             switch synchronous {

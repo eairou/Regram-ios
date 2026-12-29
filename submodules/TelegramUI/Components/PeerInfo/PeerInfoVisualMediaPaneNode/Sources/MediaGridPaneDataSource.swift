@@ -80,6 +80,8 @@ final class MediaGridPaneDataSource: MediaGridDataSource {
     private var missingThumbnails = Set<EngineMessage.Id>()
 
     var onThumbnailsReady: ((IndexSet) -> Void)?
+    // mycode 剧透/敏感判定由面板注入（含已揭示和自动揭示设置），剧透图片只用内嵌预览零下载
+    var rgHasSpoiler: ((EngineMessage) -> Bool)?
 
     init(directMediaImageCache: DirectMediaImageCache) {
         self.directMediaImageCache = directMediaImageCache
@@ -218,7 +220,18 @@ final class MediaGridPaneDataSource: MediaGridDataSource {
             return nil
         }
         let width = mediaGridPanePreviewWidth(cellPointWidth: pixelSize.width / UIScreenScale)
-        guard let result = self.directMediaImageCache.getImage(message: message._asMessage(), media: media._asMedia(), width: width, possibleWidths: mediaGridPanePreviewWidths, synchronous: false), let loadSignal = result.loadSignal else {
+        // mycode 选中的图片若是视频封面，豁免图片限制保持上游拉取；真图片剧透时只用内嵌预览
+        var rgIsVideoCover = false
+        for effectiveMedia in message._asMessage().effectiveMedia {
+            if effectiveMedia is TelegramMediaImage {
+                break
+            } else if let file = effectiveMedia as? TelegramMediaFile {
+                rgIsVideoCover = file.videoCover != nil
+                break
+            }
+        }
+        let rgIncludeBlurred = !rgIsVideoCover && (self.rgHasSpoiler?(message) ?? message._asMessage().attributes.contains(where: { $0 is MediaSpoilerMessageAttribute }))
+        guard let result = self.directMediaImageCache.getImage(message: message._asMessage(), media: media._asMedia(), width: width, possibleWidths: mediaGridPanePreviewWidths, includeBlurred: rgIncludeBlurred, synchronous: false, rgBypassPhotoLimit: rgIsVideoCover), let loadSignal = result.loadSignal else {
             return nil
         }
         var lastImage: UIImage?
