@@ -273,10 +273,12 @@ public class RGSimpleSettings {
         case showMediaMetadata // MARK: Regram — "Media Info" in the photo/video viewer menu
         case showGalleryThumbnailStrip // mycode 相册缩略图条开关，关掉源头切断不创建不加载
         case defaultVideoQuality // MARK: Regram
-        case photoAutoDownloadSize // mycode 自动下载图片尺寸档位，只管非渐进式
-        case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片自动下载 KB 上限
+        case photoAutoDownloadRoute // mycode 图片下载路线，普通/渐进式二选一
+        case photoAutoDownloadLimitEnabled // mycode 图片下载限制总开关，关掉走原代码
+        case photoAutoDownloadSize // mycode 自动下载图片尺寸档位，普通路线用
+        case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片自动下载 KB 上限，渐进式路线用
         case photoAutoDownloadAllowOverLimitLowest // mycode 无限制内资源时是否下载超限最低档
-        case photoBadgeDisplayRange // mycode 图片档位徽标显示范围
+        case photoBadgeShowAll // mycode 图片档位徽标是否全显
         case bottomTabStyle
         case rememberLastFolder
         case lastAccountFolders
@@ -543,10 +545,12 @@ public class RGSimpleSettings {
         Keys.showMediaMetadata.rawValue: true,
         Keys.showGalleryThumbnailStrip.rawValue: true, // mycode 默认显示，与原行为一致
         Keys.defaultVideoQuality.rawValue: RGVideoQualityPreference.automatic.rawValue,
-        Keys.photoAutoDownloadSize.rawValue: RGPhotoAutoDownloadSize.size1280.rawValue, // mycode 默认 1280 档，只管非渐进式
-        Keys.photoProgressiveAutoDownloadMaxKB.rawValue: RGPhotoProgressiveAutoDownloadPolicy.defaultMaxKB, // mycode 渐进式默认上限 80KB
+        Keys.photoAutoDownloadRoute.rawValue: RGPhotoAutoDownloadRoute.progressive.rawValue, // mycode 默认渐进式路线
+        Keys.photoAutoDownloadLimitEnabled.rawValue: true, // mycode 默认限制开
+        Keys.photoAutoDownloadSize.rawValue: RGPhotoAutoDownloadSize.size1280.rawValue, // mycode 默认 1280 档，普通路线用
+        Keys.photoProgressiveAutoDownloadMaxKB.rawValue: RGPhotoProgressiveAutoDownloadPolicy.defaultMaxKB, // mycode 渐进式默认上限 50KB
         Keys.photoAutoDownloadAllowOverLimitLowest.rawValue: false, // mycode 默认无限制内资源不下载，绝不超档
-        Keys.photoBadgeDisplayRange.rawValue: RGPhotoBadgeDisplayRange.below1280.rawValue, // mycode 默认 1280 以下显示徽标
+        Keys.photoBadgeShowAll.rawValue: true, // mycode 默认徽标全显，方便看限制有没有作用
         Keys.rememberLastFolder.rawValue: false,
         Keys.bottomTabStyle.rawValue: BottomTabStyleValues.telegram.rawValue,
         Keys.lastAccountFolders.rawValue: [:],
@@ -887,7 +891,29 @@ public class RGSimpleSettings {
         didSet { NotificationCenter.default.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
     }
 
-    // mycode 自动下载图片尺寸：四档上限 320/800/1280/2560，只管非渐进式图片；
+    // mycode 图片下载路线：普通路线只用普通档、渐进式路线只用渐进式档；
+    // 切路线发同一变更通知，预取与节点按新路线作废旧任务重判
+    @UserDefault(key: Keys.photoAutoDownloadRoute.rawValue)
+    public var photoAutoDownloadRoute: String {
+        didSet {
+            if RGPhotoAutoDownloadRoute.normalized(oldValue) != RGPhotoAutoDownloadRoute.normalized(photoAutoDownloadRoute) {
+                NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil)
+            }
+        }
+    }
+
+    // mycode 图片下载限制总开关：关掉后尺寸档位与 KB 上限都不生效，
+    // 自动下载按改图片功能之前的原代码走；切开关发同一变更通知重判
+    @UserDefault(key: Keys.photoAutoDownloadLimitEnabled.rawValue)
+    public var photoAutoDownloadLimitEnabled: Bool {
+        didSet {
+            if oldValue != photoAutoDownloadLimitEnabled {
+                NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil)
+            }
+        }
+    }
+
+    // mycode 自动下载图片尺寸：四档上限 320/800/1280/2560，普通路线用；
     // 同值重选不发通知，存量 100 写成 320 也算同档不发，避免无谓全量重建预取
     @UserDefault(key: Keys.photoAutoDownloadSize.rawValue)
     public var photoAutoDownloadSize: String {
@@ -920,12 +946,12 @@ public class RGSimpleSettings {
         }
     }
 
-    // mycode 图片档位徽标显示范围：1280 以下 / 1280 及以上，与档位共用同一变更通知；
-    // 只影响徽标显隐，预取侧靠下载指纹过滤、不重建；同值重选不发通知
-    @UserDefault(key: Keys.photoBadgeDisplayRange.rawValue)
-    public var photoBadgeDisplayRange: String {
+    // mycode 图片档位徽标是否全显：开则每张图都显徽标，方便看限制有没有作用；
+    // 关则整条徽标订阅切断。只影响徽标，预取侧靠下载指纹过滤、不重建
+    @UserDefault(key: Keys.photoBadgeShowAll.rawValue)
+    public var photoBadgeShowAll: Bool {
         didSet {
-            if oldValue != photoBadgeDisplayRange {
+            if oldValue != photoBadgeShowAll {
                 NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil)
             }
         }
@@ -934,7 +960,7 @@ public class RGSimpleSettings {
     // mycode 自动下载指纹：只含真正决定下载资源的尺寸档/KB 上限/超档开关，不含徽标范围；
     // 预取收到共用通知时先比指纹，没变（只改徽标范围或同值）就不作废重建
     public var rgPhotoAutoDownloadFingerprint: String {
-        return "\(RGPhotoAutoDownloadSize.normalized(self.photoAutoDownloadSize).rawValue)|\(self.photoProgressiveAutoDownloadMaxKB)|\(self.photoAutoDownloadAllowOverLimitLowest)"
+        return "\(RGPhotoAutoDownloadRoute.normalized(self.photoAutoDownloadRoute).rawValue)|\(self.photoAutoDownloadLimitEnabled)|\(RGPhotoAutoDownloadSize.normalized(self.photoAutoDownloadSize).rawValue)|\(self.photoProgressiveAutoDownloadMaxKB)|\(self.photoAutoDownloadAllowOverLimitLowest)"
     }
     
     @UserDefault(key: Keys.rememberLastFolder.rawValue)
@@ -1270,7 +1296,7 @@ public class RGSimpleSettings {
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
-        if touches("photoAutoDownloadSize", "photoProgressiveAutoDownloadMaxKB", "photoAutoDownloadAllowOverLimitLowest", "photoBadgeDisplayRange") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位与徽标范围
+        if touches("photoAutoDownloadRoute", "photoAutoDownloadLimitEnabled", "photoAutoDownloadSize", "photoProgressiveAutoDownloadMaxKB", "photoAutoDownloadAllowOverLimitLowest", "photoBadgeShowAll") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位与徽标范围
         if touches("mediaLoadingExperiment") { center.post(name: RGMediaLoadingPolicy.settingsChanged, object: nil) }
         if touches("automaticallyRevealSpoilers") { center.post(name: Self.spoilerSettingsDidChange, object: nil) }
         if touches("revokedMarkerStyle", "revokedMarkerText", "revokedMarkerColor", "revokedMarkerDimMessages", "antiRevoke", "antiRevokePeerIds", "antiRevokeDisabledPeerIds") { center.post(name: Self.revokedMarkerDidChange, object: nil) }

@@ -308,6 +308,12 @@
 "Settings.DefaultVideoQuality.automatic" = "自動";
 "Settings.DefaultVideoQuality.highest" = "最高可用畫質";
 "Settings.DefaultVideoQuality.lowest" = "最低可用畫質";
+"Settings.PhotoAutoDownloadRoute" = "圖片下載路線";
+"Settings.PhotoAutoDownloadRoute.progressive" = "漸進式";
+"Settings.PhotoAutoDownloadRoute.normal" = "普通";
+"Settings.PhotoAutoDownloadRoute.Notice" = "每張圖同時有普通檔和漸進式檔。選漸進式只用漸進式檔、按 KB 上限下載；選普通只用普通檔、按尺寸檔位下載。";
+"Settings.PhotoAutoDownloadLimitEnabled" = "圖片下載限制";
+"Settings.PhotoAutoDownloadLimitEnabled.Notice" = "關掉後尺寸檔位和 KB 上限都不生效，自動下載按原來的方式拉大檔。";
 "Settings.PhotoAutoDownloadSize" = "自動下載圖片尺寸";
 "Settings.PhotoAutoDownloadSize.320" = "320";
 "Settings.PhotoAutoDownloadSize.800" = "800";
@@ -315,15 +321,13 @@
 "Settings.PhotoAutoDownloadSize.2560" = "2560";
 "Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表裡非漸進式圖片自動下載和預取拉取的檔位，檔位越小越省流量；點開圖片仍載入大檔。2560 檔只有高清傳送的圖片才有。漸進式圖片不看這個檔位，按下面的 KB 上限拉取。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB" = "漸進式圖片自動下載上限";
-"Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "漸進式圖片只下載到這個 KB 數為止，拉上限內最大的分界段。數字自己填，不設範圍，預設 80KB。";
+"Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "漸進式圖片只下載到這個 KB 數為止，拉上限內最大的分界段。數字自己填，不設範圍，預設 50KB。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "填上限數字，單位 KB。只下載上限內最大的分界段。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Invalid" = "請填正整數 KB 數，目前上限沒有改動。";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest" = "無限制內資源時下載超限最低檔";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice" = "限制內沒有可用圖片時，改下載超限後的最低檔。預設關：不下載，絕不超檔。尺寸檔位和漸進式 KB 上限都適用。";
-"Settings.PhotoBadgeDisplayRange" = "檔位徽標顯示";
-"Settings.PhotoBadgeDisplayRange.below1280" = "1280以下";
-"Settings.PhotoBadgeDisplayRange.atOrAbove1280" = "1280及以上";
-"Settings.PhotoBadgeDisplayRange.Notice" = "自動下載圖片尺寸在所選範圍內時，聊天列表圖片左上角顯示徽標：已下載檔實際長邊P•實際大小KB，漸進式星號置前 **多少P•多少KB，沒下載也標 **，漸進式限制內無可用時標 **，普通圖片限制內無可用時不顯徽標。";
+"Settings.PhotoBadgeShowAll" = "檔位徽標全顯";
+"Settings.PhotoBadgeShowAll.Notice" = "開則聊天列表每張圖左上角都顯示徽標：已下載檔實際長邊P•實際大小KB。漸進式路線星號置前 **多少P•多少KB，沒下載也標 **；普通路線不顯雙星號。";
 
 // MARK: Regram — Telegram 13 appearance controls.
 "Settings.Tabs.Width" = "底欄寬度";

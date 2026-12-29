@@ -91,6 +91,8 @@ private enum RGBoolSetting: String {
     case showMediaMetadata // MARK: Regram
     case showGalleryThumbnailStrip // mycode 相册缩略图条
     case photoAutoDownloadAllowOverLimitLowest // mycode 无限制内资源时下载超限最低档
+    case photoAutoDownloadLimitEnabled // mycode 图片下载限制总开关
+    case photoBadgeShowAll // mycode 图片档位徽标是否全显
     case showProfileId
     case showMutualContact // MARK: Regram
     case warnOnStoriesOpen
@@ -160,9 +162,9 @@ private enum RGOneFromManySetting: String {
 
     case nyStyle
     case defaultVideoQuality
-    case photoAutoDownloadSize // mycode 自动下载图片尺寸，只管非渐进式
-    case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片 KB 上限，填数字
-    case photoBadgeDisplayRange // mycode 图片档位徽标显示范围
+    case photoAutoDownloadRoute // mycode 图片下载路线，普通/渐进式二选一
+    case photoAutoDownloadSize // mycode 自动下载图片尺寸，普通路线用
+    case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片 KB 上限，填数字，渐进式路线用
     case allChatsTitleLengthOverride
 //    case allChatsFolderPositionOverride
     case translationBackend
@@ -383,17 +385,24 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .media, settingName: .mediaLoadingExperiment, value: RGSimpleSettings.shared.mediaLoadingExperiment, text: i18n("Settings.MediaLoadingExperiment", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaLoadingExperiment.Notice", lang)))
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .defaultVideoQuality, text: i18n("Settings.DefaultVideoQuality", lang), value: i18n("Settings.DefaultVideoQuality.\(RGSimpleSettings.shared.defaultVideoQuality)", lang), enabled: true))
-    // mycode 自动下载图片尺寸放媒体区，紧跟默认视频画质
-    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).rawValue)", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadSize.Notice", lang)))
-    // mycode 渐进式单独 KB 上限：点开填数字，行上标注 KB；超档开关紧跟其后
-    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveAutoDownloadMaxKB, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), value: "\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)KB", enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB.Notice", lang)))
-    entries.append(.toggle(id: id.count, section: .media, settingName: .photoAutoDownloadAllowOverLimitLowest, value: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest", lang), enabled: true))
+    // mycode 图片下载路线放媒体区紧跟默认视频画质：选普通只显示尺寸档位行，
+    // 选渐进式只显示 KB 上限行；限制总开关关掉时两种限制都不生效、走原代码
+    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadRoute, text: i18n("Settings.PhotoAutoDownloadRoute", lang), value: i18n("Settings.PhotoAutoDownloadRoute.\(RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute).rawValue)", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadRoute.Notice", lang)))
+    entries.append(.toggle(id: id.count, section: .media, settingName: .photoAutoDownloadLimitEnabled, value: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled, text: i18n("Settings.PhotoAutoDownloadLimitEnabled", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadLimitEnabled.Notice", lang)))
+    if RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) == .normal {
+        entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).rawValue)", lang), enabled: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled))
+        entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadSize.Notice", lang)))
+    } else {
+        entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveAutoDownloadMaxKB, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), value: "\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)KB", enabled: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled))
+        entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB.Notice", lang)))
+    }
+    entries.append(.toggle(id: id.count, section: .media, settingName: .photoAutoDownloadAllowOverLimitLowest, value: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest", lang), enabled: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice", lang)))
-    // mycode 档位徽标显示范围紧跟图片档位下面
-    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoBadgeDisplayRange, text: i18n("Settings.PhotoBadgeDisplayRange", lang), value: i18n("Settings.PhotoBadgeDisplayRange.\(RGSimpleSettings.shared.photoBadgeDisplayRange)", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoBadgeDisplayRange.Notice", lang)))
+    // mycode 徽标是否全显紧跟图片限制下面，全显方便看限制有没有作用
+    entries.append(.toggle(id: id.count, section: .media, settingName: .photoBadgeShowAll, value: RGSimpleSettings.shared.photoBadgeShowAll, text: i18n("Settings.PhotoBadgeShowAll", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoBadgeShowAll.Notice", lang)))
     // MARK: Regram — "Media Info" in the photo/video viewer's menu.
     entries.append(.toggle(id: id.count, section: .media, settingName: .showMediaMetadata, value: RGSimpleSettings.shared.showMediaMetadata, text: i18n("MediaMetadata.Setting", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("MediaMetadata.Setting.Notice", lang)))
@@ -578,6 +587,12 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             RGSimpleSettings.shared.showGalleryThumbnailStrip = value
         case .photoAutoDownloadAllowOverLimitLowest: // mycode 无限制内资源时下载超限最低档
             RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest = value
+            simplePromise.set(true)
+        case .photoAutoDownloadLimitEnabled: // mycode 限制总开关，关掉走原代码；切后重建行刷新子行可用状态
+            RGSimpleSettings.shared.photoAutoDownloadLimitEnabled = value
+            simplePromise.set(true)
+        case .photoBadgeShowAll: // mycode 徽标是否全显
+            RGSimpleSettings.shared.photoBadgeShowAll = value
             simplePromise.set(true)
         case .hideReactions:
             RGSimpleSettings.shared.hideReactions = value
@@ -784,7 +799,7 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                 alert.addTextField { field in
                     field.keyboardType = .numberPad
                     field.text = String(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)
-                    field.placeholder = "80"
+                    field.placeholder = "50"
                     field.autocorrectionType = .no
                 }
                 alert.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
@@ -803,12 +818,12 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                 })
                 presentAlertImpl?(alert)
                 return
-            case .photoBadgeDisplayRange: // mycode 图片档位徽标显示范围两项
+            case .photoAutoDownloadRoute: // mycode 图片下载路线两项，切后重建行只显示对应限制行
                 let lang = presentationData.strings.rgLanguageCode
-                for range in RGPhotoBadgeDisplayRange.allCases {
-                    items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoBadgeDisplayRange.\(range.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
+                for route in RGPhotoAutoDownloadRoute.allCases {
+                    items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoAutoDownloadRoute.\(route.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
                         actionSheet?.dismissAnimated()
-                        RGSimpleSettings.shared.photoBadgeDisplayRange = range.rawValue
+                        RGSimpleSettings.shared.photoAutoDownloadRoute = route.rawValue
                         simplePromise.set(true)
                     }))
                 }

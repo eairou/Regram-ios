@@ -36,24 +36,20 @@ public enum RGPhotoAutoDownloadSize: String, CaseIterable {
     public static let settingsChanged = Notification.Name("Regram.PhotoAutoDownloadSizeChanged")
 }
 
-// mycode 图片档位徽标显示范围：按自动下载档位设置分两段，默认 1280 以下显示
-public enum RGPhotoBadgeDisplayRange: String, CaseIterable {
-    case below1280 = "below1280"
-    case atOrAbove1280 = "atOrAbove1280"
+// mycode 图片下载路线：每张图同时有普通档和渐进式档，路线决定只用哪一种档。
+// 默认渐进式路线，只用渐进式档按 KB 上限；普通路线只用普通档按尺寸档位
+public enum RGPhotoAutoDownloadRoute: String, CaseIterable {
+    case progressive = "progressive"
+    case normal = "normal"
 
-    // mycode 当前档位是否落在所选显示范围；切档位或切范围都靠同一通知即时生效
-    public func shouldShow(maxDimension: Int) -> Bool {
-        switch self {
-        case .below1280:
-            return maxDimension < 1280
-        case .atOrAbove1280:
-            return maxDimension >= 1280
-        }
+    // mycode 无效存量值回默认渐进式路线，设置界面显示与实际行为一致
+    public static func normalized(_ rawValue: String) -> RGPhotoAutoDownloadRoute {
+        return RGPhotoAutoDownloadRoute(rawValue: rawValue) ?? .progressive
     }
 }
 
 // mycode 渐进式图片 KB 上限默认值；只设上限不设范围，用户填多少按多少，
 // 下载不超过上限的最大分界段
 public enum RGPhotoProgressiveAutoDownloadPolicy {
-    public static let defaultMaxKB = 80
+    public static let defaultMaxKB = 50
 }

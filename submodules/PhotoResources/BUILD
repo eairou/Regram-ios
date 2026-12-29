@@ -29,6 +29,7 @@ swift_library(
         "//submodules/ImageCompression",
         "//submodules/PassRenderer:PassRenderer",
         "//submodules/HLSPlayback:HLSPlayback",
+        "//Reza/RGSimpleSettings:RGSimpleSettings", // mycode 图片路线与限制总开关
     ],
     visibility = [
         "//visibility:public",

@@ -331,6 +331,12 @@
 "Settings.DefaultVideoQuality.highest" = "最高可用画质";
 "Settings.DefaultVideoQuality.lowest" = "最低可用画质";
 "Settings.DefaultVideoQuality.original" = "原画";
+"Settings.PhotoAutoDownloadRoute" = "图片下载路线";
+"Settings.PhotoAutoDownloadRoute.progressive" = "渐进式";
+"Settings.PhotoAutoDownloadRoute.normal" = "普通";
+"Settings.PhotoAutoDownloadRoute.Notice" = "每张图同时有普通档和渐进式档。选渐进式只用渐进式档、按 KB 上限下载；选普通只用普通档、按尺寸档位下载。";
+"Settings.PhotoAutoDownloadLimitEnabled" = "图片下载限制";
+"Settings.PhotoAutoDownloadLimitEnabled.Notice" = "关掉后尺寸档位和 KB 上限都不生效，自动下载按原来的方式拉大档。";
 "Settings.PhotoAutoDownloadSize" = "自动下载图片尺寸";
 "Settings.PhotoAutoDownloadSize.320" = "320";
 "Settings.PhotoAutoDownloadSize.800" = "800";
@@ -338,15 +344,13 @@
 "Settings.PhotoAutoDownloadSize.2560" = "2560";
 "Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表里非渐进式图片自动下载和预取拉取的档位，档位越小越省流量；点开图片仍加载大档。2560 档只有高清发送的图片才有。渐进式图片不看这个档位，按下面的 KB 上限拉取。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB" = "渐进式图片自动下载上限";
-"Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "渐进式图片只下载到这个 KB 数为止，拉上限内最大的分界段。数字自己填，不设范围，默认 80KB。";
+"Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "渐进式图片只下载到这个 KB 数为止，拉上限内最大的分界段。数字自己填，不设范围，默认 50KB。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "填上限数字，单位 KB。只下载上限内最大的分界段。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Invalid" = "请填正整数 KB 数，当前上限没有改动。";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest" = "无限制内资源时下载超限最低档";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice" = "限制内没有可用图片时，改下载超限后的最低档。默认关：不下载，绝不超档。尺寸档位和渐进式 KB 上限都适用。";
-"Settings.PhotoBadgeDisplayRange" = "档位徽标显示";
-"Settings.PhotoBadgeDisplayRange.below1280" = "1280以下";
-"Settings.PhotoBadgeDisplayRange.atOrAbove1280" = "1280及以上";
-"Settings.PhotoBadgeDisplayRange.Notice" = "自动下载图片尺寸在所选范围内时，聊天列表图片左上角显示徽标：已下载档实际长边P•实际大小KB，渐进式星号置前 **多少P•多少KB，没下载也标 **，渐进式限制内无可用时标 **，普通图片限制内无可用时不显徽标。";
+"Settings.PhotoBadgeShowAll" = "档位徽标全显";
+"Settings.PhotoBadgeShowAll.Notice" = "开则聊天列表每张图左上角都显示徽标：已下载档实际长边P•实际大小KB。渐进式路线星号置前 **多少P•多少KB，没下载也标 **；普通路线不显双星号。";
 "Storage.DeselectAll" = "取消全选";
 "Storage.SelectAll" = "全选";
 

@@ -802,16 +802,15 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         }
     }
 
-    //mycode 当前档位是否落在徽标显示范围设置内
+    //mycode 徽标是否全显开关；关时整条订阅切断，不只是隐藏
     private func rgPhotoBadgeShouldShow() -> Bool {
-        let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
-        let range = RGPhotoBadgeDisplayRange(rawValue: RGSimpleSettings.shared.photoBadgeDisplayRange) ?? .below1280
-        return range.shouldShow(maxDimension: maxDimension)
+        return RGSimpleSettings.shared.photoBadgeShowAll
     }
 
-    //mycode 影响选档的三项设置指纹；只改徽标显示范围时指纹不变，不作废下载任务
+    //mycode 影响选档的设置指纹（路线/限制总开关/档位/KB/超限开关）；
+    //只改徽标全显时指纹不变，不作废下载任务
     private func rgCurrentPhotoSettingsKey() -> String {
-        return "\(RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).rawValue)|\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)|\(RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)"
+        return RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
     }
 
     //mycode 清缓存通知：状态/徽标信号在已下载时已经完成，清缓存后不会自己发新值，
@@ -2217,9 +2216,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         }
                         if let image = media as? TelegramMediaImage, image.video == nil, !isSecretMedia {
                             rgNextPhotoBadgeImage = image
-                            let rgMaxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
-                            let rgBadgeRange = RGPhotoBadgeDisplayRange(rawValue: RGSimpleSettings.shared.photoBadgeDisplayRange) ?? .below1280
-                            if rgBadgeRange.shouldShow(maxDimension: rgMaxDimension) {
+                            if RGSimpleSettings.shared.photoBadgeShowAll {
                                 rgPhotoDimensionSignal = rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image)
                             }
                         }
