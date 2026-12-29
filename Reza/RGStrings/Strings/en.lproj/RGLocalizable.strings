@@ -375,6 +375,7 @@ Matching is case-insensitive.";
 "Settings.PhotoProgressiveAutoDownloadMaxKB" = "Progressive Photo Auto-Download Cap";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "Progressive photos download only up to this many KB, fetching the largest segment within the cap. Enter any number; there is no range limit. Default 80KB.";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "Enter the cap in KB. Only the largest segment within the cap is downloaded.";
+"Settings.PhotoProgressiveAutoDownloadMaxKB.Invalid" = "Enter a positive whole number of KB. The current cap was not changed.";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest" = "Download Lowest Size Over the Limit";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice" = "When no size fits within the limit, download the lowest size over the limit instead. Off by default: nothing is downloaded and the limit is never exceeded. Applies to both the photo size and the progressive KB cap.";
 "Settings.PhotoBadgeDisplayRange" = "Photo Size Badge";

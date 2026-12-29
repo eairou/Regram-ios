@@ -66,6 +66,7 @@ final class InChatPrefetchManager {
     private var rgRetention = RGMediaPreloadRetention<MediaId>()
     private var rgSettingsObserver: NSObjectProtocol?
     private var rgPhotoSizeObserver: NSObjectProtocol? // mycode 图片档位变化清旧预取
+    private var rgPhotoFingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint // mycode 下载指纹，只改徽标范围时不变、不重建
     
     init(context: AccountContext) {
         self.context = context
@@ -78,9 +79,13 @@ final class InChatPrefetchManager {
             self.rgDisposeAll()
             self.update()
         }
-        // mycode 图片尺寸档位变化：旧档位预取任务作废，按新档位重建
+        // mycode 图片尺寸档位变化：旧档位预取任务作废，按新档位重建；
+        // 共用通知也因只改徽标范围而发，先比下载指纹，没变就不作废重建
         self.rgPhotoSizeObserver = NotificationCenter.default.addObserver(forName: RGPhotoAutoDownloadSize.settingsChanged, object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
+            let fingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
+            guard fingerprint != self.rgPhotoFingerprint else { return }
+            self.rgPhotoFingerprint = fingerprint
             self.rgDisposeAll()
             self.update()
         }

@@ -169,7 +169,7 @@ public struct RGSettingsBackup: Codable {
         case "summaryLLMBaseURL", "summaryLLMEndpoint", "summaryLLMModel", "translationLLMBaseURL", "translationLLMEndpoint", "translationLLMModel": if case let .string(v) = value { return v.utf8.count <= 2048 }; return false
         case "photoProgressiveAutoDownloadMaxKB": // mycode 只要求正数上限，不设业务范围；Int32 是存储类型上限，防恢复时截断
             if case let .integer(v) = value { return v > 0 && v <= Int64(Int32.max) }; return false
-        case "photoAutoDownloadSize": // mycode 备份认四档枚举值，旧备份的 100 也收，读取时归一化到 320
+        case "photoAutoDownloadSize": // mycode 备份认四档枚举值，旧备份的 100 也收，恢复时归一化落盘到 320
             if case let .string(v) = value { return v == "100" || RGPhotoAutoDownloadSize(rawValue: v) != nil }; return false
         case "photoBadgeDisplayRange": // mycode 备份只认两项枚举值
             if case let .string(v) = value { return RGPhotoBadgeDisplayRange(rawValue: v) != nil }; return false

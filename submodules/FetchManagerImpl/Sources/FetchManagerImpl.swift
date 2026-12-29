@@ -375,6 +375,11 @@ private final class FetchManagerCategoryContext {
         if RGSimpleSettings.shared.mediaLoadingExperiment {
             return self.rgReconcileActiveEntries()
         }
+        // mycode 自动订阅改了暂停条目的优先级时它可能被记成队首，激活前先剔除，
+        // 否则 activateTopEntry 不看暂停会把暂停的手动下载重新拉起；剔除后下面重选队首不堵队列
+        if let topId = self.topEntryIdAndPriority?.0, self.entries[topId]?.isPaused == true {
+            self.topEntryIdAndPriority = nil
+        }
         if self.topEntryIdAndPriority == nil && !self.entries.isEmpty {
             var topEntryIdAndPriority: (FetchManagerLocationEntryId, FetchManagerPriorityKey)?
             for (id, entry) in self.entries {
@@ -971,7 +976,11 @@ public final class FetchManagerImpl: FetchManager {
                             entry.userInitiated = true
                         }
                         let wasPaused = entry.isPaused
-                        entry.isPaused = false
+                        // mycode 只有手动下载能撤销暂停：自动预取订阅同一资源时不清暂停，
+                        // 否则暂停的手动下载会被自动 fetch 恢复、且因 userInitiated 粘性恢复成全量下载
+                        if userInitiated {
+                            entry.isPaused = false
+                        }
                         if let peerId = storeToDownloadsPeerId {
                             entry.storeToDownloadsPeerId = peerId
                         }

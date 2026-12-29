@@ -317,6 +317,7 @@
 "Settings.PhotoProgressiveAutoDownloadMaxKB" = "漸進式圖片自動下載上限";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "漸進式圖片只下載到這個 KB 數為止，拉上限內最大的分界段。數字自己填，不設範圍，預設 80KB。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "填上限數字，單位 KB。只下載上限內最大的分界段。";
+"Settings.PhotoProgressiveAutoDownloadMaxKB.Invalid" = "請填正整數 KB 數，目前上限沒有改動。";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest" = "無限制內資源時下載超限最低檔";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice" = "限制內沒有可用圖片時，改下載超限後的最低檔。預設關：不下載，絕不超檔。尺寸檔位和漸進式 KB 上限都適用。";
 "Settings.PhotoBadgeDisplayRange" = "檔位徽標顯示";

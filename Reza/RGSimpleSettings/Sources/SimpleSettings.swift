@@ -90,6 +90,9 @@ public class RGSimpleSettings {
     }
     
     private func migrate() {
+        // mycode 存量 100 档归一化落盘到 320，不只靠读取时归一化；
+        // didSet 按归一化后比较，100→320 不发变更通知、不触发预取重建
+        if self.photoAutoDownloadSize == "100" { self.photoAutoDownloadSize = RGPhotoAutoDownloadSize.size320.rawValue }
         // MARK: Regram — Google/GTranslate now share one backend, including imported old settings.
         if TranslationBackend.retiredRawValues.contains(self.translationBackend) { self.translationBackend = TranslationBackend.google.rawValue }
         // MARK: Regram — a stored retired preview host would otherwise count as a custom override.
@@ -884,30 +887,54 @@ public class RGSimpleSettings {
         didSet { NotificationCenter.default.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
     }
 
-    // mycode 自动下载图片尺寸：四档上限 320/800/1280/2560，只管非渐进式图片
+    // mycode 自动下载图片尺寸：四档上限 320/800/1280/2560，只管非渐进式图片；
+    // 同值重选不发通知，存量 100 写成 320 也算同档不发，避免无谓全量重建预取
     @UserDefault(key: Keys.photoAutoDownloadSize.rawValue)
     public var photoAutoDownloadSize: String {
-        didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
+        didSet {
+            if RGPhotoAutoDownloadSize.normalized(oldValue) != RGPhotoAutoDownloadSize.normalized(photoAutoDownloadSize) {
+                NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil)
+            }
+        }
     }
 
     // mycode 渐进式图片自动下载 KB 上限：用户自定义填数字，只上限不设范围，
     // 拉不超过上限的最大分界段；与尺寸档位共用同一变更通知刷新预取与徽标
     @UserDefault(key: Keys.photoProgressiveAutoDownloadMaxKB.rawValue)
     public var photoProgressiveAutoDownloadMaxKB: Int32 {
-        didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
+        didSet { // mycode 同值重填不发通知，不全量重建预取
+            if oldValue != photoProgressiveAutoDownloadMaxKB {
+                NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil)
+            }
+        }
     }
 
     // mycode 限制内无可用资源时是否下载超限后的最低档：默认关，不下载绝不超档；
     // 开启后非渐进式取超档最低档、渐进式取超 KB 上限的最小分界段
     @UserDefault(key: Keys.photoAutoDownloadAllowOverLimitLowest.rawValue)
     public var photoAutoDownloadAllowOverLimitLowest: Bool {
-        didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
+        didSet { // mycode 同值不发通知，不全量重建预取
+            if oldValue != photoAutoDownloadAllowOverLimitLowest {
+                NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil)
+            }
+        }
     }
 
-    // mycode 图片档位徽标显示范围：1280 以下 / 1280 及以上，与档位共用同一变更通知
+    // mycode 图片档位徽标显示范围：1280 以下 / 1280 及以上，与档位共用同一变更通知；
+    // 只影响徽标显隐，预取侧靠下载指纹过滤、不重建；同值重选不发通知
     @UserDefault(key: Keys.photoBadgeDisplayRange.rawValue)
     public var photoBadgeDisplayRange: String {
-        didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }
+        didSet {
+            if oldValue != photoBadgeDisplayRange {
+                NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil)
+            }
+        }
+    }
+
+    // mycode 自动下载指纹：只含真正决定下载资源的尺寸档/KB 上限/超档开关，不含徽标范围；
+    // 预取收到共用通知时先比指纹，没变（只改徽标范围或同值）就不作废重建
+    public var rgPhotoAutoDownloadFingerprint: String {
+        return "\(RGPhotoAutoDownloadSize.normalized(self.photoAutoDownloadSize).rawValue)|\(self.photoProgressiveAutoDownloadMaxKB)|\(self.photoAutoDownloadAllowOverLimitLowest)"
     }
     
     @UserDefault(key: Keys.rememberLastFolder.rawValue)
@@ -1197,6 +1224,10 @@ public class RGSimpleSettings {
             else if key == Keys.chatListLines.rawValue { // MARK: Regram — imported removed modes cannot reappear in backups.
                 let count = (value.propertyList as? String).flatMap(ChatListLines.init(rawValue:)) ?? .two
                 storage.set(count.rawValue, forKey: key)
+            }
+            else if key == Keys.photoAutoDownloadSize.rawValue { // mycode 旧备份的 100 恢复时直接归一化落盘成 320，不留存量值
+                let size = (value.propertyList as? String).map { RGPhotoAutoDownloadSize.normalized($0) } ?? .size1280
+                storage.set(size.rawValue, forKey: key)
             }
             else { storage.set(value.propertyList, forKey: key) }
         }

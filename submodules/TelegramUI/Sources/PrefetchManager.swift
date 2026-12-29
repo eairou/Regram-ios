@@ -35,6 +35,7 @@ private final class PrefetchManagerInnerImpl {
     private var listDisposable: Disposable?
     // mycode 图片档位/KB 设置变化时作废旧后台预取，按新限制重建
     private var rgPhotoSettingsObserver: NSObjectProtocol?
+    private var rgPhotoFingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint // mycode 下载指纹，只改徽标范围时不变、不重建
     private var rgLastPreload: ([PrefetchMediaItem], MediaAutoDownloadSettings, MediaAutoDownloadNetworkType)?
     
     private var contexts: [EngineMedia.Id: PrefetchMediaContext] = [:]
@@ -107,9 +108,18 @@ private final class PrefetchManagerInnerImpl {
             self?.updateOrderedPreloadMedia(orderedPreloadMedia, automaticDownloadSettings: automaticDownloadSettings, networkType: networkType)
         })
         // mycode 尺寸档位/KB 上限/超档开关变化：旧限制的后台预取全部作废重建，
-        // 避免继续按旧上限下载；队列是主队列，通知也在主队列投递
+        // 避免继续按旧上限下载；队列是主队列，通知也在主队列投递。
+        // 共用通知也因只改徽标范围而发，先比下载指纹，没变就不作废重建
         self.rgPhotoSettingsObserver = NotificationCenter.default.addObserver(forName: RGPhotoAutoDownloadSize.settingsChanged, object: nil, queue: .main) { [weak self] _ in
-            guard let self = self, let last = self.rgLastPreload else {
+            guard let self = self else {
+                return
+            }
+            let fingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
+            guard fingerprint != self.rgPhotoFingerprint else {
+                return
+            }
+            self.rgPhotoFingerprint = fingerprint
+            guard let last = self.rgLastPreload else {
                 return
             }
             for (_, context) in self.contexts {

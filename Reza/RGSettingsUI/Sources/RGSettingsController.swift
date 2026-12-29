@@ -789,10 +789,16 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                 }
                 alert.addAction(UIAlertAction(title: presentationData.strings.Common_Cancel, style: .cancel))
                 alert.addAction(UIAlertAction(title: presentationData.strings.Common_Done, style: .default) { [weak alert] _ in
-                    // mycode 只认正整数数字，填空或非数字保持原值不动
-                    if let text = alert?.textFields?.first?.text, let value = Int32(text), value > 0 {
+                    // mycode 只认正整数数字；填空、0、非数字或超出 Int32 时保持原值并弹窗提示，不静默吞掉
+                    let text = alert?.textFields?.first?.text?.trimmingCharacters(in: .whitespaces) ?? ""
+                    if let value = Int32(text), value > 0 {
                         RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB = value
                         simplePromise.set(true)
+                    } else {
+                        let errorAlert = UIAlertController(title: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), message: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB.Invalid", lang), preferredStyle: .alert)
+                        errorAlert.addAction(UIAlertAction(title: presentationData.strings.Common_OK, style: .default))
+                        // mycode 输入弹窗先关再弹提示，延一拍等它关完，避免两个弹窗抢呈现
+                        DispatchQueue.main.async { presentAlertImpl?(errorAlert) }
                     }
                 })
                 presentAlertImpl?(alert)
