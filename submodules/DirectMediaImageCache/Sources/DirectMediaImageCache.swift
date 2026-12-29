@@ -644,7 +644,8 @@ public final class DirectMediaImageCache {
         }
         let rgInitialLoadSignal = rgResult.loadSignal
         let rgInitialImage = rgResult.image
-        let rgImageFinalSignal: Signal<(UIImage?, Bool), NoError> = Signal { subscriber in
+        // mycode 外层闭包弱捕获 self，与内层观察者弱捕获一致，避免强弱捕获冲突报错
+        let rgImageFinalSignal: Signal<(UIImage?, Bool), NoError> = Signal { [weak self] subscriber in
             let rgLock = NSLock()
             var rgCurrentDisposable: Disposable?
             var rgDisposed = false
