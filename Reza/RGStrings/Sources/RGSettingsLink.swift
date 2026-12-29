@@ -17,6 +17,8 @@ public struct RGSettingsDestination: Hashable {
         if page == "localGifts", item == "catalog" || item == "owned" { self.page = page; self.item = "balance"; return }
         if (page == "settings.appearance" && item == "liquidGlassTintPercent") || (page == "bottomBar" && item == "tint") { self.page = "bottomBar"; self.item = nil; return }
         if page == "settings.chatList", item == "disableChatSwipeOptions" { self.page = page; self.item = "chatListSwipeAction"; return }
+        // mycode 旧徽标范围链接重定向到全显开关行，旧键本身已清理
+        if page == "settings.media", item == "photoBadgeDisplayRange" { self.page = page; self.item = "photoBadgeShowAll"; return }
         if page == "startupFolder" || (page == "settings.folders" && item == "rememberLastFolder") {
             self.page = "settings.folders"; self.item = "startupFolder"; return
         }

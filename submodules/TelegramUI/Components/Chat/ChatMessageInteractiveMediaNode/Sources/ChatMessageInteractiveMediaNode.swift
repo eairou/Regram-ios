@@ -61,7 +61,8 @@ private func rgCancelPhotoInteractiveFetches(context: AccountContext, messageId:
 //mycode 列表显示信号只读缓存和内嵌预览，不自己拉最小可用档兜底：
 //自动下载开时自动入口拉所选档，显示信号靠缓存刷新，不再多下一份小档；
 //自动下载关时更不能绕过开关拉图。限制传 0 表示显示层一档都不拉。
-//长按 preview 是用户主动打开的，保留按档位限制的兜底拉取，避免预览空白
+//长按 preview 是用户主动打开的，保留按档位限制的兜底拉取，避免预览空白。
+//mycode 链接预览图同样以 TelegramMediaImage 进这条链路，纳入图片限制、不是例外，行为不变
 private func rgPhotoDisplayImageSignal(context: AccountContext, message: EngineRawMessage, image: TelegramMediaImage, synchronousLoad: Bool, highQuality: Bool, isPreview: Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
     if isPreview {
         return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgThumbnailMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgThumbnailProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgThumbnailAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
@@ -876,6 +877,11 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         if self.rgPhotoSettingsKey != nil && self.rgPhotoSettingsKey != self.rgCurrentPhotoSettingsKey() && self.rgPhotoFetchIsAutomatic {
             self.rgPhotoFetchDisposable.set(nil)
             self.rgPhotoFetchIsAutomatic = false
+        }
+        //mycode 徽标全显关掉时离屏节点也立即切断徽标订阅，不等变可见才关，
+        //开关要从源头切断整条链路；重新打开时变可见重判会补订阅
+        if !self.rgPhotoBadgeShouldShow() && self.rgPhotoDimensionSubscribed {
+            self.rgSetPhotoDimensionSignal(nil, image: nil)
         }
         if !self.visibility {
             self.rgPhotoSettingsDirty = true

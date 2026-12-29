@@ -472,6 +472,20 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
     // MARK: Regram — legacy root links open the single Pro hub; transcription has one editor.
     if page == .home { return context.sharedContext.makeRGProController(context: context) }
     if page == .transcription { return rgSTTSettingsController(context: context, focusSetting: focusSetting) }
+    // mycode 搜索/链接定位到当前路线隐藏的行时映射到路线行：
+    // 普通路线隐藏 KB 行、渐进式路线隐藏尺寸行，定位不能落空；
+    // 旧徽标范围定位映射到全显开关行
+    let rgFocusSetting: String?
+    switch focusSetting {
+    case "photoBadgeDisplayRange":
+        rgFocusSetting = "photoBadgeShowAll"
+    case "photoAutoDownloadSize" where RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) != .normal:
+        rgFocusSetting = "photoAutoDownloadRoute"
+    case "photoProgressiveAutoDownloadMaxKB" where RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) != .progressive:
+        rgFocusSetting = "photoAutoDownloadRoute"
+    default:
+        rgFocusSetting = focusSetting
+    }
 
     var presentControllerImpl: ((ViewController, ViewControllerPresentationArguments?) -> Void)?
     var presentAlertImpl: ((UIAlertController) -> Void)? // mycode KB 上限数字输入弹窗走 UIKit
@@ -1020,13 +1034,13 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
         } */
         
         if changedTab { initialScroll.cancel() }
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: initialScroll.target(in: entries, item: focusSetting), crossfadeState: changedTab, animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: initialScroll.target(in: entries, item: rgFocusSetting), crossfadeState: changedTab, animateChanges: false)
         
         return (controllerState, (listState, arguments))
     }
     
     let controller = RGSettingsListController(context: context, state: signal)
-    controller.focusSetting = focusSetting
+    controller.focusSetting = rgFocusSetting
     if usesTabs {
         let tabsState = combineLatest(context.sharedContext.presentationData, selectedPage.get())
         |> map { data, index -> (PresentationTheme, [String], Int) in

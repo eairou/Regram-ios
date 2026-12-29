@@ -93,6 +93,9 @@ public class RGSimpleSettings {
         // mycode 存量 100 档归一化落盘到 320，不只靠读取时归一化；
         // didSet 按归一化后比较，100→320 不发变更通知、不触发预取重建
         if self.photoAutoDownloadSize == "100" { self.photoAutoDownloadSize = RGPhotoAutoDownloadSize.size320.rawValue }
+        // mycode 旧徽标范围键已由全显开关取代，存量值直接清理不留残留
+        UserDefaults.standard.removeObject(forKey: "photoBadgeDisplayRange")
+        APP_GROUP_USER_DEFAULTS?.removeObject(forKey: "photoBadgeDisplayRange")
         // MARK: Regram — Google/GTranslate now share one backend, including imported old settings.
         if TranslationBackend.retiredRawValues.contains(self.translationBackend) { self.translationBackend = TranslationBackend.google.rawValue }
         // MARK: Regram — a stored retired preview host would otherwise count as a custom override.
@@ -957,10 +960,19 @@ public class RGSimpleSettings {
         }
     }
 
-    // mycode 自动下载指纹：只含真正决定下载资源的尺寸档/KB 上限/超档开关，不含徽标范围；
-    // 预取收到共用通知时先比指纹，没变（只改徽标范围或同值）就不作废重建
+    // mycode 自动下载指纹：限制关时是常量，切路线/档位/KB 都不重建；
+    // 限制开只拼当前路线参数（普通拼尺寸档、渐进式拼 KB 上限）加超档开关，
+    // 不含徽标全显。预取和信号收到共用通知时先比指纹，没变就不作废重建
     public var rgPhotoAutoDownloadFingerprint: String {
-        return "\(RGPhotoAutoDownloadRoute.normalized(self.photoAutoDownloadRoute).rawValue)|\(self.photoAutoDownloadLimitEnabled)|\(RGPhotoAutoDownloadSize.normalized(self.photoAutoDownloadSize).rawValue)|\(self.photoProgressiveAutoDownloadMaxKB)|\(self.photoAutoDownloadAllowOverLimitLowest)"
+        guard self.photoAutoDownloadLimitEnabled else {
+            return "photo-limit-off"
+        }
+        switch RGPhotoAutoDownloadRoute.normalized(self.photoAutoDownloadRoute) {
+        case .normal:
+            return "normal|\(RGPhotoAutoDownloadSize.normalized(self.photoAutoDownloadSize).rawValue)|\(self.photoAutoDownloadAllowOverLimitLowest)"
+        case .progressive:
+            return "progressive|\(self.photoProgressiveAutoDownloadMaxKB)|\(self.photoAutoDownloadAllowOverLimitLowest)"
+        }
     }
     
     @UserDefault(key: Keys.rememberLastFolder.rawValue)
@@ -1234,6 +1246,9 @@ public class RGSimpleSettings {
             values[RGBottomBarSettings.storageKey] = .dictionary(layout.storedValues)
         }
         values = RGSettingsBackup(values: values).values
+        // mycode 旧备份里的徽标范围键不恢复，顺手清掉本机存量
+        UserDefaults.standard.removeObject(forKey: "photoBadgeDisplayRange")
+        APP_GROUP_USER_DEFAULTS?.removeObject(forKey: "photoBadgeDisplayRange")
         if values["features.chatListStartupFolderMode"] == nil, case let .bool(rememberLast)? = values["rememberLastFolder"] {
             values["features.chatListStartupFolderMode"] = .string(rememberLast ? "last" : "telegram")
         }

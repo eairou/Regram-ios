@@ -148,30 +148,83 @@ public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, ma
     return nil
 }
 
-// mycode 已有不小于所选档的完整缓存时不再重复下载小档：
-// 非渐进式看任一长边不小于所选档的可用档是否整文件完整；
-// 渐进式看所选字节段是否已在本地（完整文件或部分缓存覆盖该段都算）。
-// 只查本地，不触发下载。三个自动入口下单前都先问这里
-public func rgPhotoAutoDownloadIsAlreadyCached(mediaBox: MediaBox, photo: TelegramMediaImage, capped: (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)) -> Bool {
-    if let range = capped.range {
-        // mycode 全量大小取最大分界点，不假设分界点清单已排序
-        let totalSize = rgProgressiveBoundaries(capped.representation).last ?? range.upperBound
-        return mediaBox.internal_resourceDataIsCached(id: capped.representation.resource.id, size: totalSize, in: range)
+// mycode 本地已有可用图候选：普通档整文件完整，或渐进式已缓存任一可用分界段。
+// 下载认账、状态 Local、显示兜底、徽标实际值共用这一份候选和下面的达标判定，
+// 不再各处各认各的。路线纯粹只管下载选档：无当前路线档不跨路线下载，
+// 但本地已有的另一路线图按同一达标规则认账或只作显示兜底
+private struct RGPhotoLocalCandidate {
+    let dimension: Int32
+    let byteSize: Int64?
+    let isProgressive: Bool
+}
+
+// mycode 候选是否不小于所选质量：同路线渐进式看字节段是否达到所选段，
+// 其余情况（普通同路线、跨路线）看实际长边是否不小于所选档长边。
+// 小于所选质量的候选只显示兜底，不挡下载、状态不算 Local
+private func rgPhotoCandidateMeetsSelected(dimension: Int32, byteSize: Int64?, isProgressive: Bool, capped: (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)?) -> Bool {
+    guard let capped = capped else {
+        return true
     }
-    let cappedLongEdge = max(capped.representation.dimensions.width, capped.representation.dimensions.height)
-    return photo.representations.contains(where: { representation in
-        let longEdge = max(representation.dimensions.width, representation.dimensions.height)
-        // mycode 普通路线下渐进式档完整不算已缓存，避免跨路线认账不下载
-        let routeMatches = !rgPhotoLimitEnabled || rgPhotoRoute != .normal || !representation.progressiveSizes.contains(where: { $0 > 0 })
-        return routeMatches && rgIsUsableRepresentation(representation) && longEdge >= cappedLongEdge && mediaBox.completedResourcePath(representation.resource) != nil
+    if let range = capped.range, isProgressive {
+        return (byteSize ?? 0) >= range.upperBound
+    }
+    return dimension >= max(capped.representation.dimensions.width, capped.representation.dimensions.height)
+}
+
+private func rgPhotoLocalCandidates(mediaBox: MediaBox, photo: TelegramMediaImage) -> [RGPhotoLocalCandidate] {
+    var candidates: [RGPhotoLocalCandidate] = []
+    var seenResourceIds = Set<MediaResourceId>()
+    for representation in photo.representations where rgIsUsableRepresentation(representation) {
+        let dimension = max(representation.dimensions.width, representation.dimensions.height)
+        if representation.progressiveSizes.contains(where: { $0 > 0 }) {
+            guard seenResourceIds.insert(representation.resource.id).inserted else {
+                continue
+            }
+            let boundaries = rgProgressiveBoundaries(representation)
+            let totalSize = boundaries.last ?? representation.resource.size ?? 0
+            if let completedPath = mediaBox.completedResourcePath(representation.resource) {
+                candidates.append(RGPhotoLocalCandidate(dimension: dimension, byteSize: rgLocalFileByteSize(completedPath) ?? (totalSize > 0 ? totalSize : representation.resource.size), isProgressive: true))
+            } else if let boundary = rgUsableProgressiveBoundaries(representation).last(where: { mediaBox.internal_resourceDataIsCached(id: representation.resource.id, size: totalSize, in: 0 ..< $0) }) {
+                candidates.append(RGPhotoLocalCandidate(dimension: dimension, byteSize: boundary, isProgressive: true))
+            }
+        } else if let completedPath = mediaBox.completedResourcePath(representation.resource) {
+            candidates.append(RGPhotoLocalCandidate(dimension: dimension, byteSize: rgLocalFileByteSize(completedPath) ?? representation.resource.size, isProgressive: false))
+        }
+    }
+    return candidates
+}
+
+// mycode 已有不小于所选质量的可用图在本地就不再下载：跨路线也认账，
+// 小于所选质量的本地图不挡下载。只查本地，不触发下载，自动入口下单前都先问这里
+public func rgPhotoAutoDownloadIsAlreadyCached(mediaBox: MediaBox, photo: TelegramMediaImage, capped: (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)) -> Bool {
+    return rgPhotoLocalCandidates(mediaBox: mediaBox, photo: photo).contains(where: {
+        rgPhotoCandidateMeetsSelected(dimension: $0.dimension, byteSize: $0.byteSize, isProgressive: $0.isProgressive, capped: capped)
     })
 }
 
-// mycode 是否渐进式图片：带正数分界点即是（单分界点也算），供徽标 ** 标记用，
-// 与选档、状态、显示共用同一判定
+// mycode 还没下到可用图时徽标是否标 **：只在渐进式路线且限制开时标，
+// 表示当前路线还没下载；已下到可用图时星号按实际来源，不走这里
 public func rgPhotoIsProgressive(_ photo: TelegramMediaImage) -> Bool {
-    // mycode 双星号只在渐进式路线且限制开时显，普通路线和关闭限制都不显
     return rgPhotoLimitEnabled && rgPhotoRoute == .progressive && rgProgressiveRepresentation(photo.representations) != nil
+}
+
+// mycode 图片设置变化信号：首发一次，之后下载指纹变了才再发，
+// 只改徽标全显不重建网格/缩略图信号。订阅方用 mapToSignal 重建即作废旧拉取
+private func rgPhotoSettingsRebuildSignal() -> Signal<Void, NoError> {
+    return Signal { subscriber in
+        var fingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
+        subscriber.putNext(Void())
+        let observer = NotificationCenter.default.addObserver(forName: RGPhotoAutoDownloadSize.settingsChanged, object: nil, queue: .main) { _ in
+            let nextFingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
+            if nextFingerprint != fingerprint {
+                fingerprint = nextFingerprint
+                subscriber.putNext(Void())
+            }
+        }
+        return ActionDisposable {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
 }
 
 private let progressiveRangeMap: [(Int, [Int])] = [
@@ -232,7 +285,10 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
     // 所选档为空（限制内无可用且不许超限）同样零拉取，只读本地和内嵌预览
     let rgGateEnabled = rgPhotoLimitEnabled && !rgBypassPhotoLimit
     let rgDisplayOnly = rgThumbnailMaxDimension == 0 && rgThumbnailProgressiveMaxKB == 0
-    let rgCapped = (rgGateEnabled && !rgDisplayOnly) ? rgCurrentCappedRepresentation(photoReference.media, rgThumbnailMaxDimension: rgThumbnailMaxDimension, rgThumbnailProgressiveMaxKB: rgThumbnailProgressiveMaxKB, rgThumbnailAllowOverLimitLowest: rgThumbnailAllowOverLimitLowest) : nil
+    // mycode 0,0 只表示显示层不拉取，不表示没有所选档：所选档仍按当前设置算，
+    // 取图范围要纳入所选段和已缓存可用段只读本地，否则所选段下完也显示不出
+    let rgSelected = rgGateEnabled ? rgCurrentCappedRepresentation(photoReference.media, rgThumbnailMaxDimension: rgDisplayOnly ? nil : rgThumbnailMaxDimension, rgThumbnailProgressiveMaxKB: rgDisplayOnly ? nil : rgThumbnailProgressiveMaxKB, rgThumbnailAllowOverLimitLowest: rgDisplayOnly ? nil : rgThumbnailAllowOverLimitLowest) : nil
+    let rgCapped = rgDisplayOnly ? nil : rgSelected
     // mycode 所选档拉取随显示信号存活；已有不小于所选档的完整缓存时不重复拉
     let rgCappedFetchSignal: Signal<FetchResourceSourceType, FetchResourceError>?
     if automaticFetch, let rgCapped = rgCapped, !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: mediaBox, photo: photoReference.media, capped: rgCapped) {
@@ -271,10 +327,12 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
             imageSizes.append(largestByteSize)
         }
         if rgGateEnabled {
-            // mycode 把 KB 上限所选可用段纳入取图范围，前两段模糊预览不算可用图；
-            // 已缓存的更大可用段由上面的取图范围覆盖，只读本地不额外下载
-            if let cappedRange = rgCapped?.range {
-                imageSizes.append(cappedRange.upperBound)
+            // mycode 取图范围只认可用分界段：所选段和已缓存的任一可用段都只读本地，
+            // 前两段模糊预览不算可用图。0,0 显示层也一样纳入所选段，
+            // 自动入口下完所选段画面立即刷新，不用滚走再滚回
+            imageSizes = rgUsableProgressiveBoundaries(progressiveRepresentation)
+            if let selectedRange = rgSelected?.range {
+                imageSizes.append(selectedRange.upperBound)
             }
         }
         // mycode 去重排序，取图时挑已完整的最大段；兜底保证至少有全量段可读
@@ -286,14 +344,28 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
             largestByteSize = totalByteSize
         }
         let miniThumbnailData = photoReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
-        // mycode 前两段只是模糊预览不算可用图，列表和非列表都不拿它当已下载图显示；
-        // 显示尺寸本身不大于 100 时保持上游缩略图口径
+        // mycode 前两段只是模糊预览不算可用图，受限制时网格小尺寸也不拿它当可用图；
+        // 关限制和例外保持上游缩略图口径
         let smallestDisplayableSize: Int64
-        if Int(fullRepresentationSize.width) <= 100 {
-            smallestDisplayableSize = 0
-        } else {
+        if rgGateEnabled || Int(fullRepresentationSize.width) > 100 {
             smallestDisplayableSize = rgUsableProgressiveBoundaries(progressiveRepresentation).first ?? 0
+        } else {
+            smallestDisplayableSize = 0
         }
+        // mycode 渐进式路线下本地普通可用图作跨路线候选：不小于所选档长边时认账显示，
+        // 小于时只兜底显示、不挡所选段下载。只读本地完整文件，不触发下载
+        let rgNormalCandidateSignals: [Signal<(Int32, Data?), NoError>] = rgGateEnabled ? photoReference.media.representations.filter({ rgIsUsableRepresentation($0) && !$0.progressiveSizes.contains(where: { $0 > 0 }) }).map({ representation in
+            return mediaBox.resourceData(representation.resource, option: .complete(waitUntilFetchStatus: false), attemptSynchronously: synchronousLoad)
+            |> distinctUntilChanged(isEqual: { lhs, rhs in lhs.complete == rhs.complete && lhs.size == rhs.size })
+            |> map { data -> (Int32, Data?) in
+                let dimension = max(representation.dimensions.width, representation.dimensions.height)
+                if data.complete, let loadedData = try? Data(contentsOf: URL(fileURLWithPath: data.path), options: []) {
+                    return (dimension, loadedData)
+                }
+                return (dimension, nil)
+            }
+        }) : []
+        let rgProgressiveDimension = max(progressiveRepresentation.dimensions.width, progressiveRepresentation.dimensions.height)
 
         return Signal { subscriber in
             let signals: [Signal<(Int64, Data?), NoError>] = imageSizes.map { size -> Signal<(Int64, Data?), NoError> in
@@ -303,8 +375,9 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                 }
             }
 
-            let dataDisposable = combineLatest(signals).start(next: { results in
-                // mycode 挑已完整覆盖的最大段显示；完整标志只在最大取图段已到时为真
+            let dataDisposable = combineLatest(combineLatest(signals), combineLatest(rgNormalCandidateSignals)).start(next: { results, normalResults in
+                // mycode 挑已完整覆盖的最大可用段显示；普通候选长边更大时显示普通候选，
+                // 长边相同时优先当前路线的渐进式段
                 var bestData: Data?
                 var bestSize: Int64 = 0
                 for (size, data) in results where size >= smallestDisplayableSize {
@@ -313,10 +386,26 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                         bestSize = size
                     }
                 }
-                if let bestData = bestData {
+                var rgNormalBestData: Data?
+                var rgNormalBestDimension: Int32 = 0
+                for (dimension, data) in normalResults {
+                    if let data = data, !data.isEmpty, dimension > rgNormalBestDimension {
+                        rgNormalBestData = data
+                        rgNormalBestDimension = dimension
+                    }
+                }
+                let rgNormalMeetsSelected = rgNormalBestData.map { rgPhotoCandidateMeetsSelected(dimension: rgNormalBestDimension, byteSize: Int64($0.count), isProgressive: false, capped: rgSelected) } ?? false
+                let rgProgressiveMeetsSelected = bestData != nil && rgPhotoCandidateMeetsSelected(dimension: rgProgressiveDimension, byteSize: bestSize, isProgressive: true, capped: rgSelected)
+                // mycode 达标候选优先显示：普通候选达标而渐进式段未达标时显示普通候选；
+                // 都达标优先当前路线渐进式段，都未达标挑长边大的兜底
+                if let rgNormalBestData = rgNormalBestData, bestData == nil || (rgNormalMeetsSelected && !rgProgressiveMeetsSelected) || (!rgNormalMeetsSelected && !rgProgressiveMeetsSelected && rgNormalBestDimension > rgProgressiveDimension) {
+                    subscriber.putNext(Tuple4(nil, rgNormalBestData, rgNormalMeetsSelected ? .full : .medium, rgNormalMeetsSelected))
+                } else if let bestData = bestData {
                     let isLargestSize = bestSize == imageSizes.last
-                    subscriber.putNext(Tuple4(nil, bestData, .full, isLargestSize))
-                    if isLargestSize {
+                    // mycode 小于所选段的可用段只兜底显示，质量标 medium 不冒充已达标
+                    let rgMeetsSelected = rgProgressiveMeetsSelected
+                    subscriber.putNext(Tuple4(nil, bestData, rgGateEnabled && !rgMeetsSelected ? .medium : .full, isLargestSize))
+                    if isLargestSize && !rgGateEnabled {
                         subscriber.putCompletion()
                     }
                 } else if let miniThumbnailData = miniThumbnailData {
@@ -371,28 +460,55 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                 }
                 let fetchedFullSize = fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: customUserContentType ?? .image, reference: photoReference.resourceReference(largestRepresentation.resource), statsCategory: .image)
                 
-                let anyThumbnail: [Signal<(MediaResourceData, ChatMessagePhotoQuality, Int32), NoError>]
+                let anyThumbnail: [Signal<(Data?, ChatMessagePhotoQuality, Int32, Bool), NoError>]
                 if tryAdditionalRepresentations || rgGateEnabled {
                     // mycode 受限制时一律监听各档本地完成状态（只读本地不下载）：
-                    // 所选小档下完画面立即刷新，保密图这类没开 tryAdditional 的也一样
-                    // mycode 持续监听各档完成状态（不 take(1)）：所选小档下完后
-                    // 画面立即刷新，不用滚走再滚回；带长边供下面挑最高完整档
-                    anyThumbnail = photoReference.media.representations.filter({ representation in
-                        return representation != largestRepresentation
-                    }).map({ representation -> Signal<(MediaResourceData, ChatMessagePhotoQuality, Int32), NoError> in
+                    // 所选小档下完画面立即刷新，保密图这类没开 tryAdditional 的也一样。
+                    // 普通路线下本地渐进式可用段也作跨路线候选：达标认账显示，
+                    // 小于所选档只兜底。持续监听不 take(1)，带长边和来源供下面挑最高候选
+                    var rgThumbnailSignals: [Signal<(Data?, ChatMessagePhotoQuality, Int32, Bool), NoError>] = photoReference.media.representations.filter({ representation in
+                        return representation != largestRepresentation && !(rgGateEnabled && representation.progressiveSizes.contains(where: { $0 > 0 }))
+                    }).map({ representation -> Signal<(Data?, ChatMessagePhotoQuality, Int32, Bool), NoError> in
                         return mediaBox.resourceData(representation.resource)
                         // mycode 只在完整状态或大小变化时往下发，避免下载途中反复读文件刷画面
                         |> distinctUntilChanged(isEqual: { lhs, rhs in lhs.complete == rhs.complete && lhs.size == rhs.size })
-                        |> map { data -> (MediaResourceData, ChatMessagePhotoQuality, Int32) in
+                        |> map { data -> (Data?, ChatMessagePhotoQuality, Int32, Bool) in
                             let longEdge = max(representation.dimensions.width, representation.dimensions.height)
-                            // mycode 可用即非模糊：长边大于 200 的档按可用图显示
+                            let loadedData: Data? = data.complete && data.size != 0 ? try? Data(contentsOf: URL(fileURLWithPath: data.path), options: []) : nil
+                            // mycode 可用即非模糊：长边大于 200 的档按可用图显示，达标标 full
                             if rgIsUsableRepresentation(representation) {
-                                return (data, .medium, longEdge)
+                                let rgMeetsSelected = rgGateEnabled && rgPhotoCandidateMeetsSelected(dimension: longEdge, byteSize: data.size, isProgressive: false, capped: rgSelected)
+                                return (loadedData, rgMeetsSelected ? .full : .medium, longEdge, false)
                             } else {
-                                return (data, .blurred, longEdge)
+                                return (loadedData, .blurred, longEdge, false)
                             }
                         }
                     })
+                    if rgGateEnabled, let rgProgressiveRepresentation = rgProgressiveRepresentation(photoReference.media.representations), rgIsUsableRepresentation(rgProgressiveRepresentation) {
+                        let rgBoundaries = rgUsableProgressiveBoundaries(rgProgressiveRepresentation)
+                        let rgTotalSize = rgProgressiveBoundaries(rgProgressiveRepresentation).last ?? 0
+                        let rgDimension = max(rgProgressiveRepresentation.dimensions.width, rgProgressiveRepresentation.dimensions.height)
+                        if !rgBoundaries.isEmpty, rgTotalSize > 0 {
+                            rgThumbnailSignals.append(combineLatest(rgBoundaries.map({ boundary in
+                                return mediaBox.resourceData(rgProgressiveRepresentation.resource, size: rgTotalSize, in: 0 ..< boundary, mode: .incremental, notifyAboutIncomplete: true, attemptSynchronously: synchronousLoad)
+                                |> map { (data, _) -> (Int64, Data?) in
+                                    return (boundary, data)
+                                }
+                            })) |> map { results -> (Data?, ChatMessagePhotoQuality, Int32, Bool) in
+                                var rgBestData: Data?
+                                var rgBestSize: Int64 = 0
+                                for (boundary, data) in results {
+                                    if let data = data, !data.isEmpty, boundary > rgBestSize {
+                                        rgBestData = data
+                                        rgBestSize = boundary
+                                    }
+                                }
+                                let rgMeetsSelected = rgPhotoCandidateMeetsSelected(dimension: rgDimension, byteSize: rgBestSize, isProgressive: true, capped: rgSelected)
+                                return (rgBestData, rgMeetsSelected ? .full : .medium, rgDimension, true)
+                            })
+                        }
+                    }
+                    anyThumbnail = rgThumbnailSignals
                 } else {
                     anyThumbnail = []
                 }
@@ -425,12 +541,26 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                 
                 let thumbnail = combineLatest(anyThumbnail)
                 |> mapToSignal { thumbnails -> Signal<(Data, ChatMessagePhotoQuality)?, NoError> in
-                    // mycode 挑已完整的最高可用档显示，不再拿清单里第一张小图凑数；
-                    // 没有完整可用档才退回最小缩略图/内嵌模糊预览
-                    let sortedThumbnails = thumbnails.sorted(by: { $0.2 > $1.2 })
-                    for (thumbnail, quality, longEdge) in sortedThumbnails where longEdge > 200 && thumbnail.complete {
-                        if thumbnail.size != 0, let data = try? Data(contentsOf: URL(fileURLWithPath: thumbnail.path), options: []) {
-                            return .single((data, quality))
+                    // mycode 达标候选优先显示，都达标优先当前路线普通来源，
+                    // 再比长边；没有可用候选才退回最小缩略图/内嵌模糊预览
+                    let sortedThumbnails = thumbnails.sorted(by: { lhs, rhs in
+                        // mycode 达标（full）候选优先于未达标兜底，再比长边和来源
+                        let lhsMeets = lhs.1 == .full
+                        let rhsMeets = rhs.1 == .full
+                        if lhsMeets != rhsMeets {
+                            return lhsMeets
+                        }
+                        if rgGateEnabled && lhsMeets && lhs.3 != rhs.3 {
+                            return !lhs.3
+                        }
+                        if lhs.2 != rhs.2 {
+                            return lhs.2 > rhs.2
+                        }
+                        return !lhs.3 && rhs.3
+                    })
+                    for (thumbnailData, quality, longEdge, _) in sortedThumbnails where longEdge > 200 {
+                        if let thumbnailData = thumbnailData, !thumbnailData.isEmpty {
+                            return .single((thumbnailData, quality))
                         }
                     }
                     return mainThumbnail
@@ -1265,7 +1395,16 @@ public func chatMessagePhotoInternal(photoData: Signal<Tuple4<Data?, Data?, Chat
     }
 }
 
+// mycode 置顶/引用缩略图切图片设置立即作废旧拉取、按新设置重建，
+// 不等节点复用或重进聊天；只改徽标全显不重建
 private func chatMessagePhotoThumbnailDatas(account: Account, userLocation: MediaResourceUserLocation, photoReference: ImageMediaReference, onlyFullSize: Bool = false, forceThumbnail: Bool = false) -> Signal<Tuple3<(Data, Bool)?, Data?, Bool>, NoError> {
+    return rgPhotoSettingsRebuildSignal()
+    |> mapToSignal { _ -> Signal<Tuple3<(Data, Bool)?, Data?, Bool>, NoError> in
+        return chatMessagePhotoThumbnailDatasInternal(account: account, userLocation: userLocation, photoReference: photoReference, onlyFullSize: onlyFullSize, forceThumbnail: forceThumbnail)
+    }
+}
+
+private func chatMessagePhotoThumbnailDatasInternal(account: Account, userLocation: MediaResourceUserLocation, photoReference: ImageMediaReference, onlyFullSize: Bool = false, forceThumbnail: Bool = false) -> Signal<Tuple3<(Data, Bool)?, Data?, Bool>, NoError> {
     // mycode 置顶/引用缩略图同样受限制总门管，不再无门控拉最小档加 1280 档：
     // 剧透（forceThumbnail）只用内嵌预览，零下载也不读本地清晰图；
     // 限制开只拉所选档/段，所选档为空只读本地可用图和内嵌预览；
@@ -1276,49 +1415,82 @@ private func chatMessagePhotoThumbnailDatas(account: Account, userLocation: Medi
     }
     if rgPhotoLimitEnabled {
         let rgCapped = rgCurrentCappedRepresentation(photoReference.media, rgThumbnailMaxDimension: nil, rgThumbnailProgressiveMaxKB: nil, rgThumbnailAllowOverLimitLowest: nil)
-        // mycode 本地可用图监听：所选档为空时看最高可用档/渐进式可用段，
-        // 自动或手动下完后缩略图自己刷新，全程只读本地
-        let rgWatchRepresentation: TelegramMediaImageRepresentation?
-        let rgWatchRange: Range<Int64>?
-        // mycode 已有完整可用图在本地就直接读它，不因为所选档更小而退回模糊预览
-        let rgLocalCompleteRepresentation = photoReference.media.representations.filter { rgIsUsableRepresentation($0) && account.postbox.mediaBox.completedResourcePath($0.resource) != nil }.max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) })
-        let rgCappedAlreadyCached = rgCapped.map { rgPhotoAutoDownloadIsAlreadyCached(mediaBox: account.postbox.mediaBox, photo: photoReference.media, capped: $0) } ?? true
-        if let rgLocalCompleteRepresentation = rgLocalCompleteRepresentation, rgCappedAlreadyCached {
-            rgWatchRepresentation = rgLocalCompleteRepresentation
-            rgWatchRange = nil
-        } else if let rgCapped = rgCapped {
-            rgWatchRepresentation = rgCapped.representation
-            rgWatchRange = rgCapped.range
-        } else if rgPhotoRoute == .progressive, let progressiveRepresentation = rgProgressiveRepresentation(photoReference.media.representations), let usableBoundary = rgUsableProgressiveBoundaries(progressiveRepresentation).first {
-            rgWatchRepresentation = progressiveRepresentation
-            rgWatchRange = 0 ..< usableBoundary
-        } else {
-            rgWatchRepresentation = photoReference.media.representations.filter { rgIsUsableRepresentation($0) }.max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) })
-            rgWatchRange = nil
+        // mycode 本地候选与所选档一起只读监听：达标候选认账显示且不下载，
+        // 小于所选质量的候选只兜底显示、所选档照常下载，下完自动切换。
+        // 无当前路线档不跨路线下载，只读本地候选和内嵌预览
+        var rgCandidateSignals: [Signal<(Int32, Int64, Bool, Data?), NoError>] = []
+        for representation in photoReference.media.representations where rgIsUsableRepresentation(representation) && !representation.progressiveSizes.contains(where: { $0 > 0 }) {
+            let rgDimension = max(representation.dimensions.width, representation.dimensions.height)
+            rgCandidateSignals.append(account.postbox.mediaBox.resourceData(representation.resource, option: .complete(waitUntilFetchStatus: false))
+            |> distinctUntilChanged(isEqual: { lhs, rhs in lhs.complete == rhs.complete && lhs.size == rhs.size })
+            |> map { next -> (Int32, Int64, Bool, Data?) in
+                if next.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []) {
+                    return (rgDimension, Int64(data.count), false, data)
+                }
+                return (rgDimension, 0, false, nil)
+            })
         }
-        guard let rgWatchRepresentation = rgWatchRepresentation else {
+        if let rgProgressiveRepresentation = rgProgressiveRepresentation(photoReference.media.representations), rgIsUsableRepresentation(rgProgressiveRepresentation) {
+            let rgDimension = max(rgProgressiveRepresentation.dimensions.width, rgProgressiveRepresentation.dimensions.height)
+            let rgBoundaries = rgUsableProgressiveBoundaries(rgProgressiveRepresentation)
+            let rgTotalSize = rgProgressiveBoundaries(rgProgressiveRepresentation).last ?? 0
+            if !rgBoundaries.isEmpty, rgTotalSize > 0 {
+                rgCandidateSignals.append(combineLatest(rgBoundaries.map({ boundary in
+                    return account.postbox.mediaBox.resourceData(rgProgressiveRepresentation.resource, size: rgTotalSize, in: 0 ..< boundary, mode: .incremental, notifyAboutIncomplete: true)
+                    |> map { (data, _) -> (Int64, Data?) in
+                        return (boundary, data)
+                    }
+                })) |> map { results -> (Int32, Int64, Bool, Data?) in
+                    var rgBestData: Data?
+                    var rgBestSize: Int64 = 0
+                    for (boundary, data) in results {
+                        if let data = data, !data.isEmpty, boundary > rgBestSize {
+                            rgBestData = data
+                            rgBestSize = boundary
+                        }
+                    }
+                    return (rgDimension, rgBestSize, true, rgBestData)
+                })
+            }
+        }
+        guard !rgCandidateSignals.isEmpty else {
             return .single(Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false))
         }
-        let rgDataSignal: Signal<Tuple3<(Data, Bool)?, Data?, Bool>, NoError>
-        if let rgWatchRange = rgWatchRange {
-            let rgTotalSize = rgProgressiveBoundaries(rgWatchRepresentation).last ?? rgWatchRange.upperBound
-            rgDataSignal = account.postbox.mediaBox.resourceData(rgWatchRepresentation.resource, size: rgTotalSize, in: rgWatchRange, mode: .incremental, notifyAboutIncomplete: true)
-            |> map { data, _ -> Tuple3<(Data, Bool)?, Data?, Bool> in
-                if !data.isEmpty {
-                    return Tuple(nil, data, true)
+        let rgRouteIsProgressive = rgPhotoRoute == .progressive
+        let rgDataSignal: Signal<Tuple3<(Data, Bool)?, Data?, Bool>, NoError> = combineLatest(rgCandidateSignals)
+        |> map { candidates -> Tuple3<(Data, Bool)?, Data?, Bool> in
+            var rgBest: (Int32, Int64, Bool, Data)?
+            for (dimension, byteSize, isProgressive, data) in candidates {
+                guard let data = data, !data.isEmpty else {
+                    continue
                 }
-                return Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false)
-            }
-        } else {
-            rgDataSignal = account.postbox.mediaBox.resourceData(rgWatchRepresentation.resource, option: .complete(waitUntilFetchStatus: false))
-            |> map { next -> Tuple3<(Data, Bool)?, Data?, Bool> in
-                if next.complete, let data = try? Data(contentsOf: URL(fileURLWithPath: next.path), options: []) {
-                    return Tuple(nil, data, true)
+                if let current = rgBest {
+                    // mycode 达标候选优先，再优先当前路线来源、长边和字节数
+                    let rgCurrentMeets = rgPhotoCandidateMeetsSelected(dimension: current.0, byteSize: current.1, isProgressive: current.2, capped: rgCapped)
+                    let rgCandidateMeets = rgPhotoCandidateMeetsSelected(dimension: dimension, byteSize: byteSize, isProgressive: isProgressive, capped: rgCapped)
+                    if rgCurrentMeets && !rgCandidateMeets {
+                        continue
+                    }
+                    if rgCurrentMeets == rgCandidateMeets {
+                        let rgCurrentRoute = current.2 == rgRouteIsProgressive
+                        let rgCandidateRoute = isProgressive == rgRouteIsProgressive
+                        if rgCurrentRoute && !rgCandidateRoute {
+                            continue
+                        }
+                        if rgCurrentRoute == rgCandidateRoute && (dimension < current.0 || (dimension == current.0 && byteSize <= current.1)) {
+                            continue
+                        }
+                    }
                 }
-                return Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false)
+                rgBest = (dimension, byteSize, isProgressive, data)
             }
+            if let rgBest = rgBest {
+                let rgMeetsSelected = rgPhotoCandidateMeetsSelected(dimension: rgBest.0, byteSize: rgBest.1, isProgressive: rgBest.2, capped: rgCapped)
+                return Tuple(nil, rgBest.3, rgMeetsSelected)
+            }
+            return Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false)
         }
-        // mycode 只拉所选档/段，已有不小于所选档的完整缓存时不重复拉
+        // mycode 只拉所选档/段，已有达标本地候选时不重复拉
         if let rgCapped = rgCapped, !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: account.postbox.mediaBox, photo: photoReference.media, capped: rgCapped) {
             let rgFetchSignal = fetchedMediaResource(mediaBox: account.postbox.mediaBox, userLocation: userLocation, userContentType: .image, reference: photoReference.resourceReference(rgCapped.representation.resource), range: rgCapped.range.map { ($0, .default) }, statsCategory: .image)
             return Signal { subscriber in
@@ -1907,7 +2079,19 @@ public func avatarGalleryThumbnailPhoto(account: Account, representations: [Imag
     }
 }
 
+// mycode 网格/聊天列表/搜索缩略图切图片设置立即作废旧拉取、按新设置重建；
+// 例外调用（画廊/广告）不重建，只改徽标全显不重建
 public func mediaGridMessagePhoto(account: Account, userLocation: MediaResourceUserLocation, photoReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 127.0, height: 127.0), blurred: Bool = false, synchronousLoad: Bool = false, automaticFetch: Bool = true, rgBypassPhotoLimit: Bool = false) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
+    if rgBypassPhotoLimit {
+        return mediaGridMessagePhotoInternal(account: account, userLocation: userLocation, photoReference: photoReference, fullRepresentationSize: fullRepresentationSize, blurred: blurred, synchronousLoad: synchronousLoad, automaticFetch: automaticFetch, rgBypassPhotoLimit: rgBypassPhotoLimit)
+    }
+    return rgPhotoSettingsRebuildSignal()
+    |> mapToSignal { _ -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> in
+        return mediaGridMessagePhotoInternal(account: account, userLocation: userLocation, photoReference: photoReference, fullRepresentationSize: fullRepresentationSize, blurred: blurred, synchronousLoad: synchronousLoad, automaticFetch: automaticFetch, rgBypassPhotoLimit: rgBypassPhotoLimit)
+    }
+}
+
+private func mediaGridMessagePhotoInternal(account: Account, userLocation: MediaResourceUserLocation, photoReference: ImageMediaReference, fullRepresentationSize: CGSize = CGSize(width: 127.0, height: 127.0), blurred: Bool = false, synchronousLoad: Bool = false, automaticFetch: Bool = true, rgBypassPhotoLimit: Bool = false) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
     let useMiniThumbnailIfAvailable: Bool = fullRepresentationSize.width < 40.0
     var updatedFullRepresentationSize = fullRepresentationSize
     if useMiniThumbnailIfAvailable, let largest = largestImageRepresentation(photoReference.media.representations) {
@@ -2284,7 +2468,6 @@ private func chatMessagePhotoStatusInternal(context: AccountContext, messageId: 
     }
     let capped = rgCurrentCappedRepresentation(photoReference.media, rgThumbnailMaxDimension: rgAutoDownloadMaxDimension, rgThumbnailProgressiveMaxKB: rgProgressiveMaxKB, rgThumbnailAllowOverLimitLowest: rgAllowOverLimitLowest) // mycode 没传限制参数现读设置，发送中节点也不按写死默认值判状态
     let cappedRepresentation = capped?.representation ?? largestRepresentation
-    let range = capped?.range ?? representationFetchRangeForDisplayAtSize(representation: largestRepresentation, dimension: displayAtSize)
     // mycode 中间档也订阅：同一 resource 只订一次，保留长边最大的一档；
     // 中间档下完或下载中时状态立即刷新，不等所选档或最大档有动静。
     // 最大档与所选档无论是否可用都订上，保证状态信号一定有输入。
@@ -2317,46 +2500,43 @@ private func chatMessagePhotoStatusInternal(context: AccountContext, messageId: 
     }
     return combineLatest(combineLatest(fetchStatusSignals), combineLatest(rangeStatusSignals))
     |> map { fetchStatuses, rangeStatuses -> MediaResourceStatus in
-        // mycode 所选渐进式段已完整覆盖即已下载
-        if capped != nil, let range = range, let cappedIndex = representations.firstIndex(where: { $0.resource.id == cappedRepresentation.resource.id }), rangeStatuses[cappedIndex].isSuperset(of: RangeSet<Int64>(range)) {
-            return .Local
-        }
-        let cappedLongEdge = capped.map { max($0.representation.dimensions.width, $0.representation.dimensions.height) }
-        let progressiveResourceId = rgProgressiveRepresentation(photoReference.media.representations)?.resource.id
+        // mycode 状态与下载认账、徽标、显示共用同一达标判定：本地候选不小于所选质量
+        // 才算 Local，跨路线也认；小于所选质量只兜底显示，状态仍是未下载/下载中。
+        // 无当前路线档时 capped 为空，任一本地可用候选都算已下载
         for index in representations.indices {
             let representation = representations[index]
             let fetchStatus = fetchStatuses[index]
             let rangeStatus = rangeStatuses[index]
             let longEdge = max(representation.dimensions.width, representation.dimensions.height)
-            // mycode 模糊小图完整不算已下载可用图；渐进式档按段判定，上面已处理，
-            // 全量完整时这里同样认已下载，不受尺寸可用口径影响
-            guard rgIsUsableRepresentation(representation) || representation.resource.id == progressiveResourceId else {
+            guard rgIsUsableRepresentation(representation) else {
                 continue
             }
-            // mycode 路线内小于所选档的档完整不算，不能挡住自动下载所选档；
-            // 不小于所选档的中间档或大档完整算已下载。另一路线可用档整文件完整
-            // 同样算已下载（手动最大档、切路线前的存量），与徽标报数一致。
-            // capped 为空时任一可用档完整都算，那是限制外手动或存量下载
             let rgIsProgressiveRepresentation = representation.progressiveSizes.contains(where: { $0 > 0 })
-            let rgIsRouteRepresentation = !rgPhotoLimitEnabled || (rgPhotoRoute == .progressive) == rgIsProgressiveRepresentation
-            let countsAsDownloaded: Bool
-            if !rgIsRouteRepresentation {
-                countsAsDownloaded = true
-            } else if let cappedLongEdge = cappedLongEdge {
-                countsAsDownloaded = longEdge >= cappedLongEdge
+            let rgCandidateByteSize: Int64?
+            if rgIsProgressiveRepresentation {
+                let rgPrefix = rgPrefixBytes(rangeStatus)
+                let rgFirstUsable = rgUsableProgressiveBoundaries(representation).first
+                if context.account.postbox.mediaBox.completedResourcePath(representation.resource) != nil {
+                    rgCandidateByteSize = rgPrefix > 0 ? rgPrefix : (representation.resource.size ?? rgProgressiveBoundaries(representation).last)
+                } else if rgPhotoLimitEnabled, let rgFirstUsable = rgFirstUsable, rgPrefix >= rgFirstUsable { // mycode 关限制保持上游口径，渐进式段不算完整下载
+                    rgCandidateByteSize = rgPrefix
+                } else {
+                    rgCandidateByteSize = nil
+                }
             } else {
-                countsAsDownloaded = true
+                var rgIsComplete = false
+                if case .Local = fetchStatus {
+                    rgIsComplete = true
+                }
+                if context.account.postbox.mediaBox.completedResourcePath(representation.resource) != nil {
+                    rgIsComplete = true
+                }
+                if let size = representation.resource.size, size > 0, rangeStatus.isSuperset(of: RangeSet<Int64>(0 ..< size)) {
+                    rgIsComplete = true
+                }
+                rgCandidateByteSize = rgIsComplete ? (representation.resource.size ?? rgPrefixBytes(rangeStatus)) : nil
             }
-            guard countsAsDownloaded else {
-                continue
-            }
-            if case .Local = fetchStatus {
-                return .Local
-            }
-            if context.account.postbox.mediaBox.completedResourcePath(representation.resource) != nil {
-                return .Local
-            }
-            if let size = representation.resource.size, size > 0, rangeStatus.isSuperset(of: RangeSet<Int64>(0 ..< size)) {
+            if let rgCandidateByteSize = rgCandidateByteSize, rgPhotoCandidateMeetsSelected(dimension: longEdge, byteSize: rgCandidateByteSize, isProgressive: rgIsProgressiveRepresentation, capped: capped) {
                 return .Local
             }
         }
@@ -2422,9 +2602,8 @@ public func rgPhotoDownloadedBadgeInfoSignal(context: AccountContext, photo: Tel
 }
 
 private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, photo: TelegramMediaImage) -> Signal<RGPhotoDownloadedBadgeInfo, NoError> {
-    // mycode 徽标和状态同一认账口径：当前路线已下载优先报当前路线，
-    // 当前路线没下到可用图、另一路线可用图已完整在本地时报另一路线的实际长边和 KB，
-    // 不再一边状态已下载一边徽标显未下载。星号仍只表示渐进式路线且限制开
+    // mycode 徽标和下载认账、状态、显示同一达标口径，实际长边和 KB 按来源报，
+    // 星号按实际来源标，不再按当前路线一刀切
     let rgProgressiveInfoSignal: Signal<RGPhotoDownloadedBadgeInfo, NoError>
     if let progressiveRepresentation = rgProgressiveRepresentation(photo.representations) {
         let longEdge = Int(max(progressiveRepresentation.dimensions.width, progressiveRepresentation.dimensions.height))
@@ -2515,15 +2694,32 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
     }
     let rgRouteIsProgressive = rgPhotoLimitEnabled && rgPhotoRoute == .progressive
     let rgMarkerIsProgressive = rgRouteIsProgressive && rgProgressiveRepresentation(photo.representations) != nil
+    let rgCapped = rgPhotoLimitEnabled ? rgCurrentCappedRepresentation(photo, rgThumbnailMaxDimension: nil, rgThumbnailProgressiveMaxKB: nil, rgThumbnailAllowOverLimitLowest: nil) : nil
     return combineLatest(rgProgressiveInfoSignal, rgNormalInfoSignal)
     |> map { progressiveInfo, normalInfo -> RGPhotoDownloadedBadgeInfo in
-        let rgPrimaryInfo = rgRouteIsProgressive ? progressiveInfo : normalInfo
-        let rgSecondaryInfo = rgRouteIsProgressive ? normalInfo : progressiveInfo
-        if let dimension = rgPrimaryInfo.dimension {
-            return RGPhotoDownloadedBadgeInfo(dimension: dimension, byteSize: rgPrimaryInfo.byteSize, isProgressive: rgMarkerIsProgressive)
+        // mycode 徽标与下载认账、状态、显示同一达标判定：达标候选优先，
+        // 达标里优先当前路线来源；没有达标的报长边最大的兜底候选实际值。
+        // 星号按实际来源：渐进式来源标 **，普通来源不标
+        let rgCandidates = [progressiveInfo, normalInfo].filter { $0.dimension != nil }
+        let rgMeeting = rgCandidates.filter {
+            rgPhotoCandidateMeetsSelected(dimension: Int32($0.dimension ?? 0), byteSize: $0.byteSize, isProgressive: $0.isProgressive, capped: rgCapped)
         }
-        if let dimension = rgSecondaryInfo.dimension {
-            return RGPhotoDownloadedBadgeInfo(dimension: dimension, byteSize: rgSecondaryInfo.byteSize, isProgressive: rgMarkerIsProgressive)
+        let rgPool = rgMeeting.isEmpty ? rgCandidates : rgMeeting
+        let rgBest = rgPool.max(by: { lhs, rhs in
+            if rgPhotoLimitEnabled {
+                let lhsRoute = lhs.isProgressive == rgRouteIsProgressive
+                let rhsRoute = rhs.isProgressive == rgRouteIsProgressive
+                if lhsRoute != rhsRoute {
+                    return rhsRoute
+                }
+            }
+            if (lhs.dimension ?? 0) != (rhs.dimension ?? 0) {
+                return (lhs.dimension ?? 0) < (rhs.dimension ?? 0)
+            }
+            return (lhs.byteSize ?? 0) < (rhs.byteSize ?? 0)
+        })
+        if let rgBest = rgBest {
+            return rgBest
         }
         return RGPhotoDownloadedBadgeInfo(dimension: nil, byteSize: nil, isProgressive: rgMarkerIsProgressive)
     }

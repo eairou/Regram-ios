@@ -19,12 +19,14 @@ private final class PrefetchMediaContext {
     // 不能复用旧段继续下载绕过新限制
     let rangeUpperBound: Int64
     let mode: Int
+    let rgIsPhoto: Bool // mycode 切图片设置只作废图片预取，视频/文件任务不动
     var removalTimer: SwiftSignalKit.Timer?
 
-    init(resourceId: String, rangeUpperBound: Int64 = -1, mode: Int) {
+    init(resourceId: String, rangeUpperBound: Int64 = -1, mode: Int, rgIsPhoto: Bool = false) {
         self.resourceId = resourceId
         self.rangeUpperBound = rangeUpperBound
         self.mode = mode
+        self.rgIsPhoto = rgIsPhoto
     }
 }
 
@@ -100,7 +102,7 @@ final class InChatPrefetchManager {
             let fingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
             guard fingerprint != self.rgPhotoFingerprint else { return }
             self.rgPhotoFingerprint = fingerprint
-            self.rgDisposeAll()
+            self.rgDisposePhotoContexts()
             self.update()
         }
     }
@@ -222,7 +224,7 @@ final class InChatPrefetchManager {
                 current.removalTimer?.invalidate()
                 current.removalTimer = nil
             } else {
-                context = PrefetchMediaContext(resourceId: resource.id.stringRepresentation, rangeUpperBound: mediaRange?.upperBound ?? -1, mode: mode) // mycode 身份含字节段上限
+                context = PrefetchMediaContext(resourceId: resource.id.stringRepresentation, rangeUpperBound: mediaRange?.upperBound ?? -1, mode: mode, rgIsPhoto: media is TelegramMediaImage) // mycode 身份含字节段上限和是否图片
                 self.contexts[id] = context
                 
                 let priority: FetchManagerPriority = .foregroundPrefetch(direction: self.directionIsToLater ? .toLater : .toEarlier, localOrder: message.index)
@@ -290,6 +292,13 @@ final class InChatPrefetchManager {
         if let current = self.contexts.removeValue(forKey: id) {
             current.removalTimer?.invalidate()
             current.fetchDisposable.dispose()
+        }
+    }
+
+    // mycode 切图片设置只作废图片预取并按新设置重建，视频/文件预取不连带取消
+    private func rgDisposePhotoContexts() {
+        for id in Array(self.contexts.keys) where self.contexts[id]?.rgIsPhoto == true {
+            self.rgRemoveContext(id)
         }
     }
 

@@ -220,12 +220,13 @@ private func loadImage(data: Data) -> UIImage? {
 }
 
 
-// mycode 资料页媒体网格图片选档：与 PhotoResources 的自动下载选档同一口径
+// mycode 资料页媒体网格图片选档与跨路线认账：与 PhotoResources 同一口径
 // （普通路线只用普通档按尺寸上限、渐进式路线只用渐进式档按 KB 上限、
-// 可用指长边大于 200、渐进式前两段模糊预览不算可用、超限开关关时限制内无可用不下载）。
+// 可用指长边大于 200、渐进式前两段模糊预览不算可用、超限开关关时限制内无可用不下载；
+// 本地候选不小于所选质量才认账不下载，小于只兜底显示不挡下载）。
 // 这里不能依赖 PhotoResources（Postbox 已依赖本模块，会成环），所以按同一规则选档，
-// 改选档规则时两边一起改。只管消息图片，视频文件封面和 Story 不走这里
-private func rgProfileGridCappedResource(message: Message, image: TelegramMediaImage, mediaBox: MediaBox) -> (resource: MediaResourceReference, size: Int64, fetchAllowed: Bool)? {
+// 改选档或认账规则时两边一起改。只管消息图片，视频文件封面和 Story 不走这里
+private func rgProfileGridCappedResource(message: Message, image: TelegramMediaImage, mediaBox: MediaBox) -> (resource: MediaResourceReference, size: Int64, fetchAllowed: Bool, fallbackResource: MediaResourceReference?, fallbackSize: Int64)? {
     guard RGSimpleSettings.shared.photoAutoDownloadLimitEnabled else {
         return nil
     }
@@ -235,48 +236,74 @@ private func rgProfileGridCappedResource(message: Message, image: TelegramMediaI
     func rgIsUsable(_ representation: TelegramMediaImageRepresentation) -> Bool {
         return max(representation.dimensions.width, representation.dimensions.height) > 200
     }
+    func rgDimension(_ representation: TelegramMediaImageRepresentation) -> Int32 {
+        return max(representation.dimensions.width, representation.dimensions.height)
+    }
+    // mycode 本地候选：普通档整文件完整，或渐进式已缓存任一可用分界段
+    var rgCandidates: [(representation: TelegramMediaImageRepresentation, size: Int64, dimension: Int32, byteSize: Int64, isProgressive: Bool)] = []
+    for representation in image.representations where rgIsUsable(representation) {
+        if representation.progressiveSizes.contains(where: { $0 > 0 }) {
+            let boundaries = Array(Set(representation.progressiveSizes.map { Int64($0) }.filter { $0 > 0 })).sorted()
+            let usableBoundaries = Array(boundaries.dropFirst(min(2, max(0, boundaries.count - 1))))
+            let totalSize = boundaries.last ?? representation.resource.size ?? 0
+            if mediaBox.completedResourcePath(representation.resource) != nil {
+                rgCandidates.append((representation, totalSize > 0 ? totalSize : Int64.max, rgDimension(representation), totalSize, true))
+            } else if let boundary = usableBoundaries.last(where: { mediaBox.internal_resourceDataIsCached(id: representation.resource.id, size: totalSize, in: 0 ..< $0) }) {
+                rgCandidates.append((representation, boundary, rgDimension(representation), boundary, true))
+            }
+        } else if mediaBox.completedResourcePath(representation.resource) != nil {
+            rgCandidates.append((representation, Int64.max, rgDimension(representation), representation.resource.size ?? 0, false))
+        }
+    }
+    // mycode 当前路线所选档/段：无当前路线档或限制内无可用且不许超限时为空，绝不跨路线下载
+    var rgSelected: (representation: TelegramMediaImageRepresentation, size: Int64)?
     if rgRoute == .progressive {
-        guard let progressiveRepresentation = image.representations.first(where: { $0.progressiveSizes.contains(where: { $0 > 0 }) }), rgIsUsable(progressiveRepresentation) else {
-            // mycode 没有可用渐进式档：零下载，只读本地普通可用图
-            if let localRepresentation = image.representations.filter({ rgIsUsable($0) }).max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) {
-                return (rgReference.resourceReference(localRepresentation.resource), Int64.max, false)
+        if let progressiveRepresentation = image.representations.first(where: { $0.progressiveSizes.contains(where: { $0 > 0 }) }), rgIsUsable(progressiveRepresentation) {
+            let boundaries = Array(Set(progressiveRepresentation.progressiveSizes.map { Int64($0) }.filter { $0 > 0 })).sorted()
+            let usableBoundaries = Array(boundaries.dropFirst(min(2, max(0, boundaries.count - 1))))
+            let limitBytes = Int64(max(Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), 0)) * 1024
+            if let boundary = usableBoundaries.last(where: { $0 <= limitBytes }) ?? (rgAllowOver ? usableBoundaries.first : nil) {
+                rgSelected = (progressiveRepresentation, boundary)
             }
-            return nil
         }
-        let boundaries = Array(Set(progressiveRepresentation.progressiveSizes.map { Int64($0) }.filter { $0 > 0 })).sorted()
-        let usableBoundaries = Array(boundaries.dropFirst(min(2, max(0, boundaries.count - 1))))
-        let limitBytes = Int64(max(Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), 0)) * 1024
-        if let boundary = usableBoundaries.last(where: { $0 <= limitBytes }) ?? (rgAllowOver ? usableBoundaries.first : nil) {
-            // mycode 所选段已在本地、或已有完整可用图在本地，就不再拉，只读本地
-            let totalSize = boundaries.last ?? boundary
-            if mediaBox.internal_resourceDataIsCached(id: progressiveRepresentation.resource.id, size: totalSize, in: 0 ..< boundary) {
-                return (rgReference.resourceReference(progressiveRepresentation.resource), boundary, false)
-            }
-            if let localRepresentation = image.representations.filter({ rgIsUsable($0) && mediaBox.completedResourcePath($0.resource) != nil }).max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) {
-                return (rgReference.resourceReference(localRepresentation.resource), Int64.max, false)
-            }
-            return (rgReference.resourceReference(progressiveRepresentation.resource), boundary, true)
+    } else {
+        let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
+        let representations = image.representations.filter { rgIsUsable($0) && !$0.progressiveSizes.contains(where: { $0 > 0 }) }
+        let withinLimit = representations.filter { rgDimension($0) <= Int32(maxDimension) }
+        if let representation = withinLimit.max(by: { rgDimension($0) < rgDimension($1) }) ?? (rgAllowOver ? representations.min(by: { rgDimension($0) < rgDimension($1) }) : nil) {
+            rgSelected = (representation, Int64.max)
         }
-        // mycode 限制内无可用段且不许超限：零下载，只读本地可用段
-        if let usableBoundary = usableBoundaries.first {
-            return (rgReference.resourceReference(progressiveRepresentation.resource), usableBoundary, false)
-        }
-        return nil
     }
-    let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
-    let representations = image.representations.filter { rgIsUsable($0) && !$0.progressiveSizes.contains(where: { $0 > 0 }) }
-    let withinLimit = representations.filter { max($0.dimensions.width, $0.dimensions.height) <= Int32(maxDimension) }
-    if let representation = withinLimit.max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) ?? (rgAllowOver ? representations.min(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) : nil) {
-        // mycode 已有不小于所选档的完整可用图在本地就不再拉小档，只读本地
-        let cappedLongEdge = max(representation.dimensions.width, representation.dimensions.height)
-        if let localRepresentation = image.representations.filter({ rgIsUsable($0) && max($0.dimensions.width, $0.dimensions.height) >= cappedLongEdge && mediaBox.completedResourcePath($0.resource) != nil }).max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) {
-            return (rgReference.resourceReference(localRepresentation.resource), Int64.max, false)
+    func rgMeetsSelected(_ candidate: (representation: TelegramMediaImageRepresentation, size: Int64, dimension: Int32, byteSize: Int64, isProgressive: Bool)) -> Bool {
+        guard let rgSelected = rgSelected else {
+            return true
         }
-        return (rgReference.resourceReference(representation.resource), Int64.max, true)
+        // mycode 同路线渐进式看字节段是否达到所选段，其余看长边是否不小于所选档
+        if rgRoute == .progressive, candidate.isProgressive {
+            return candidate.byteSize >= rgSelected.size
+        }
+        return candidate.dimension >= rgDimension(rgSelected.representation)
     }
-    // mycode 限制内无可用档且不许超限：零下载，只读本地最高可用档
-    if let localRepresentation = image.representations.filter({ rgIsUsable($0) }).max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) {
-        return (rgReference.resourceReference(localRepresentation.resource), Int64.max, false)
+    let rgMeeting = rgCandidates.filter(rgMeetsSelected)
+    let rgPool = rgMeeting.isEmpty ? rgCandidates : rgMeeting
+    let rgBestCandidate = rgPool.max(by: { lhs, rhs in
+        let lhsRoute = lhs.isProgressive == (rgRoute == .progressive)
+        let rhsRoute = rhs.isProgressive == (rgRoute == .progressive)
+        if lhsRoute != rhsRoute {
+            return rhsRoute
+        }
+        if lhs.dimension != rhs.dimension {
+            return lhs.dimension < rhs.dimension
+        }
+        return lhs.byteSize < rhs.byteSize
+    })
+    if let rgBestCandidate = rgBestCandidate, rgSelected == nil || rgMeetsSelected(rgBestCandidate) {
+        // mycode 达标候选认账只读本地；无所选档时本地候选也只读显示，不跨路线下载
+        return (rgReference.resourceReference(rgBestCandidate.representation.resource), rgBestCandidate.size, false, nil, Int64.max)
+    }
+    if let rgSelected = rgSelected {
+        // mycode 小于所选质量的候选只兜底显示，所选档照常下载
+        return (rgReference.resourceReference(rgSelected.representation.resource), rgSelected.size, true, rgBestCandidate.map { rgReference.resourceReference($0.representation.resource) }, rgBestCandidate?.size ?? Int64.max)
     }
     return nil
 }
@@ -320,7 +347,39 @@ public final class DirectMediaImageCache {
         return TelegramEngine(account: self.account).resources.cachedRepresentationPath(id: resourceId.stringRepresentation, representationId: representationId, keepDuration: .general)
     }
 
-    private func getLoadSignal(width: Int, aspectRatio: CGFloat, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resource: MediaResourceReference, resourceSizeLimit: Int64, rgFetchAllowed: Bool = true) -> Signal<UIImage?, NoError>? {
+    private func getLoadSignal(width: Int, aspectRatio: CGFloat, userLocation: MediaResourceUserLocation, userContentType: MediaResourceUserContentType, resource: MediaResourceReference, resourceSizeLimit: Int64, rgFetchAllowed: Bool = true, rgFallbackResource: MediaResourceReference? = nil, rgFallbackSize: Int64 = Int64.max) -> Signal<UIImage?, NoError>? {
+        // mycode 小于所选质量的本地候选先兜底显示，所选档下完再切换；
+        // 兜底只读本地零下载，所选档到齐后不再被兜底覆盖
+        if let rgFallbackResource = rgFallbackResource, rgFallbackResource.resource.id != resource.resource.id || rgFallbackSize != resourceSizeLimit {
+            let rgMainSignal = self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: userContentType, resource: resource, resourceSizeLimit: resourceSizeLimit, rgFetchAllowed: rgFetchAllowed)
+            let rgFallbackSignal = self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: userContentType, resource: rgFallbackResource, resourceSizeLimit: rgFallbackSize, rgFetchAllowed: false)
+            return Signal { subscriber in
+                let rgLock = NSLock()
+                var rgMainArrived = false
+                let rgFallbackDisposable = rgFallbackSignal?.start(next: { image in
+                    rgLock.lock()
+                    let rgShouldEmit = !rgMainArrived
+                    rgLock.unlock()
+                    if rgShouldEmit, let image = image {
+                        subscriber.putNext(image)
+                    }
+                })
+                let rgMainDisposable = rgMainSignal?.start(next: { image in
+                    if let image = image {
+                        rgLock.lock()
+                        rgMainArrived = true
+                        rgLock.unlock()
+                        subscriber.putNext(image)
+                    }
+                }, completed: {
+                    subscriber.putCompletion()
+                })
+                return ActionDisposable {
+                    rgFallbackDisposable?.dispose()
+                    rgMainDisposable?.dispose()
+                }
+            }
+        }
         return Signal { subscriber in
             // mycode rgFetchAllowed 关时只读本地等图到齐，零下载（限制内无可用档）
             let fetch: Disposable? = rgFetchAllowed ? TelegramEngine(account: self.account).resources.fetch(
@@ -426,6 +485,8 @@ public final class DirectMediaImageCache {
         var immediateThumbnailData: Data?
         var resource: (resource: MediaResourceReference, size: Int64)?
         var rgFetchAllowed = true // mycode 限制内无可用档时只读本地，零下载
+        var rgFallbackResource: MediaResourceReference? // mycode 小于所选质量的本地候选，只兜底显示
+        var rgFallbackSize: Int64 = Int64.max
         if let image = media as? TelegramMediaImage {
             immediateThumbnailData = image.immediateThumbnailData
             // mycode 剧透模糊态只用内嵌预览，零下载也不读本地清晰图；
@@ -442,6 +503,8 @@ public final class DirectMediaImageCache {
             if !rgBypassPhotoLimit, let rgCapped = rgProfileGridCappedResource(message: message, image: image, mediaBox: self.account.postbox.mediaBox) {
                 resource = (rgCapped.resource, rgCapped.size)
                 rgFetchAllowed = rgCapped.fetchAllowed
+                rgFallbackResource = rgCapped.fallbackResource
+                rgFallbackSize = rgCapped.fallbackSize
             } else if !rgBypassPhotoLimit && RGSimpleSettings.shared.photoAutoDownloadLimitEnabled {
                 // mycode 限制开且没有任何可用档：只剩内嵌预览，零下载
                 var rgBlurredImage: UIImage?
@@ -480,6 +543,15 @@ public final class DirectMediaImageCache {
             }
         }
 
+        if resultImage == nil, let rgFallbackResource = rgFallbackResource {
+            // mycode 兜底候选已有缩放缓存就先显示它，所选档下完 loadSignal 再切换
+            for otherWidth in possibleWidths.reversed() {
+                if let data = try? Data(contentsOf: URL(fileURLWithPath: self.getCachePath(resourceId: rgFallbackResource.resource.id, imageType: .square(width: otherWidth, aspectRatio: aspectRatio)))), let image = loadImage(data: data) {
+                    resultImage = image
+                    break
+                }
+            }
+        }
         if resultImage == nil {
             if let data = try? Data(contentsOf: URL(fileURLWithPath: self.getCachePath(resourceId: resource.resource.resource.id, imageType: .blurredThumbnail))), let image = loadImage(data: data) {
                 resultImage = image
@@ -490,7 +562,7 @@ public final class DirectMediaImageCache {
             }
         }
         
-        return GetMediaResult(image: resultImage, blurredImage: blurredImage, loadSignal: self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: .image, resource: resource.resource, resourceSizeLimit: resource.size, rgFetchAllowed: rgFetchAllowed)) // mycode 只拉所选档或只读本地
+        return GetMediaResult(image: resultImage, blurredImage: blurredImage, loadSignal: self.getLoadSignal(width: width, aspectRatio: aspectRatio, userLocation: userLocation, userContentType: .image, resource: resource.resource, resourceSizeLimit: resource.size, rgFetchAllowed: rgFetchAllowed, rgFallbackResource: rgFallbackResource, rgFallbackSize: rgFallbackSize)) // mycode 只拉所选档或只读本地，兜底候选只读显示
     }
 
     public func blurredImmediateThumbnail(media: Media) -> UIImage? {
@@ -507,8 +579,9 @@ public final class DirectMediaImageCache {
     }
 
     public func getImage(message: Message, media: Media, width: Int, possibleWidths: [Int], includeBlurred: Bool = false, synchronous: Bool, rgBypassPhotoLimit: Bool = false) -> GetMediaResult? { // mycode 视频封面豁免图片限制
+        let rgResult: GetMediaResult?
         if synchronous {
-            return self.getImageSynchronous(message: message, userLocation: .peer(message.id.peerId), media: media, width: width, aspectRatio: 1.0, possibleWidths: possibleWidths, includeBlurred: includeBlurred, rgBypassPhotoLimit: rgBypassPhotoLimit)
+            rgResult = self.getImageSynchronous(message: message, userLocation: .peer(message.id.peerId), media: media, width: width, aspectRatio: 1.0, possibleWidths: possibleWidths, includeBlurred: includeBlurred, rgBypassPhotoLimit: rgBypassPhotoLimit)
         } else {
             var immediateThumbnailData: Data?
             if let image = media as? TelegramMediaImage {
@@ -520,8 +593,9 @@ public final class DirectMediaImageCache {
             if includeBlurred, let data = immediateThumbnailData.flatMap(decodeTinyThumbnail), let image = loadImage(data: data), let blurredImageValue = generateBlurredThumbnail(image: image, adjustSaturation: true) {
                 blurredImage = blurredImageValue
             }
-            return GetMediaResult(image: nil, blurredImage: blurredImage, loadSignal: Signal { subscriber in
-                let result = self.getImageSynchronous(message: message, userLocation: .peer(message.id.peerId), media: media, width: width, aspectRatio: 1.0, possibleWidths: possibleWidths, includeBlurred: includeBlurred)
+            rgResult = GetMediaResult(image: nil, blurredImage: blurredImage, loadSignal: Signal { subscriber in
+                // mycode 异步分支同样补传豁免，视频封面不能被图片限制误伤
+                let result = self.getImageSynchronous(message: message, userLocation: .peer(message.id.peerId), media: media, width: width, aspectRatio: 1.0, possibleWidths: possibleWidths, includeBlurred: includeBlurred, rgBypassPhotoLimit: rgBypassPhotoLimit)
                 guard let result = result else {
                     subscriber.putNext(nil)
                     subscriber.putCompletion()
@@ -543,6 +617,74 @@ public final class DirectMediaImageCache {
             }
             |> runOn(.concurrentDefaultQueue()))
         }
+        // mycode 真图片的 loadSignal 切图片设置立即作废旧拉取、按新设置重建；
+        // 视频文件和视频封面豁免不包装，行为保持原样。只改徽标全显不重建
+        guard let rgResult = rgResult, media is TelegramMediaImage, !rgBypassPhotoLimit else {
+            return rgResult
+        }
+        let rgInitialLoadSignal = rgResult.loadSignal
+        let rgWrappedLoadSignal: Signal<UIImage?, NoError> = Signal { subscriber in
+            let rgLock = NSLock()
+            var rgCurrentDisposable: Disposable?
+            var rgDisposed = false
+            var rgFingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
+            func rgStart(_ loadSignal: Signal<UIImage?, NoError>?, image: UIImage?) {
+                rgLock.lock()
+                if rgDisposed {
+                    rgLock.unlock()
+                    return
+                }
+                let rgPreviousDisposable = rgCurrentDisposable
+                rgCurrentDisposable = nil
+                rgLock.unlock()
+                rgPreviousDisposable?.dispose()
+                if let image = image {
+                    subscriber.putNext(image)
+                }
+                let rgDisposable = loadSignal?.start(next: { nextImage in
+                    if let nextImage = nextImage {
+                        subscriber.putNext(nextImage)
+                    }
+                })
+                rgLock.lock()
+                if rgDisposed {
+                    rgLock.unlock()
+                    rgDisposable?.dispose()
+                } else {
+                    rgCurrentDisposable = rgDisposable
+                    rgLock.unlock()
+                }
+            }
+            rgStart(rgInitialLoadSignal, image: nil)
+            let rgObserver = NotificationCenter.default.addObserver(forName: RGPhotoAutoDownloadSize.settingsChanged, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self else {
+                    return
+                }
+                let rgNextFingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
+                rgLock.lock()
+                let rgChanged = rgNextFingerprint != rgFingerprint
+                if rgChanged {
+                    rgFingerprint = rgNextFingerprint
+                }
+                rgLock.unlock()
+                guard rgChanged else {
+                    return
+                }
+                // mycode 按新设置重新选档：旧 loadSignal 先作废，新所选档再启动
+                let rgNextResult = self.getImageSynchronous(message: message, userLocation: .peer(message.id.peerId), media: media, width: width, aspectRatio: 1.0, possibleWidths: possibleWidths, includeBlurred: includeBlurred, rgBypassPhotoLimit: false)
+                rgStart(rgNextResult?.loadSignal, image: rgNextResult?.image)
+            }
+            return ActionDisposable {
+                rgLock.lock()
+                rgDisposed = true
+                let rgDisposable = rgCurrentDisposable
+                rgCurrentDisposable = nil
+                rgLock.unlock()
+                rgDisposable?.dispose()
+                NotificationCenter.default.removeObserver(rgObserver)
+            }
+        }
+        return GetMediaResult(image: rgResult.image, blurredImage: rgResult.blurredImage, loadSignal: rgWrappedLoadSignal)
     }
     
     private func getImageSynchronous(peer: PeerReference, story: EngineStoryItem, userLocation: MediaResourceUserLocation, media: Media, width: Int, aspectRatio: CGFloat, possibleWidths: [Int], includeBlurred: Bool) -> GetMediaResult? {

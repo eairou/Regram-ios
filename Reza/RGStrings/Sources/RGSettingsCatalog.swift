@@ -154,12 +154,12 @@ public enum RGSettingsCatalog {
         .init("settings.media", "downloadSpeedBoost", "Settings.DownloadsBoost"),
         .init("settings.media", "mediaLoadingExperiment", "Settings.MediaLoadingExperiment"),
         .init("settings.media", "defaultVideoQuality", "Settings.DefaultVideoQuality"),
-        .init("settings.media", "photoAutoDownloadRoute", "Settings.PhotoAutoDownloadRoute"), // mycode 图片下载路线
-        .init("settings.media", "photoAutoDownloadLimitEnabled", "Settings.PhotoAutoDownloadLimitEnabled"), // mycode 图片下载限制总开关
-        .init("settings.media", "photoAutoDownloadSize", "Settings.PhotoAutoDownloadSize"), // mycode 自动下载图片尺寸
-        .init("settings.media", "photoProgressiveAutoDownloadMaxKB", "Settings.PhotoProgressiveAutoDownloadMaxKB"), // mycode 渐进式图片 KB 上限
-        .init("settings.media", "photoAutoDownloadAllowOverLimitLowest", "Settings.PhotoAutoDownloadAllowOverLimitLowest"), // mycode 无限制内资源时下载超限最低档
-        .init("settings.media", "photoBadgeShowAll", "Settings.PhotoBadgeShowAll"), // mycode 图片档位徽标是否全显
+        .init("settings.media", "photoAutoDownloadRoute", "Settings.PhotoAutoDownloadRoute", keywords: "photo route progressive ordinary normal 图片路线 渐进式 普通 圖片路線 漸進式"), // mycode 图片下载路线
+        .init("settings.media", "photoAutoDownloadLimitEnabled", "Settings.PhotoAutoDownloadLimitEnabled", keywords: "photo limit progressive ordinary 图片限制 渐进式 普通 圖片限制 漸進式"), // mycode 图片下载限制总开关
+        .init("settings.media", "photoAutoDownloadSize", "Settings.PhotoAutoDownloadSize", keywords: "photo size ordinary route 图片尺寸 普通路线 圖片尺寸 普通路線"), // mycode 自动下载图片尺寸，普通路线行
+        .init("settings.media", "photoProgressiveAutoDownloadMaxKB", "Settings.PhotoProgressiveAutoDownloadMaxKB", keywords: "photo progressive KB route 渐进式 上限 路线 漸進式 上限 路線"), // mycode 渐进式图片 KB 上限，渐进式路线行
+        .init("settings.media", "photoAutoDownloadAllowOverLimitLowest", "Settings.PhotoAutoDownloadAllowOverLimitLowest", keywords: "photo over limit progressive ordinary 超限 渐进式 普通 超限 漸進式"), // mycode 无限制内资源时下载超限最低档
+        .init("settings.media", "photoBadgeShowAll", "Settings.PhotoBadgeShowAll", keywords: "photo badge progressive 徽标 星号 渐进式 徽標 星號 漸進式"), // mycode 图片档位徽标是否全显
         .init("settings.media", "showMediaMetadata", "MediaMetadata.Setting"),
         .init("settings.media", "showGalleryThumbnailStrip", "Settings.GalleryThumbnailStrip"), // mycode 相册缩略图条
         .init("settings.messageActions", "sendWithReturnKey", "Settings.SendWithReturnKey"),

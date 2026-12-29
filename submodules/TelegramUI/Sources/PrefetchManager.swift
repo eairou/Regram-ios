@@ -15,9 +15,11 @@ import RGSimpleSettings // mycode 自动下载图片尺寸档位
 private final class PrefetchMediaContext {
     let fetchDisposable = MetaDisposable()
     let resourceId: String? // mycode 档位变化后资源不同，旧任务作废重建
+    let rgIsPhoto: Bool // mycode 切图片设置只作废图片预取，视频/贴纸任务不动
 
-    init(resourceId: String? = nil) {
+    init(resourceId: String? = nil, rgIsPhoto: Bool = false) {
         self.resourceId = resourceId
+        self.rgIsPhoto = rgIsPhoto
     }
 }
 
@@ -122,10 +124,11 @@ private final class PrefetchManagerInnerImpl {
             guard let last = self.rgLastPreload else {
                 return
             }
-            for (_, context) in self.contexts {
-                context.fetchDisposable.dispose()
+            // mycode 只作废图片预取，视频/文件/贴纸预取不连带取消
+            for id in Array(self.contexts.keys) where self.contexts[id]?.rgIsPhoto == true {
+                self.contexts[id]?.fetchDisposable.dispose()
+                self.contexts.removeValue(forKey: id)
             }
-            self.contexts.removeAll()
             self.updateOrderedPreloadMedia(last.0, automaticDownloadSettings: last.1, networkType: last.2)
         }
     }
@@ -217,7 +220,7 @@ private final class PrefetchManagerInnerImpl {
                     if let current = self.contexts[id] {
                         context = current
                     } else {
-                        context = PrefetchMediaContext(resourceId: rgContextId) // mycode 身份含字节段上限
+                        context = PrefetchMediaContext(resourceId: rgContextId, rgIsPhoto: mediaItem.media.media is TelegramMediaImage) // mycode 身份含字节段上限和是否图片
                         self.contexts[id] = context
 
                         let media = mediaItem.media.media
