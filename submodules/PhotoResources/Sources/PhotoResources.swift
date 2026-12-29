@@ -590,15 +590,16 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                     }
                 }
                 
-                let rgDisplaySignal = thumbnail
-                |> mapToSignal { thumbnailData in
+                // mycode 显式标注信号类型，空值分支首元素按 Data? 推断
+                let rgDisplaySignal: Signal<Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>, NoError> = thumbnail
+                |> mapToSignal { thumbnailData -> Signal<Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>, NoError> in
                     if let (thumbnailData, thumbnailQuality) = thumbnailData {
                         return fullSizeData
-                        |> map { value in
+                        |> map { value -> Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool> in
                             return Tuple(thumbnailData, value._0, value._1 ? .full : thumbnailQuality, value._1)
                         }
                     } else {
-                        return .single(Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>(nil, nil, .none, false))
+                        return .single(Tuple(nil, nil, .none, false))
                     }
                 }
                 // mycode 所选档拉取独立于缩略图结果启动：没有内嵌预览时缩略图先发空值，
