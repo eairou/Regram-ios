@@ -964,11 +964,17 @@ public final class ListMessageFileItemNode: ListMessageNode {
                             } else {
                                 messageMediaFileCancelInteractiveFetch(context: context, messageId: message.id, file: file)
                             }
-                        } else if let image = selectedMedia as? TelegramMediaImage, let representation = image.representations.last {
-                            if item.isDownloadList {
-                                context.fetchManager.toggleInteractiveFetchPaused(resourceId: representation.resource.id.stringRepresentation, isPaused: true)
-                            } else {
-                                messageMediaImageCancelInteractiveFetch(context: context, messageId: message.id, image: image, resource: representation.resource)
+                        } else if let image = selectedMedia as? TelegramMediaImage {
+                            // mycode 取消/暂停全部档位：自动下载的是所选小档/段，
+                            // 只认最后一档会漏掉正在下的自动任务
+                            var rgSeenResourceIds = Set<String>()
+                            for representation in image.representations where rgSeenResourceIds.insert(representation.resource.id.stringRepresentation).inserted {
+                                if item.isDownloadList {
+                                    context.fetchManager.toggleInteractiveFetchPaused(resourceId: representation.resource.id.stringRepresentation, isPaused: true)
+                                } else {
+                                    messageMediaImageCancelInteractiveFetch(context: context, messageId: message.id, image: image, resource: representation.resource)
+                                    context.engine.resources.cancelInteractiveResourceFetch(id: EngineMediaResource.Id(representation.resource.id))
+                                }
                             }
                         }
                     })

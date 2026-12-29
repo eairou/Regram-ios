@@ -870,6 +870,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
             self.rgPhotoSettingsDirty = false
             return
         }
+        //mycode 离屏节点切设置也立即作废旧限制的自动任务，不能等变可见才取消，
+        //否则旧档位在后台继续下载绕过新限制；显示/状态/徽标重判仍只标记脏，
+        //不变可见不唤醒、不启动新任务。手动下载不在这个 disposable 里，不受影响
+        if self.rgPhotoSettingsKey != nil && self.rgPhotoSettingsKey != self.rgCurrentPhotoSettingsKey() && self.rgPhotoFetchIsAutomatic {
+            self.rgPhotoFetchDisposable.set(nil)
+            self.rgPhotoFetchIsAutomatic = false
+        }
         if !self.visibility {
             self.rgPhotoSettingsDirty = true
             return
@@ -924,7 +931,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 //mycode 剧透/敏感遮罩的模糊信号也重建并换 randomId，遮罩层才会重新订阅；
                 //不重建的话切设置或清缓存后遮罩还显示旧信号的图
                 if let rgBlurredSignal = self.currentBlurredImageSignal {
-                    self.currentBlurredImageSignal = (chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true), rgBlurredSignal.1, rgBlurredSignal.2, Int32.random(in: 0..<Int32.max))
+                    self.currentBlurredImageSignal = (chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true, automaticFetch: false), rgBlurredSignal.1, rgBlurredSignal.2, Int32.random(in: 0..<Int32.max))
                 }
                 //mycode 自动下载按新限制重判：fetch 闭包现读设置，已有大档缓存时不重复下
                 //mycode 手动下载进行中时不叠加自动任务，手动任务本身不受限制
@@ -1735,14 +1742,14 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     }
                                     if isSecretMedia {
                                         updateImageSignal = { synchronousLoad, _ in
-                                            return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image))
+                                            return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), rgBypassPhotoLimit: true) // mycode Story 不参与图片限制
                                         }
                                     } else {
                                         updateImageSignal = { synchronousLoad, highQuality in
-                                            return storyPreviewWithAddedReactions(context: context, storyItem: item, signal: chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality))
+                                            return storyPreviewWithAddedReactions(context: context, storyItem: item, signal: chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgBypassPhotoLimit: true)) // mycode Story 不参与图片限制
                                         }
                                         updateBlurredImageSignal = { synchronousLoad, _ in
-                                            return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true)
+                                            return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true, rgBypassPhotoLimit: true) // mycode Story 不参与图片限制
                                         }
                                     }
                                     
@@ -1892,7 +1899,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     return rgPhotoDisplayImageSignal(context: context, message: message, image: image, synchronousLoad: synchronousLoad, highQuality: highQuality, isPreview: presentationData.isPreview)
                                 }
                                 updateBlurredImageSignal = { synchronousLoad, _ in
-                                    return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true)
+                                    return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true, automaticFetch: false) // mycode 剧透遮罩只读本地和内嵌预览，不拉清晰图
                                 }
                             }
                             
@@ -2076,10 +2083,10 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     
                                 } else if let image = file.videoCover {
                                     updateImageSignal = { synchronousLoad, highQuality in
-                                        return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality)
+                                        return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgBypassPhotoLimit: true) // mycode 视频封面不参与图片限制
                                     }
                                     updateBlurredImageSignal = { synchronousLoad, _ in
-                                        return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true)
+                                        return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true, rgBypassPhotoLimit: true) // mycode 视频封面不参与图片限制
                                     }
                                 } else if file.isAnimatedSticker {
                                     let dimensions = file.dimensions ?? PixelDimensions(width: 512, height: 512)

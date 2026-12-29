@@ -15,11 +15,15 @@ private final class PrefetchMediaContext {
     let fetchDisposable = MetaDisposable()
     // MARK: Regram — validate a reused task and cancel its pending removal timer.
     let resourceId: String
+    // mycode 身份含字节段上限：渐进式同一资源换 KB 上限是不同任务，
+    // 不能复用旧段继续下载绕过新限制
+    let rangeUpperBound: Int64
     let mode: Int
     var removalTimer: SwiftSignalKit.Timer?
 
-    init(resourceId: String, mode: Int) {
+    init(resourceId: String, rangeUpperBound: Int64 = -1, mode: Int) {
         self.resourceId = resourceId
+        self.rangeUpperBound = rangeUpperBound
         self.mode = mode
     }
 }
@@ -30,14 +34,24 @@ private struct RGChatPrefetchInput: Equatable {
     let stableVersion: UInt32
     let mediaId: MediaId?
     let resourceId: String?
+    // mycode 输入身份含字节段上限和限制指纹：切设置或所选段变化时不被等值短路挡住重判
+    let rangeUpperBound: Int64
+    let photoFingerprint: String
+}
+
+private func rgPrefetchCapped(_ media: Media) -> (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)? {
+    // mycode 预取选档与自动下载一致，优先级和实际下载对得上；
+    // 渐进式按 KB 上限、限制内无可用资源不预取
+    if let image = media as? TelegramMediaImage {
+        let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
+        return rgAutoDownloadRepresentationForPhoto(image, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
+    }
+    return nil
 }
 
 private func rgPrefetchResource(_ media: Media) -> MediaResource? {
-    // mycode 预取资源与自动下载图片尺寸档位一致，优先级和实际下载对得上
-    if let image = media as? TelegramMediaImage {
-        let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
-        // mycode 渐进式按 KB 上限、限制内无资源默认不预取，与实际下载同一选档
-        return rgAutoDownloadRepresentationForPhoto(image, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)?.representation.resource
+    if let capped = rgPrefetchCapped(media) {
+        return capped.representation.resource
     }
     if let file = media as? TelegramMediaFile { return file.resource }
     return nil
@@ -124,7 +138,7 @@ final class InChatPrefetchManager {
         // MARK: Regram
         if self.rgExperimentEnabled {
             let input = messages.map { message, media in
-                RGChatPrefetchInput(messageId: message.id, stableVersion: message.stableVersion, mediaId: media.id, resourceId: rgPrefetchResource(media)?.id.stringRepresentation)
+                RGChatPrefetchInput(messageId: message.id, stableVersion: message.stableVersion, mediaId: media.id, resourceId: rgPrefetchResource(media)?.id.stringRepresentation, rangeUpperBound: rgPrefetchCapped(media)?.range?.upperBound ?? -1, photoFingerprint: RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint)
             }
             if self.rgInput == input && self.directionIsToLater == directionIsToLater { return }
             self.rgInput = input
@@ -195,7 +209,9 @@ final class InChatPrefetchManager {
             // MARK: Regram
             let mode: Int
             if case .full = automaticDownload { mode = 0 } else { mode = 1 }
-            if self.rgExperimentEnabled, let current = self.contexts[id], current.resourceId != resource.id.stringRepresentation || current.mode != mode {
+            // mycode 资源、字节段或模式任一不同就立即作废旧任务重建，不分实验开关：
+            // 切 KB 上限后同一渐进式资源旧段不能继续下载
+            if let current = self.contexts[id], current.resourceId != resource.id.stringRepresentation || current.rangeUpperBound != (mediaRange?.upperBound ?? -1) || current.mode != mode {
                 self.rgRemoveContext(id)
             }
             let context: PrefetchMediaContext
@@ -206,7 +222,7 @@ final class InChatPrefetchManager {
                 current.removalTimer?.invalidate()
                 current.removalTimer = nil
             } else {
-                context = PrefetchMediaContext(resourceId: resource.id.stringRepresentation, mode: mode)
+                context = PrefetchMediaContext(resourceId: resource.id.stringRepresentation, rangeUpperBound: mediaRange?.upperBound ?? -1, mode: mode) // mycode 身份含字节段上限
                 self.contexts[id] = context
                 
                 let priority: FetchManagerPriority = .foregroundPrefetch(direction: self.directionIsToLater ? .toLater : .toEarlier, localOrder: message.index)
@@ -227,6 +243,10 @@ final class InChatPrefetchManager {
                 }
             }
         }
+        // mycode 还在预取清单里但已不合规的图片（限制内无可用、自动下载关、
+        // 已有完整缓存）立即作废旧任务，不走延迟移除继续下载；
+        // 只有滑出清单的任务才保留短暂延迟平滑反向滚动。文件任务不改原有延迟
+        let rgListedMediaIds = Set(self.messages.compactMap { $0.1 is TelegramMediaImage ? $0.1.id : nil }) // mycode 只对图片立即作废，文件任务保持原延迟
         var removeIds: [MediaId] = []
         for key in self.contexts.keys {
             if !validIds.contains(key) {
@@ -234,8 +254,7 @@ final class InChatPrefetchManager {
             }
         }
         for id in removeIds {
-            // MARK: Regram — a short, bounded grace window smooths reverse scrolling.
-            if self.rgExperimentEnabled {
+            if self.rgExperimentEnabled && !rgListedMediaIds.contains(id) {
                 self.rgDeferRemoval(id)
             } else {
                 self.rgRemoveContext(id)
