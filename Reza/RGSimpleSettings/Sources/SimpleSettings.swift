@@ -884,7 +884,7 @@ public class RGSimpleSettings {
         didSet { NotificationCenter.default.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
     }
 
-    // mycode 自动下载图片尺寸：五档上限 100/320/800/1280/2560，只管非渐进式图片
+    // mycode 自动下载图片尺寸：四档上限 320/800/1280/2560，只管非渐进式图片
     @UserDefault(key: Keys.photoAutoDownloadSize.rawValue)
     public var photoAutoDownloadSize: String {
         didSet { NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) }

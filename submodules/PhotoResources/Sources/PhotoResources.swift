@@ -35,10 +35,12 @@ public func largestRepresentationForPhoto(_ photo: TelegramMediaImage, maxSize: 
     return photo.representationForDisplayAtSize(maxSize)
 }
 
-// mycode 自动下载图片选档分开控制：非渐进式按尺寸档位上限取长边不超过上限的最大档；
-// 渐进式不看尺寸档位，按 KB 上限取不超过上限的最大分界段（1KB 按 1024 字节算），
-// 堵住旧实现渐进式 800 档落到全量段的口子。限制内无可用资源时默认返回 nil 不下载、
-// 绝不超档；allowOverLimitLowest 开启时才取超限后的最低档/最小分界段。
+// mycode 自动下载图片选档分开控制，普通与渐进式各自判断：
+// 非渐进式按尺寸档位上限取长边不超过上限的最大可用档；可用指非高斯模糊图，
+// 长边大于 200，100 档一类模糊小图不算可用、永不作为自动下载目标。
+// 渐进式不看尺寸档位，按 KB 上限取不超过上限的最大分界段（1KB 按 1024 字节算）。
+// 超限开关关：限制内无可用返回 nil 不下载、绝不超限；
+// 超限开关开：限制内有可用下限制内最大，限制内无可用下限制外最小可用。
 // 手动下载与全屏画廊不走这里，仍拉最大档。
 public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, maxDimension: Int, progressiveMaxKB: Int = 80, allowOverLimitLowest: Bool = false) -> (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)? {
     if let progressiveRepresentation = progressiveImageRepresentation(photo.representations) {
@@ -56,7 +58,8 @@ public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, ma
         }
         return nil
     }
-    let representations = photo.representations.filter { max($0.dimensions.width, $0.dimensions.height) > 0 }
+    // mycode 只认可用档：长边大于 200 的非模糊图，模糊小图不参与选档
+    let representations = photo.representations.filter { max($0.dimensions.width, $0.dimensions.height) > 200 }
     let withinLimit = representations.filter { max($0.dimensions.width, $0.dimensions.height) <= Int32(maxDimension) }
     if let representation = withinLimit.max(by: { max($0.dimensions.width, $0.dimensions.height) < max($1.dimensions.width, $1.dimensions.height) }) {
         return (representation, nil)
@@ -65,6 +68,22 @@ public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, ma
         return (representation, nil)
     }
     return nil
+}
+
+// mycode 已有不小于所选档的完整缓存时不再重复下载小档：
+// 非渐进式看任一长边不小于所选档的可用档是否整文件完整；
+// 渐进式看所选字节段是否已在本地（完整文件或部分缓存覆盖该段都算）。
+// 只查本地，不触发下载。三个自动入口下单前都先问这里
+public func rgPhotoAutoDownloadIsAlreadyCached(mediaBox: MediaBox, photo: TelegramMediaImage, capped: (representation: TelegramMediaImageRepresentation, range: Range<Int64>?)) -> Bool {
+    if let range = capped.range {
+        let totalSize = capped.representation.progressiveSizes.last.map { Int64($0) } ?? range.upperBound
+        return mediaBox.internal_resourceDataIsCached(id: capped.representation.resource.id, size: totalSize, range: range)
+    }
+    let cappedLongEdge = max(capped.representation.dimensions.width, capped.representation.dimensions.height)
+    return photo.representations.contains(where: { representation in
+        let longEdge = max(representation.dimensions.width, representation.dimensions.height)
+        return longEdge > 200 && longEdge >= cappedLongEdge && mediaBox.completedResourcePath(representation.resource) != nil
+    })
 }
 
 // mycode 是否渐进式图片：档位清单里有带字节分界点的档即是，供徽标 ** 标记用
@@ -176,9 +195,10 @@ func chatMessagePhotoDatas(mediaBox: MediaBox, userLocation: MediaResourceUserLo
                 if autoFetchFullSize {
                     fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: customUserContentType ?? .image, reference: photoReference.resourceReference(progressiveRepresentation.resource), range: (0 ..< Int64(largestByteSize), .default), statsCategory: .image).start()
                 } else if useMiniThumbnailIfAvailable {
-                    // mycode 渐进式最小段也受 KB 上限约束，无限制内段且不许超档时不拉
-                    let rgThumbnailWithinLimit = rgThumbnailProgressiveMaxKB.map { Int64(thumbnailByteSize) <= Int64(max($0, 0)) * 1024 } ?? true
-                    if rgThumbnailWithinLimit || rgThumbnailAllowOverLimitLowest {
+                    // mycode 列表显示层不拉渐进式最小段：那段等效模糊小图不算可用，
+                    // 自动入口会按 KB 上限拉所选段，显示信号靠增量数据刷新；
+                    // 非列表调用（rg 参数为空）保持原行为
+                    if rgThumbnailProgressiveMaxKB == nil {
                         fetchDisposable = fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: customUserContentType ?? .image, reference: photoReference.resourceReference(progressiveRepresentation.resource), range: (0 ..< Int64(thumbnailByteSize), .default), statsCategory: .image).start()
                     }
                 }
@@ -209,26 +229,31 @@ func chatMessagePhotoDatas(mediaBox: MediaBox, userLocation: MediaResourceUserLo
                 let fetchedThumbnail: Signal<FetchResourceSourceType, FetchResourceError>
                 if let _ = decodedThumbnailData {
                     fetchedThumbnail = .complete()
-                } else if rgThumbnailMaxDimension.map({ max(smallestRepresentation.dimensions.width, smallestRepresentation.dimensions.height) <= Int32($0) }) ?? true || rgThumbnailAllowOverLimitLowest {
-                    // mycode 最小缩略图兜底也受尺寸档位约束，限制内无档且不许超档时不拉
+                } else if rgThumbnailMaxDimension.map({ max(smallestRepresentation.dimensions.width, smallestRepresentation.dimensions.height) > 200 && max(smallestRepresentation.dimensions.width, smallestRepresentation.dimensions.height) <= Int32($0) }) ?? true {
+                    // mycode 最小缩略图兜底只拉可用档：长边大于 200 且不超尺寸档位；
+                    // 模糊小图不拉，超限最低可用档由自动入口拉、显示信号刷新
                     fetchedThumbnail = fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: customUserContentType ?? .image, reference: photoReference.resourceReference(smallestRepresentation.resource), statsCategory: .image)
                 } else {
                     fetchedThumbnail = .complete()
                 }
                 let fetchedFullSize = fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: customUserContentType ?? .image, reference: photoReference.resourceReference(largestRepresentation.resource), statsCategory: .image)
                 
-                let anyThumbnail: [Signal<(MediaResourceData, ChatMessagePhotoQuality), NoError>]
+                let anyThumbnail: [Signal<(MediaResourceData, ChatMessagePhotoQuality, Int32), NoError>]
                 if tryAdditionalRepresentations {
+                    // mycode 持续监听各档完成状态（不 take(1)）：所选小档下完后
+                    // 画面立即刷新，不用滚走再滚回；带长边供下面挑最高完整档
                     anyThumbnail = photoReference.media.representations.filter({ representation in
                         return representation != largestRepresentation
-                    }).map({ representation -> Signal<(MediaResourceData, ChatMessagePhotoQuality), NoError> in
+                    }).map({ representation -> Signal<(MediaResourceData, ChatMessagePhotoQuality, Int32), NoError> in
                         return mediaBox.resourceData(representation.resource)
-                        |> take(1)
-                        |> map { data -> (MediaResourceData, ChatMessagePhotoQuality) in
-                            if representation.dimensions.width > 200 || representation.dimensions.height > 200 {
-                                return (data, .medium)
+                        // mycode 只在完整状态或大小变化时往下发，避免下载途中反复读文件刷画面
+                        |> distinctUntilChanged(isEqual: { lhs, rhs in lhs.complete == rhs.complete && lhs.size == rhs.size })
+                        |> map { data -> (MediaResourceData, ChatMessagePhotoQuality, Int32) in
+                            let longEdge = max(representation.dimensions.width, representation.dimensions.height)
+                            if longEdge > 200 {
+                                return (data, .medium, longEdge)
                             } else {
-                                return (data, .blurred)
+                                return (data, .blurred, longEdge)
                             }
                         }
                     })
@@ -256,7 +281,10 @@ func chatMessagePhotoDatas(mediaBox: MediaBox, userLocation: MediaResourceUserLo
                 
                 let thumbnail = combineLatest(anyThumbnail)
                 |> mapToSignal { thumbnails -> Signal<(Data, ChatMessagePhotoQuality)?, NoError> in
-                    for (thumbnail, quality) in thumbnails {
+                    // mycode 挑已完整的最高可用档显示，不再拿清单里第一张小图凑数；
+                    // 没有完整可用档才退回最小缩略图/内嵌模糊预览
+                    let sortedThumbnails = thumbnails.sorted(by: { $0.2 > $1.2 })
+                    for (thumbnail, quality, longEdge) in sortedThumbnails where longEdge > 200 && thumbnail.complete {
                         if thumbnail.size != 0, let data = try? Data(contentsOf: URL(fileURLWithPath: thumbnail.path), options: []) {
                             return .single((data, quality))
                         }
@@ -2016,7 +2044,8 @@ public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId
         if capped != nil, case .Local = cappedStatus {
             return .Local
         }
-        if case .Local = largestStatus {
+        // mycode 最大档本身是模糊小图时不算已下载可用图
+        if case .Local = largestStatus, rgPhotoIsProgressive(photoReference.media) || max(largestRepresentation.dimensions.width, largestRepresentation.dimensions.height) > 200 {
             return .Local
         }
         // mycode 不小于所选档的中间档已完整缓存也算已下载，避免状态显未下载又重复拉小档；
@@ -2024,7 +2053,7 @@ public func chatMessagePhotoStatus(context: AccountContext, messageId: MessageId
         let cappedLongEdge = capped.map { max($0.representation.dimensions.width, $0.representation.dimensions.height) }
         if photoReference.media.representations.contains(where: { representation in
             let longEdge = max(representation.dimensions.width, representation.dimensions.height)
-            return (cappedLongEdge.map { longEdge >= $0 } ?? true) && context.account.postbox.mediaBox.completedResourcePath(representation.resource) != nil
+            return longEdge > 200 && (cappedLongEdge.map { longEdge >= $0 } ?? true) && context.account.postbox.mediaBox.completedResourcePath(representation.resource) != nil
         }) {
             return .Local
         }
@@ -2111,7 +2140,8 @@ public func rgPhotoDownloadedBadgeInfoSignal(context: AccountContext, photo: Tel
     var representationsByResourceId: [MediaResourceId: TelegramMediaImageRepresentation] = [:]
     for representation in photo.representations {
         let longEdge = max(representation.dimensions.width, representation.dimensions.height)
-        guard longEdge > 0 else {
+        // mycode 模糊小图不算已下载可用档，徽标不拿它报数
+        guard longEdge > 200 else {
             continue
         }
         let resourceId = representation.resource.id

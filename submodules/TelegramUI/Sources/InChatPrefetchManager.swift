@@ -35,7 +35,7 @@ private struct RGChatPrefetchInput: Equatable {
 private func rgPrefetchResource(_ media: Media) -> MediaResource? {
     // mycode 预取资源与自动下载图片尺寸档位一致，优先级和实际下载对得上
     if let image = media as? TelegramMediaImage {
-        let maxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+        let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
         // mycode 渐进式按 KB 上限、限制内无资源默认不预取，与实际下载同一选档
         return rgAutoDownloadRepresentationForPhoto(image, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)?.representation.resource
     }
@@ -156,9 +156,10 @@ final class InChatPrefetchManager {
             
             if let telegramImage = media as? TelegramMediaImage {
                 // mycode 自动下载图片按设置档位选资源，渐进式只拉对应字节段
-                let maxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+                let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
                 // mycode 非渐进式看尺寸档位、渐进式看 KB 上限，无限制内资源不预取
-                if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
+                // mycode 已有不小于所选档的完整缓存时不预取，不重复下小档
+                if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest), !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: self.context.account.postbox.mediaBox, photo: telegramImage, capped: capped) {
                     mediaResource = capped.representation.resource
                     mediaRange = capped.range
                 }

@@ -332,12 +332,11 @@
 "Settings.DefaultVideoQuality.lowest" = "最低可用画质";
 "Settings.DefaultVideoQuality.original" = "原画";
 "Settings.PhotoAutoDownloadSize" = "自动下载图片尺寸";
-"Settings.PhotoAutoDownloadSize.100" = "100";
 "Settings.PhotoAutoDownloadSize.320" = "320";
 "Settings.PhotoAutoDownloadSize.800" = "800";
 "Settings.PhotoAutoDownloadSize.1280" = "1280";
 "Settings.PhotoAutoDownloadSize.2560" = "2560";
-"Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表里非渐进式图片自动下载和预取拉取的档位，档位越小越省流量；点开图片仍加载大档。100 档在列表里会被模糊，2560 档只有高清发送的图片才有。渐进式图片不看这个档位，按下面的 KB 上限拉取。";
+"Settings.PhotoAutoDownloadSize.Notice" = "限制聊天列表里非渐进式图片自动下载和预取拉取的档位，档位越小越省流量；点开图片仍加载大档。2560 档只有高清发送的图片才有。渐进式图片不看这个档位，按下面的 KB 上限拉取。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB" = "渐进式图片自动下载上限";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "渐进式图片只下载到这个 KB 数为止，拉上限内最大的分界段。数字自己填，不设范围，默认 80KB。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "填上限数字，单位 KB。只下载上限内最大的分界段。";

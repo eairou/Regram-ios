@@ -384,7 +384,7 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaLoadingExperiment.Notice", lang)))
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .defaultVideoQuality, text: i18n("Settings.DefaultVideoQuality", lang), value: i18n("Settings.DefaultVideoQuality.\(RGSimpleSettings.shared.defaultVideoQuality)", lang), enabled: true))
     // mycode 自动下载图片尺寸放媒体区，紧跟默认视频画质
-    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGSimpleSettings.shared.photoAutoDownloadSize)", lang), enabled: true))
+    entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).rawValue)", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadSize.Notice", lang)))
     // mycode 渐进式单独 KB 上限：点开填数字，行上标注 KB；超档开关紧跟其后
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveAutoDownloadMaxKB, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), value: "\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)KB", enabled: true))
@@ -769,7 +769,7 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                         simplePromise.set(true)
                     }))
                 }
-            case .photoAutoDownloadSize: // mycode 自动下载图片尺寸五档
+            case .photoAutoDownloadSize: // mycode 自动下载图片尺寸四档（已取消 100 档）
                 let lang = presentationData.strings.rgLanguageCode
                 for size in RGPhotoAutoDownloadSize.allCases {
                     items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoAutoDownloadSize.\(size.rawValue)", lang), color: .accent, action: { [weak actionSheet] in

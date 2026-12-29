@@ -501,6 +501,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     private var rgPhotoDimensionSubscribed = false
     private let rgPhotoDimensionDisposable = MetaDisposable()
     private var rgPhotoSettingsObserver: NSObjectProtocol?
+    //mycode 自动图片下载单独 disposable：切档位/KB/超档开关时只作废自动任务，
+    //手动下载和 Live Photo 视频部分不被误取消；rgPhotoSettingsImage 是当前普通图片
+    //（含 Live Photo 图片部分，不含 Story/保密/付费预览），供设置变化时重判
+    private let rgPhotoFetchDisposable = MetaDisposable()
+    private var rgPhotoSettingsImage: TelegramMediaImage?
+    private var rgPhotoSettingsKey: String?
+    private var rgPhotoFetchIsAutomatic = false //mycode 区分自动任务与手动下载，切设置不打扰手动
 
     private let videoNodeReadyDisposable = MetaDisposable()
     // MARK: Regram — page-scoped admission and gallery/first-frame handoff.
@@ -757,16 +764,63 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
 
     //mycode 当前档位是否落在徽标显示范围设置内
     private func rgPhotoBadgeShouldShow() -> Bool {
-        let maxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+        let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
         let range = RGPhotoBadgeDisplayRange(rawValue: RGSimpleSettings.shared.photoBadgeDisplayRange) ?? .below1280
         return range.shouldShow(maxDimension: maxDimension)
     }
 
-    //mycode 档位或显示范围切进范围内时补上订阅（布局时没订阅的节点）；
-    //切出范围时取消订阅清镜像，整条链关掉，不只是隐藏徽标
+    //mycode 影响选档的三项设置指纹；只改徽标显示范围时指纹不变，不作废下载任务
+    private func rgCurrentPhotoSettingsKey() -> String {
+        return "\(RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).rawValue)|\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)|\(RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)"
+    }
+
+    //mycode 设置变化即时生效，不等节点复用或重进聊天：
+    //选档三项变了就作废旧自动任务、重建状态信号和显示信号、按新限制重判自动下载；
+    //徽标订阅按显示范围补上或整条关掉。手动下载任务不动，Story 不走这里
     private func rgPhotoAutoDownloadSizeChanged() {
+        let settingsKey = self.rgCurrentPhotoSettingsKey()
+        let selectionChanged = self.rgPhotoSettingsKey != nil && self.rgPhotoSettingsKey != settingsKey
+        self.rgPhotoSettingsKey = settingsKey
+        if selectionChanged, let context = self.context, let engineMessage = self.message, let image = self.rgPhotoSettingsImage {
+            let message = engineMessage._asMessage()
+            if !message.flags.isSending {
+                //mycode 作废旧限制的自动任务，FetchManager 里旧区间不再被本节点引用
+                let rgWasAutomaticFetch = self.rgPhotoFetchIsAutomatic
+                self.rgPhotoFetchDisposable.set(nil)
+                self.rgPhotoFetchIsAutomatic = false
+                //mycode 状态信号按新限制重建
+                self.statusDisposable.set((chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
+                |> map { resourceStatus -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
+                    return (resourceStatus, nil)
+                }
+                |> deliverOnMainQueue).startStrict(next: { [weak self] status, actualFetchStatus in
+                    displayLinkDispatcher.dispatch {
+                        if let strongSelf = self, strongSelf.rgPhotoSettingsImage === image {
+                            strongSelf.fetchStatus = status
+                            strongSelf.actualFetchStatus = actualFetchStatus
+                            strongSelf.updateStatus(animated: false)
+                        }
+                    }
+                }))
+                //mycode 显示信号按新限制重建，已缓存的可用档立即显示
+                let imageSignal = chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: false, highQuality: false, rgThumbnailMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgThumbnailProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgThumbnailAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
+                self.imageNode.setSignal(imageSignal, attemptSynchronously: false)
+                if let dimensions = largestImageRepresentation(image.representations)?.dimensions {
+                    self.currentHighQualityImageSignal = (chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: false, highQuality: true, rgThumbnailMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgThumbnailProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgThumbnailAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest), dimensions.cgSize)
+                }
+                //mycode 自动下载按新限制重判：fetch 闭包现读设置，已有大档缓存时不重复下
+                //mycode 手动下载进行中时不叠加自动任务，手动任务本身不受限制
+                var rgManualFetchInProgress = false
+                if !rgWasAutomaticFetch, let fetchStatus = self.fetchStatus, case .Fetching = fetchStatus {
+                    rgManualFetchInProgress = true
+                }
+                if let automaticDownload = self.automaticDownload, case .full = automaticDownload, !rgManualFetchInProgress {
+                    self.fetchControls.with({ $0 })?.fetch(false)
+                }
+            }
+        }
         if self.rgPhotoBadgeShouldShow() {
-            if !self.rgPhotoDimensionSubscribed, let context = self.context, let image = self.rgPhotoBadgeImage {
+            if let context = self.context, let image = self.rgPhotoBadgeImage, selectionChanged || !self.rgPhotoDimensionSubscribed {
                 self.rgSetPhotoDimensionSignal(rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image), image: image)
             }
         } else if self.rgPhotoDimensionSubscribed {
@@ -787,6 +841,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         self.rgHLSOriginalStatusDisposable.dispose()
         self.rgHLSOriginalDownloadDisposable.dispose()
         self.rgPhotoDimensionDisposable.dispose()
+        self.rgPhotoFetchDisposable.dispose()
         if let rgPhotoSettingsObserver = self.rgPhotoSettingsObserver {
             NotificationCenter.default.removeObserver(rgPhotoSettingsObserver)
         }
@@ -1399,6 +1454,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     //mycode 图片档位徽标：状态更新时记录解包后的图片，档位在显示范围内才订阅
                     var rgPhotoBadgeImageUpdated = false
                     var rgNextPhotoBadgeImage: TelegramMediaImage?
+                    var rgNextPhotoSettingsImage: TelegramMediaImage? //mycode 设置变化重判用的当前普通图片
                     var rgPhotoDimensionSignal: Signal<RGPhotoDownloadedBadgeInfo, NoError>?
                     var updatedFetchControls: FetchControls?
                     
@@ -1688,7 +1744,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             } else {
                                 updateImageSignal = { synchronousLoad, highQuality in
                                     //mycode 列表显示层最小缩略图兜底也按分开控制的限制拉，不绕过档位/KB 上限
-                                    return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgThumbnailMaxDimension: RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280, rgThumbnailProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgThumbnailAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
+                                    return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgThumbnailMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgThumbnailProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgThumbnailAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
                                 }
                                 updateBlurredImageSignal = { synchronousLoad, _ in
                                     return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true)
@@ -1699,15 +1755,22 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                 if let strongSelf = self {
                                     if manual {
                                         // mycode 手动点下载不受尺寸档位/KB 上限限制，仍拉最大档全量
+                                        strongSelf.rgPhotoFetchDisposable.set(nil)
+                                        strongSelf.rgPhotoFetchIsAutomatic = false
                                         if let largest = largestRepresentationForPhoto(image) {
                                             strongSelf.fetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: largest.resource, range: nil, userInitiated: true, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
                                         }
                                     } else {
                                         // mycode 自动下载分开控制：非渐进式看尺寸档位、渐进式看 KB 上限，
-                                        // 限制内无可用资源且不许超档时 capped 为空，不下载
-                                        let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
-                                        if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
-                                            strongSelf.fetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: false, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                        // 限制内无可用资源且不许超档时 capped 为空，不下载；
+                                        // 已有不小于所选档的完整缓存时不重复下小档
+                                        let rgMaxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
+                                        if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest), !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: context.account.postbox.mediaBox, photo: image, capped: capped) {
+                                            strongSelf.rgPhotoFetchIsAutomatic = true
+                                            strongSelf.rgPhotoFetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: false, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                        } else {
+                                            strongSelf.rgPhotoFetchDisposable.set(nil)
+                                            strongSelf.rgPhotoFetchIsAutomatic = false
                                         }
                                     }
                                 }
@@ -1926,13 +1989,21 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     // mycode Live Photo 的图片部分同样分开控制自动下载，手动仍最大档全量
                                     if let image = media as? TelegramMediaImage {
                                         if manual {
+                                            strongSelf.rgPhotoFetchDisposable.set(nil)
+                                            strongSelf.rgPhotoFetchIsAutomatic = false
                                             if let largest = largestRepresentationForPhoto(image) {
                                                 disposableSet.add(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: largest.resource, range: nil, userInitiated: true, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
                                             }
                                         } else {
-                                            let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
-                                            if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
-                                                disposableSet.add(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: false, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                            // mycode 图片部分单独 disposable，切设置只作废它不连带视频；
+                                            // 已有不小于所选档的完整缓存时不重复下
+                                            let rgMaxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
+                                            if let capped = rgAutoDownloadRepresentationForPhoto(image, maxDimension: rgMaxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest), !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: context.account.postbox.mediaBox, photo: image, capped: capped) {
+                                                strongSelf.rgPhotoFetchIsAutomatic = true
+                                                strongSelf.rgPhotoFetchDisposable.set(messageMediaImageInteractiveFetched(context: context, message: message, image: image, resource: capped.representation.resource, range: capped.range, userInitiated: false, storeToDownloadsPeerId: storeToDownloadsPeerId).startStrict())
+                                            } else {
+                                                strongSelf.rgPhotoFetchDisposable.set(nil)
+                                                strongSelf.rgPhotoFetchIsAutomatic = false
                                             }
                                         }
                                     }
@@ -1961,6 +2032,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     
                     var isExtendedMedia = false
                     if statusUpdated {
+                        let rgWasStoryMedia = media is TelegramMediaStory //mycode Story 不参与图片档位重判
                         var media = media
                         var extendedMedia: TelegramExtendedMedia?
                         if let invoice = media as? TelegramMediaInvoice, let selectedMedia = invoice.extendedMedia {
@@ -1985,9 +2057,12 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         //（左上角已有图标、徽标本来就被清掉）不订阅，省掉无用订阅；
                         //档位不在显示范围内时不订阅，图片先记下，设置切进范围后靠通知补订阅
                         rgPhotoBadgeImageUpdated = true
+                        if let image = media as? TelegramMediaImage, !isSecretMedia, !rgWasStoryMedia, !isExtendedMedia, !image.representations.isEmpty {
+                            rgNextPhotoSettingsImage = image
+                        }
                         if let image = media as? TelegramMediaImage, image.video == nil, !isSecretMedia {
                             rgNextPhotoBadgeImage = image
-                            let rgMaxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+                            let rgMaxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
                             let rgBadgeRange = RGPhotoBadgeDisplayRange(rawValue: RGSimpleSettings.shared.photoBadgeDisplayRange) ?? .below1280
                             if rgBadgeRange.shouldShow(maxDimension: rgMaxDimension) {
                                 rgPhotoDimensionSignal = rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image)
@@ -2010,7 +2085,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     }
                                 }
                             } else {
-                                updatedStatusSignal = chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280, rgProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) // mycode 状态按分开控制的所选档判定
+                                updatedStatusSignal = chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) // mycode 状态按分开控制的所选档判定
                                 |> map { resourceStatus -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
                                     return (resourceStatus, nil)
                                 }
@@ -2655,6 +2730,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             if rgPhotoBadgeImageUpdated {
                                 let rgSamePhotoBadgeImage = rgNextPhotoBadgeImage != nil && rgNextPhotoBadgeImage === strongSelf.rgPhotoBadgeImage
                                 strongSelf.rgPhotoBadgeImage = rgNextPhotoBadgeImage
+                                //mycode 节点复用换图时作废上一张的自动任务，不让它继续下
+                                if rgNextPhotoSettingsImage !== strongSelf.rgPhotoSettingsImage {
+                                    strongSelf.rgPhotoFetchDisposable.set(nil)
+                                    strongSelf.rgPhotoFetchIsAutomatic = false
+                                }
+                                strongSelf.rgPhotoSettingsImage = rgNextPhotoSettingsImage
+                                strongSelf.rgPhotoSettingsKey = strongSelf.rgCurrentPhotoSettingsKey()
                                 if !(rgSamePhotoBadgeImage && rgPhotoDimensionSignal != nil && strongSelf.rgPhotoDimensionSubscribed) {
                                     strongSelf.rgSetPhotoDimensionSignal(rgPhotoDimensionSignal, image: rgNextPhotoBadgeImage)
                                 }

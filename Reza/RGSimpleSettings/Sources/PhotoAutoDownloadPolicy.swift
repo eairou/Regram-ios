@@ -3,19 +3,16 @@
 import Foundation
 
 public enum RGPhotoAutoDownloadSize: String, CaseIterable {
-    case size100 = "100"
     case size320 = "320"
     case size800 = "800"
     case size1280 = "1280"
     case size2560 = "2560"
 
-    // mycode 服务器五档上限（长边像素），默认 1280 与原行为一致；
-    // 2560 档只有高清发送的图片才有，没有时取不超过上限的最大档；
-    // 100 档低于绘制层 200 模糊门槛，选它列表里会被模糊处理
+    // mycode 四档上限（长边像素），默认 1280 与原行为一致；
+    // 2560 档只有高清发送的图片才有，没有时取不超过上限的最大档。
+    // 已取消 100 档：它低于绘制层 200 模糊门槛，不算可用图片
     public var maxDimension: Int {
         switch self {
-        case .size100:
-            return 100
         case .size320:
             return 320
         case .size800:
@@ -25,6 +22,15 @@ public enum RGPhotoAutoDownloadSize: String, CaseIterable {
         case .size2560:
             return 2560
         }
+    }
+
+    // mycode 存量 100 值归一化到 320（取消 100 档后最低档），无效值回默认 1280；
+    // 所有读取档位的地方都走这里，设置界面显示与实际行为一致
+    public static func normalized(_ rawValue: String) -> RGPhotoAutoDownloadSize {
+        if rawValue == "100" {
+            return .size320
+        }
+        return RGPhotoAutoDownloadSize(rawValue: rawValue) ?? .size1280
     }
 
     public static let settingsChanged = Notification.Name("Regram.PhotoAutoDownloadSizeChanged")

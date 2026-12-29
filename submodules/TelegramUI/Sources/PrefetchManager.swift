@@ -166,9 +166,10 @@ private final class PrefetchManagerInnerImpl {
 
                     if let telegramImage = mediaItem.media.media as? TelegramMediaImage {
                         // mycode 后台预取图片按设置档位选资源
-                        let maxDimension = RGPhotoAutoDownloadSize(rawValue: RGSimpleSettings.shared.photoAutoDownloadSize)?.maxDimension ?? 1280
+                        let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
                         // mycode 非渐进式看尺寸档位、渐进式看 KB 上限，无限制内资源不预取
-                        if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
+                        // mycode 已有不小于所选档的完整缓存时不预取，不重复下小档
+                        if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest), !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: self.account.postbox.mediaBox, photo: telegramImage, capped: capped) {
                             mediaResource = EngineMediaResource(capped.representation.resource)
                             mediaRange = capped.range
                         }
