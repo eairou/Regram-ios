@@ -598,7 +598,7 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                             return Tuple(thumbnailData, value._0, value._1 ? .full : thumbnailQuality, value._1)
                         }
                     } else {
-                        return .single(Tuple(nil, nil, .none, false))
+                        return .single(Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>(nil, nil, .none, false))
                     }
                 }
                 // mycode 所选档拉取独立于缩略图结果启动：没有内嵌预览时缩略图先发空值，
@@ -2111,11 +2111,11 @@ private func mediaGridMessagePhotoInternal(account: Account, userLocation: Media
     let signal = chatMessagePhotoDatas(postbox: account.postbox, userLocation: userLocation, photoReference: photoReference, fullRepresentationSize: updatedFullRepresentationSize, autoFetchFullSize: !rgLimitEnabled, tryAdditionalRepresentations: true, synchronousLoad: synchronousLoad, useMiniThumbnailIfAvailable: useMiniThumbnailIfAvailable, forceThumbnail: blurred, automaticFetch: automaticFetch && !blurred, rgThumbnailMaxDimension: rgLimitEnabled ? 0 : nil, rgThumbnailProgressiveMaxKB: rgLimitEnabled ? 0 : nil, rgBypassPhotoLimit: rgBypassPhotoLimit)
     
     let mappedSignal = signal
-    |> map { value in
+    |> map { value -> (TransformImageArguments) -> DrawingContext? in
         let thumbnailData = value._0
         let fullSizeData = value._1
         let fullSizeComplete = value._3
-        return { arguments in
+        return { (arguments: TransformImageArguments) -> DrawingContext? in
             guard let context = DrawingContext(size: arguments.drawingSize, opaque: arguments.corners.isEmpty && arguments.intrinsicInsets == .zero, clear: true) else {
                 return nil
             }
