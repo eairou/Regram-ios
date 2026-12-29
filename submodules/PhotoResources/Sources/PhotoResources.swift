@@ -67,6 +67,13 @@ private func rgIsUsableRepresentation(_ representation: TelegramMediaImageRepres
     return max(representation.dimensions.width, representation.dimensions.height) > 200
 }
 
+// mycode 渐进式前两段只是模糊预览，不算可用图片；限制内只有模糊段时按无可用处理，
+// 由超限开关决定是否下载限制外最小可用段。分界点不足三段时至少保留最后一段（全量）
+private func rgUsableProgressiveBoundaries(_ representation: TelegramMediaImageRepresentation) -> [Int64] {
+    let boundaries = rgProgressiveBoundaries(representation)
+    return Array(boundaries.dropFirst(min(2, max(0, boundaries.count - 1))))
+}
+
 // mycode 从头连续已下载的字节数
 private func rgPrefixBytes(_ ranges: RangeSet<Int64>) -> Int64 {
     var prefixBytes: Int64 = 0
@@ -109,11 +116,13 @@ public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, ma
     }
     // mycode 渐进式路线只用渐进式档按 KB 上限；没有渐进式档就没有可用资源
     if rgPhotoRoute == .progressive {
-        guard let progressiveRepresentation = rgProgressiveRepresentation(photo.representations) else {
+        // mycode 渐进式档本身长边不大于 200 也是模糊图，不算可用资源
+        guard let progressiveRepresentation = rgProgressiveRepresentation(photo.representations), rgIsUsableRepresentation(progressiveRepresentation) else {
             return nil
         }
-        // mycode 上限内取最大分界段，单分界点同样按渐进式走 KB 上限
-        let boundaries = rgProgressiveBoundaries(progressiveRepresentation)
+        // mycode 上限内取最大可用分界段，前两段模糊预览不算可用；
+        // 单分界点同样按渐进式走 KB 上限
+        let boundaries = rgUsableProgressiveBoundaries(progressiveRepresentation)
         guard !boundaries.isEmpty else {
             return nil
         }
@@ -239,10 +248,8 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
             imageSizes.append(largestByteSize)
         }
         if rgThumbnailProgressiveMaxKB != nil {
-            // mycode 列表层把第一、二分界段和 KB 上限所选段都纳入取图范围：
-            // KB 只够第一二段时下完就能显示，不再等更大的段；只读本地，不触发下载。
-            // 所选段之外的已缓存小段同样能显示，与普通图片已缓存可用档直接显示一致。
-            imageSizes.append(contentsOf: boundaries.prefix(2))
+            // mycode 列表层只把 KB 上限所选可用段纳入取图范围，前两段模糊预览不算可用图；
+            // 只读本地，不触发下载。已缓存的更大可用段由上面的取图范围覆盖。
             if let capped = rgAutoDownloadRepresentationForPhoto(photoReference.media, maxDimension: rgThumbnailMaxDimension ?? 1280, progressiveMaxKB: rgThumbnailProgressiveMaxKB ?? 80, allowOverLimitLowest: rgThumbnailAllowOverLimitLowest), let cappedRange = capped.range {
                 imageSizes.append(cappedRange.upperBound)
             }
@@ -256,13 +263,13 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
             largestByteSize = totalByteSize
         }
         let miniThumbnailData = photoReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
-        // mycode 非列表调用保持上游口径：大图不拿第一二段当全图显示，仍用模糊预览；
-        // 列表层所选小段算可用图，直接显示不模糊
+        // mycode 前两段只是模糊预览不算可用图，列表和非列表都不拿它当已下载图显示；
+        // 显示尺寸本身不大于 100 时保持上游缩略图口径
         let smallestDisplayableSize: Int64
-        if rgThumbnailProgressiveMaxKB != nil || Int(fullRepresentationSize.width) <= 100 || boundaries.count <= 2 {
+        if Int(fullRepresentationSize.width) <= 100 {
             smallestDisplayableSize = 0
         } else {
-            smallestDisplayableSize = boundaries[2]
+            smallestDisplayableSize = rgUsableProgressiveBoundaries(progressiveRepresentation).first ?? 0
         }
 
         return Signal { subscriber in
@@ -2324,8 +2331,9 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
                 let byteSize = localByteSize ?? (prefixBytes > 0 ? prefixBytes : declaredFullByteSize)
                 return RGPhotoDownloadedBadgeInfo(dimension: longEdge > 0 ? longEdge : nil, byteSize: byteSize, isProgressive: true)
             }
-            // mycode 已完整覆盖任一分界段才算下到可用段；一段都没覆盖算未下载，徽标只显 **
-            guard boundaries.contains(where: { prefixBytes >= $0 }) else {
+            // mycode 已完整覆盖任一可用分界段才算下到可用段，前两段模糊预览不算；
+            // 没覆盖可用段算未下载，徽标只显 **
+            guard rgUsableProgressiveBoundaries(progressiveRepresentation).contains(where: { prefixBytes >= $0 }) else {
                 return RGPhotoDownloadedBadgeInfo(dimension: nil, byteSize: nil, isProgressive: true)
             }
             // mycode P 用该档实际长边，KB 用从头连续已拉字节的实际本地大小
