@@ -524,6 +524,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     private var rgPhotoDownloadedBadgeInfo: RGPhotoDownloadedBadgeInfo?
     private var rgPhotoBadgeImage: TelegramMediaImage?
     private var rgPhotoDimensionSubscribed = false
+    //mycode 画廊打开时本节点被隐藏，返回时由隐藏转显示触发徽标一次性重读；
+    //只认 true 到 false 的跳变，普通布局重复调用不反复重订阅
+    private var rgPhotoWasHiddenForGallery = false
     private let rgPhotoDimensionDisposable = MetaDisposable()
     private var rgPhotoSettingsObserver: NSObjectProtocol?
     //mycode 自动图片下载单独 disposable：切档位/KB/超档开关时只作废自动任务，
@@ -4078,6 +4081,15 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
     }
     
     public func updateIsHidden(_ isHidden: Bool) {
+        //mycode 点开图片进画廊下完大图后返回：徽标信号达标时已经完成释放占用，
+        //不会自己收到大图下载完成。隐藏转显示时一次性重订阅只读本地实际值，
+        //新信号达标即再次完成，不长期占 fileContext，存储清理不受影响。
+        //保留旧镜像等新值到达，徽标不闪；全显关时不订阅，开关仍从源头切断
+        let rgReturningFromGallery = self.rgPhotoWasHiddenForGallery && !isHidden
+        self.rgPhotoWasHiddenForGallery = isHidden
+        if rgReturningFromGallery, self.rgPhotoBadgeShouldShow(), let context = self.context, let image = self.rgPhotoBadgeImage {
+            self.rgSetPhotoDimensionSignal(rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image), image: image, preserveExistingInfo: true)
+        }
         // MARK: Regram — the gallery's hidden-media signal brackets a handoff.
         if let videoNode = self.videoNode, self.rgGalleryHandoffActive != isHidden {
             self.rgGalleryHandoffActive = isHidden

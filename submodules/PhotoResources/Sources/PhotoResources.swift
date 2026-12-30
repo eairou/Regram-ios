@@ -2732,9 +2732,10 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
     let rgCapped = rgPhotoLimitEnabled ? rgCurrentCappedRepresentation(photo, rgThumbnailMaxDimension: nil, rgThumbnailProgressiveMaxKB: nil, rgThumbnailAllowOverLimitLowest: nil) : nil
     return combineLatest(rgProgressiveInfoSignal, rgNormalInfoSignal)
     |> map { progressiveInfo, normalInfo -> RGPhotoDownloadedBadgeInfo in
-        // mycode 徽标与下载认账、状态、显示同一达标判定：达标候选优先，
-        // 达标里优先当前路线来源；没有达标的兜底与聊天显示一致长边优先，
-        // 长边相同优先当前路线来源，再比字节，报实际显示那张的实际值。
+        // mycode 徽标报实际已下载的最大图：达标候选优先，达标里长边大优先、
+        // 长边相同字节大优先，当前路线只在完全相同时作 tie-break。
+        // 不能路线优先，否则普通路线点开画廊下完渐进式大图后，
+        // 徽标还停在普通所选档，不报大图实际值。
         // 星号按实际来源：渐进式来源标 **，普通来源不标
         let rgCandidates = [progressiveInfo, normalInfo].filter { $0.dimension != nil }
         let rgMeeting = rgCandidates.filter {
@@ -2743,15 +2744,11 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
         let rgIsFallback = rgMeeting.isEmpty
         let rgPool = rgIsFallback ? rgCandidates : rgMeeting
         let rgBest = rgPool.max(by: { lhs, rhs in
-            if rgPhotoLimitEnabled && !rgIsFallback {
-                let lhsRoute = lhs.isProgressive == rgRouteIsProgressive
-                let rhsRoute = rhs.isProgressive == rgRouteIsProgressive
-                if lhsRoute != rhsRoute {
-                    return rhsRoute
-                }
-            }
             if (lhs.dimension ?? 0) != (rhs.dimension ?? 0) {
                 return (lhs.dimension ?? 0) < (rhs.dimension ?? 0)
+            }
+            if (lhs.byteSize ?? 0) != (rhs.byteSize ?? 0) {
+                return (lhs.byteSize ?? 0) < (rhs.byteSize ?? 0)
             }
             if rgPhotoLimitEnabled {
                 let lhsRoute = lhs.isProgressive == rgRouteIsProgressive
@@ -2760,7 +2757,7 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
                     return rhsRoute
                 }
             }
-            return (lhs.byteSize ?? 0) < (rhs.byteSize ?? 0)
+            return false
         })
         if let rgBest = rgBest {
             return rgBest
