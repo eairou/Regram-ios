@@ -10,6 +10,8 @@ import StaticGlassBackground
 
 private let font = Font.with(size: 11.0, design: .regular, weight: .regular, traits: [.monospacedNumbers])
 private let boldFont = Font.with(size: 11.0, design: .regular, weight: .semibold, traits: [.monospacedNumbers])
+//mycode 图片档位徽标专用小字号，视频徽标仍用上面的 11 号
+private let rgPhotoBadgeFont = Font.with(size: 9.0, design: .regular, weight: .regular, traits: [.monospacedNumbers])
 
 public enum ChatMessageInteractiveMediaDownloadState: Equatable {
     case remote
@@ -25,12 +27,20 @@ public enum ChatMessageInteractiveMediaDownloadState: Equatable {
 
 public enum ChatMessageInteractiveMediaBadgeContent: Equatable {
     case text(inset: CGFloat, backgroundColor: UIColor, foregroundColor: UIColor, text: NSAttributedString, iconName: String?)
+    //mycode 图片档位徽标小号样式，只加新 case，旧签名不动，视频徽标不受影响
+    case rgPhotoBadge(backgroundColor: UIColor, foregroundColor: UIColor, text: NSAttributedString)
     case mediaDownload(backgroundColor: UIColor, foregroundColor: UIColor, duration: String, size: String?, muted: Bool, active: Bool)
     
     public static func ==(lhs: ChatMessageInteractiveMediaBadgeContent, rhs: ChatMessageInteractiveMediaBadgeContent) -> Bool {
         switch lhs {
             case let .text(lhsInset, lhsBackgroundColor, lhsForegroundColor, lhsText, lhsIconName):
                 if case let .text(rhsInset, rhsBackgroundColor, rhsForegroundColor, rhsText, rhsIconName) = rhs, lhsInset.isEqual(to: rhsInset), lhsBackgroundColor.isEqual(rhsBackgroundColor), lhsForegroundColor.isEqual(rhsForegroundColor), lhsText.isEqual(to: rhsText), lhsIconName == rhsIconName  {
+                    return true
+                } else {
+                    return false
+                }
+            case let .rgPhotoBadge(lhsBackgroundColor, lhsForegroundColor, lhsText):
+                if case let .rgPhotoBadge(rhsBackgroundColor, rhsForegroundColor, rhsText) = rhs, lhsBackgroundColor.isEqual(rhsBackgroundColor), lhsForegroundColor.isEqual(rhsForegroundColor), lhsText.isEqual(to: rhsText) {
                     return true
                 } else {
                     return false
@@ -53,6 +63,8 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
     
     private var previousContentSize: CGSize?
     private var backgroundNodeColor: UIColor?
+    //mycode 记录背景圆角，图片小徽标和视频徽标切换时同色也要重生成背景图
+    private var backgroundNodeRadius: CGFloat = 9.0
     private var foregroundColor: UIColor?
     private var iconName: String?
     
@@ -123,9 +135,9 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
     }
     
     private let digitsSet = CharacterSet(charactersIn: "0123456789")
-    private func widthForString(_ string: String) -> CGFloat {
+    private func widthForString(_ string: String, measureFont: UIFont = font) -> CGFloat {
         let convertedString = string.components(separatedBy: digitsSet).joined(separator: "8")
-        self.measureNode.attributedText = NSMutableAttributedString(string: convertedString, attributes: [.font: font])
+        self.measureNode.attributedText = NSMutableAttributedString(string: convertedString, attributes: [.font: measureFont])
         return self.measureNode.measure(CGSize(width: 240.0, height: 160.0)).width
     }
     
@@ -152,8 +164,9 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                     case let .text(inset, backgroundColor, foregroundColor, text, iconName):
                         transition = .immediate
                         
-                        if self.backgroundNodeColor != backgroundColor {
+                        if self.backgroundNodeColor != backgroundColor || self.backgroundNodeRadius != 9.0 {
                             self.backgroundNodeColor = backgroundColor
+                            self.backgroundNodeRadius = 9.0
                             self.backgroundNode.image = self.isGlass ? nil : generateStretchableFilledCircleImage(radius: 9.0, color: backgroundColor)
                         }
                         var textFont = font
@@ -196,9 +209,30 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                                 transition.updateAlpha(node: iconNode, alpha: 0.0)
                             }
                         }
-                    case let .mediaDownload(backgroundColor, foregroundColor, duration, size, muted, active):
-                        if self.backgroundNodeColor != backgroundColor {
+                    case let .rgPhotoBadge(backgroundColor, foregroundColor, text):
+                        //mycode 图片档位徽标整体小一号：字号 11→9，高度 18→15，
+                        //左右内边距各 7→5，圆角 9→7.5；视频徽标不走这里
+                        transition = .immediate
+                        if self.backgroundNodeColor != backgroundColor || self.backgroundNodeRadius != 7.5 {
                             self.backgroundNodeColor = backgroundColor
+                            self.backgroundNodeRadius = 7.5
+                            self.backgroundNode.image = self.isGlass ? nil : generateStretchableFilledCircleImage(radius: 7.5, color: backgroundColor)
+                        }
+                        self.durationNode.attributedText = NSMutableAttributedString(string: text.string, attributes: [.font: rgPhotoBadgeFont, .foregroundColor: foregroundColor])
+                        let durationSize = self.durationNode.measure(CGSize(width: 160.0, height: 160.0))
+                        self.durationNode.frame = CGRect(x: 5.0, y: 1.0 + UIScreenPixel, width: durationSize.width, height: durationSize.height)
+                        currentContentSize = CGSize(width: widthForString(text.string, measureFont: rgPhotoBadgeFont) + 10.0, height: 15.0)
+                        if let iconNode = self.iconNode {
+                            transition.updateTransformScale(node: iconNode, scale: 0.001)
+                            transition.updateAlpha(node: iconNode, alpha: 0.0)
+                        }
+                        if let sizeNode = self.sizeNode {
+                            transition.updateAlpha(node: sizeNode, alpha: 0.0)
+                        }
+                    case let .mediaDownload(backgroundColor, foregroundColor, duration, size, muted, active):
+                        if self.backgroundNodeColor != backgroundColor || self.backgroundNodeRadius != 9.0 {
+                            self.backgroundNodeColor = backgroundColor
+                            self.backgroundNodeRadius = 9.0
                             self.backgroundNode.image = self.isGlass ? nil : generateStretchableFilledCircleImage(radius: 9.0, color: backgroundColor)
                         }
                         

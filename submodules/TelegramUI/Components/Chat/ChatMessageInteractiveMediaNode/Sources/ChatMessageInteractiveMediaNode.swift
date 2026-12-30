@@ -3713,8 +3713,9 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                     }
                     if let rgBadgeText = rgBadgeText {
                         //mycode 徽标不判断是否越界：全显开关开时全显，
-                        //相册窄格文字再长也不隐藏，宁可越界也要看清实际档位
-                        badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: rgBadgeText), iconName: nil)
+                        //相册窄格文字再长也不隐藏，宁可越界也要看清实际档位；
+                        //图片徽标用小号样式，视频徽标不变
+                        badgeContent = .rgPhotoBadge(backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: rgBadgeText))
                         mediaDownloadState = nil
                         rgBadgeApplied = true
                         rgPhotoBadgeApplied = true
