@@ -407,12 +407,22 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                 // 都达标优先当前路线渐进式段，都未达标挑长边大的兜底
                 if let rgNormalBestData = rgNormalBestData, bestData == nil || (rgNormalMeetsSelected && !rgProgressiveMeetsSelected) || (!rgNormalMeetsSelected && !rgProgressiveMeetsSelected && rgNormalBestDimension > rgProgressiveDimension) {
                     subscriber.putNext(Tuple4(nil, rgNormalBestData, rgNormalMeetsSelected ? .full : .medium, rgNormalMeetsSelected))
+                    // mycode 达标即完成信号并释放各档订阅：和原有完整文件 Local 后完成同一方式，
+                    // 不长期占 fileContext，存储清理才能删文件，索引保留到清理时才删，
+                    // 清理列表计入用量、点开媒体可见。切设置/清缓存靠外层重建信号刷新
+                    if rgGateEnabled && rgNormalMeetsSelected {
+                        subscriber.putCompletion()
+                    }
                 } else if let bestData = bestData {
                     let isLargestSize = bestSize == imageSizes.last
                     // mycode 小于所选段的可用段只兜底显示，质量标 medium 不冒充已达标
                     let rgMeetsSelected = rgProgressiveMeetsSelected
                     subscriber.putNext(Tuple4(nil, bestData, rgGateEnabled && !rgMeetsSelected ? .medium : .full, isLargestSize))
                     if isLargestSize && !rgGateEnabled {
+                        subscriber.putCompletion()
+                    }
+                    // mycode 所选段达标即完成，释放更大分界段的取图订阅，不占 fileContext
+                    if rgGateEnabled && rgMeetsSelected {
                         subscriber.putCompletion()
                     }
                 } else if let miniThumbnailData = miniThumbnailData {
@@ -609,6 +619,12 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                         return .single(Tuple(nil, nil, .none, false))
                     }
                 }
+                // mycode 受限制时达标（full）即完成并释放各档取图订阅，和原有完整文件
+                // 下载完信号完成同一方式，不长期占 fileContext，存储清理可删、
+                // 清理前索引保留计入用量且媒体列表可见。关限制保持原行为
+                |> take(until: { value -> SignalTakeAction in
+                    return SignalTakeAction(passthrough: true, complete: rgGateEnabled && value._2 == .full)
+                })
                 // mycode 所选档拉取独立于缩略图结果启动：没有内嵌预览时缩略图先发空值，
                 // 拉取也不能被挡住；保密图、通知、preview 都走这一条，只拉所选档
                 if let rgCappedFetchSignal = rgCappedFetchSignal {
@@ -2578,6 +2594,17 @@ private func chatMessagePhotoStatusInternal(context: AccountContext, messageId: 
         return .Remote(progress: 0.0)
     }
     |> distinctUntilChanged
+    // mycode 已下载（Local）即完成信号，和原有 fetchStatus 到 Local 完成同一方式：
+    // 渐进式段达标后文件仍是 partial，不能等完整文件才完成，否则状态订阅
+    // 长期占 fileContext，存储清理跳过删文件却先删索引，变成统计为零的孤儿。
+    // 完成后索引保留，清理列表计入用量、媒体可见、清理可删；
+    // 清缓存后外层 didRemoveResources 重建信号重新判定
+    |> take(until: { status -> SignalTakeAction in
+        if case .Local = status {
+            return SignalTakeAction(passthrough: true, complete: true)
+        }
+        return SignalTakeAction(passthrough: true, complete: false)
+    })
 }
 
 // mycode 图片档位徽标信息：已下载档长边、已下载字节数、是否渐进式。
@@ -2741,6 +2768,14 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
         return RGPhotoDownloadedBadgeInfo(dimension: nil, byteSize: nil, isProgressive: rgMarkerIsProgressive)
     }
     |> distinctUntilChanged
+    // mycode 限制开且徽标候选达标即完成信号，释放区间状态订阅，不长期占
+    // fileContext；未达标兜底不完成，等所选档下完再报实际值。
+    // 完成后存储索引保留，清理列表计入用量、媒体可见、清理可删；
+    // 清缓存后外层 didRemoveResources 重建信号重新判定。关限制保持原行为
+    |> take(until: { info -> SignalTakeAction in
+        let rgComplete = rgPhotoLimitEnabled && info.dimension != nil && rgPhotoCandidateMeetsSelected(dimension: Int32(info.dimension ?? 0), byteSize: info.byteSize, isProgressive: info.isProgressive, capped: rgCapped)
+        return SignalTakeAction(passthrough: true, complete: rgComplete)
+    })
 }
 
 public func standaloneChatMessagePhotoInteractiveFetched(account: Account, userLocation: MediaResourceUserLocation, photoReference: ImageMediaReference) -> Signal<FetchResourceSourceType, FetchResourceError> {
