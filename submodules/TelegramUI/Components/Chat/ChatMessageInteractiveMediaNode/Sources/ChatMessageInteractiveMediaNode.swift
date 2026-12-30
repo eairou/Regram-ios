@@ -3712,23 +3712,12 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         rgBadgeText = "**"
                     }
                     if let rgBadgeText = rgBadgeText {
-                        //mycode 相册窄格防溢出：按徽标实际字体量文字宽加左右内边距 14，
-                        //不用每字符估宽（星号和分隔符比数字窄，估宽会误藏放得下的徽标）；
-                        //可见宽高用 boundingSize，imageNode bounds 含圆角扩展边会高估格子大小。
-                        //徽标左上角距可见区左/上各 6，右边再留 6，高度不够也不显示
-                        let rgBadgeTextWidth = ceil(NSAttributedString(string: rgBadgeText, attributes: [.font: Font.with(size: 11.0, design: .regular, weight: .regular, traits: [.monospacedNumbers])]).size().width)
-                        let rgBadgeWidth = rgBadgeTextWidth + 14.0
-                        let rgVisibleSize = self.currentImageArguments?.boundingSize ?? self.imageNode.bounds.size
-                        var rgBadgeLeftInset: CGFloat = 6.0
-                        if let rgCorners = self.currentImageArguments?.corners, case .Tail = rgCorners.bottomLeft {
-                            rgBadgeLeftInset = 10.0
-                        }
-                        if rgVisibleSize.width >= rgBadgeLeftInset + rgBadgeWidth + 6.0 && rgVisibleSize.height >= 30.0 {
-                            badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: rgBadgeText), iconName: nil)
-                            mediaDownloadState = nil
-                            rgBadgeApplied = true
-                            rgPhotoBadgeApplied = true
-                        }
+                        //mycode 徽标不判断是否越界：全显开关开时全显，
+                        //相册窄格文字再长也不隐藏，宁可越界也要看清实际档位
+                        badgeContent = .text(inset: 0.0, backgroundColor: messageTheme.mediaDateAndStatusFillColor, foregroundColor: messageTheme.mediaDateAndStatusTextColor, text: NSAttributedString(string: rgBadgeText), iconName: nil)
+                        mediaDownloadState = nil
+                        rgBadgeApplied = true
+                        rgPhotoBadgeApplied = true
                     }
                 }
             }
