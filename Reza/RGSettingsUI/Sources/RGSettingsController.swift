@@ -395,6 +395,10 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     if RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) == .normal {
         entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).rawValue)", lang), enabled: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled))
         entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadSize.Notice", lang)))
+        // mycode 普通路线比渐进式少排除行和它的说明两行，预留这两个 id，
+        // 切路线时后面所有行的 stableId 不移位，列表差分才能立刻刷新；
+        // 不预留的话整页行号错位，选完路线页面不更新、要退出重进才变
+        id.increment(2)
     } else {
         entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveAutoDownloadMaxKB, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), value: "\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)KB", enabled: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled))
         entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB.Notice", lang)))
