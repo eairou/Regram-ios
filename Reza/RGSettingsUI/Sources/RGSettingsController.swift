@@ -165,6 +165,7 @@ private enum RGOneFromManySetting: String {
     case photoAutoDownloadRoute // mycode 图片下载路线，普通/渐进式二选一
     case photoAutoDownloadSize // mycode 自动下载图片尺寸，普通路线用
     case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片 KB 上限，填数字，渐进式路线用
+    case photoProgressiveExcludeSmallest // mycode 渐进式最小分界段排除选项，渐进式路线用
     case allChatsTitleLengthOverride
 //    case allChatsFolderPositionOverride
     case translationBackend
@@ -397,6 +398,9 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     } else {
         entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveAutoDownloadMaxKB, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), value: "\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)KB", enabled: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled))
         entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB.Notice", lang)))
+        // mycode 排除选项只在渐进式路线显示，紧跟 KB 上限行；默认不排除
+        entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveExcludeSmallest, text: i18n("Settings.PhotoProgressiveExcludeSmallest", lang), value: i18n("Settings.PhotoProgressiveExcludeSmallest.\(RGPhotoProgressiveExcludeSmallest.normalized(RGSimpleSettings.shared.photoProgressiveExcludeSmallest).rawValue)", lang), enabled: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled))
+        entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoProgressiveExcludeSmallest.Notice", lang)))
     }
     entries.append(.toggle(id: id.count, section: .media, settingName: .photoAutoDownloadAllowOverLimitLowest, value: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest", lang), enabled: RGSimpleSettings.shared.photoAutoDownloadLimitEnabled))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice", lang)))
@@ -482,6 +486,8 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
     case "photoAutoDownloadSize" where RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) != .normal:
         rgFocusSetting = "photoAutoDownloadRoute"
     case "photoProgressiveAutoDownloadMaxKB" where RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) != .progressive:
+        rgFocusSetting = "photoAutoDownloadRoute"
+    case "photoProgressiveExcludeSmallest" where RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) != .progressive:
         rgFocusSetting = "photoAutoDownloadRoute"
     default:
         rgFocusSetting = focusSetting
@@ -832,6 +838,15 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                 })
                 presentAlertImpl?(alert)
                 return
+            case .photoProgressiveExcludeSmallest: // mycode 渐进式排除选项三项，默认不排除
+                let lang = presentationData.strings.rgLanguageCode
+                for option in RGPhotoProgressiveExcludeSmallest.allCases {
+                    items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoProgressiveExcludeSmallest.\(option.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
+                        actionSheet?.dismissAnimated()
+                        RGSimpleSettings.shared.photoProgressiveExcludeSmallest = option.rawValue
+                        simplePromise.set(true)
+                    }))
+                }
             case .photoAutoDownloadRoute: // mycode 图片下载路线两项，切后重建行只显示对应限制行
                 let lang = presentationData.strings.rgLanguageCode
                 for route in RGPhotoAutoDownloadRoute.allCases {

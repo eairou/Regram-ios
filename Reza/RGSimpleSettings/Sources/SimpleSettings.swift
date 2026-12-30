@@ -280,6 +280,7 @@ public class RGSimpleSettings {
         case photoAutoDownloadLimitEnabled // mycode 图片下载限制总开关，关掉走原代码
         case photoAutoDownloadSize // mycode 自动下载图片尺寸档位，普通路线用
         case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片自动下载 KB 上限，渐进式路线用
+        case photoProgressiveExcludeSmallest // mycode 渐进式最小分界段排除选项，渐进式路线用
         case photoAutoDownloadAllowOverLimitLowest // mycode 无限制内资源时是否下载超限最低档
         case photoBadgeShowAll // mycode 图片档位徽标是否全显
         case bottomTabStyle
@@ -552,6 +553,7 @@ public class RGSimpleSettings {
         Keys.photoAutoDownloadLimitEnabled.rawValue: true, // mycode 默认限制开
         Keys.photoAutoDownloadSize.rawValue: RGPhotoAutoDownloadSize.size1280.rawValue, // mycode 默认 1280 档，普通路线用
         Keys.photoProgressiveAutoDownloadMaxKB.rawValue: RGPhotoProgressiveAutoDownloadPolicy.defaultMaxKB, // mycode 渐进式默认上限 50KB
+        Keys.photoProgressiveExcludeSmallest.rawValue: RGPhotoProgressiveExcludeSmallest.none.rawValue, // mycode 默认不排除最小分界段
         Keys.photoAutoDownloadAllowOverLimitLowest.rawValue: false, // mycode 默认无限制内资源不下载，绝不超档
         Keys.photoBadgeShowAll.rawValue: true, // mycode 默认徽标全显，方便看限制有没有作用
         Keys.rememberLastFolder.rawValue: false,
@@ -938,6 +940,17 @@ public class RGSimpleSettings {
         }
     }
 
+    // mycode 渐进式最小分界段排除选项：默认不排除；排除最小档只排除第一段，
+    // 排除次小档连第一、二段一起排除。切选项发同一变更通知重判选档/状态/徽标/显示
+    @UserDefault(key: Keys.photoProgressiveExcludeSmallest.rawValue)
+    public var photoProgressiveExcludeSmallest: String {
+        didSet {
+            if RGPhotoProgressiveExcludeSmallest.normalized(oldValue) != RGPhotoProgressiveExcludeSmallest.normalized(photoProgressiveExcludeSmallest) {
+                NotificationCenter.default.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil)
+            }
+        }
+    }
+
     // mycode 限制内无可用资源时是否下载超限后的最低档：默认关，不下载绝不超档；
     // 开启后非渐进式取超档最低档、渐进式取超 KB 上限的最小分界段
     @UserDefault(key: Keys.photoAutoDownloadAllowOverLimitLowest.rawValue)
@@ -961,7 +974,7 @@ public class RGSimpleSettings {
     }
 
     // mycode 自动下载指纹：限制关时是常量，切路线/档位/KB 都不重建；
-    // 限制开只拼当前路线参数（普通拼尺寸档、渐进式拼 KB 上限）加超档开关，
+    // 限制开只拼当前路线参数（普通拼尺寸档、渐进式拼 KB 上限和排除选项）加超档开关，
     // 不含徽标全显。预取和信号收到共用通知时先比指纹，没变就不作废重建
     public var rgPhotoAutoDownloadFingerprint: String {
         guard self.photoAutoDownloadLimitEnabled else {
@@ -969,9 +982,9 @@ public class RGSimpleSettings {
         }
         switch RGPhotoAutoDownloadRoute.normalized(self.photoAutoDownloadRoute) {
         case .normal:
-            return "normal|\(RGPhotoAutoDownloadSize.normalized(self.photoAutoDownloadSize).rawValue)|\(self.photoAutoDownloadAllowOverLimitLowest)"
+            return "normal|\(RGPhotoAutoDownloadSize.normalized(self.photoAutoDownloadSize).rawValue)|\(RGPhotoProgressiveExcludeSmallest.normalized(self.photoProgressiveExcludeSmallest).rawValue)|\(self.photoAutoDownloadAllowOverLimitLowest)"
         case .progressive:
-            return "progressive|\(self.photoProgressiveAutoDownloadMaxKB)|\(self.photoAutoDownloadAllowOverLimitLowest)"
+            return "progressive|\(self.photoProgressiveAutoDownloadMaxKB)|\(RGPhotoProgressiveExcludeSmallest.normalized(self.photoProgressiveExcludeSmallest).rawValue)|\(self.photoAutoDownloadAllowOverLimitLowest)"
         }
     }
     
@@ -1311,7 +1324,7 @@ public class RGSimpleSettings {
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
-        if touches("photoAutoDownloadRoute", "photoAutoDownloadLimitEnabled", "photoAutoDownloadSize", "photoProgressiveAutoDownloadMaxKB", "photoAutoDownloadAllowOverLimitLowest", "photoBadgeShowAll") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位与徽标范围
+        if touches("photoAutoDownloadRoute", "photoAutoDownloadLimitEnabled", "photoAutoDownloadSize", "photoProgressiveAutoDownloadMaxKB", "photoProgressiveExcludeSmallest", "photoAutoDownloadAllowOverLimitLowest", "photoBadgeShowAll") { center.post(name: RGPhotoAutoDownloadSize.settingsChanged, object: nil) } // mycode 备份恢复后刷新预取档位与徽标范围
         if touches("mediaLoadingExperiment") { center.post(name: RGMediaLoadingPolicy.settingsChanged, object: nil) }
         if touches("automaticallyRevealSpoilers") { center.post(name: Self.spoilerSettingsDidChange, object: nil) }
         if touches("revokedMarkerStyle", "revokedMarkerText", "revokedMarkerColor", "revokedMarkerDimMessages", "antiRevoke", "antiRevokePeerIds", "antiRevokeDisabledPeerIds") { center.post(name: Self.revokedMarkerDidChange, object: nil) }

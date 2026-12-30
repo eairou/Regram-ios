@@ -234,7 +234,7 @@ private func loadImage(data: Data) -> UIImage? {
 
 // mycode 资料页媒体网格图片选档与跨路线认账：与 PhotoResources 同一口径
 // （普通路线只用普通档按尺寸上限、渐进式路线只用渐进式档按 KB 上限、
-// 可用指长边大于 200、渐进式前两段模糊预览不算可用、超限开关关时限制内无可用不下载；
+// 可用指长边大于 200、渐进式被排除的最小段不算可用（默认不排除）、超限开关关时限制内无可用不下载；
 // 本地候选不小于所选质量才认账不下载，小于只兜底显示不挡下载）。
 // 这里不能依赖 PhotoResources（Postbox 已依赖本模块，会成环），所以按同一规则选档，
 // 改选档或认账规则时两边一起改。只管消息图片，视频文件封面和 Story 不走这里
@@ -256,7 +256,7 @@ private func rgProfileGridCappedResource(message: Message, image: TelegramMediaI
     for representation in image.representations where rgIsUsable(representation) {
         if representation.progressiveSizes.contains(where: { $0 > 0 }) {
             let boundaries = Array(Set(representation.progressiveSizes.map { Int64($0) }.filter { $0 > 0 })).sorted()
-            let usableBoundaries = Array(boundaries.dropFirst(min(2, max(0, boundaries.count - 1))))
+            let usableBoundaries = Array(boundaries.dropFirst(min(RGPhotoProgressiveExcludeSmallest.normalized(RGSimpleSettings.shared.photoProgressiveExcludeSmallest).excludedCount, max(0, boundaries.count - 1))))
             let totalSize = boundaries.last ?? representation.resource.size ?? 0
             if mediaBox.completedResourcePath(representation.resource) != nil {
                 rgCandidates.append((representation, totalSize > 0 ? totalSize : Int64.max, rgDimension(representation), totalSize, true))
@@ -272,7 +272,7 @@ private func rgProfileGridCappedResource(message: Message, image: TelegramMediaI
     if rgRoute == .progressive {
         if let progressiveRepresentation = image.representations.first(where: { $0.progressiveSizes.contains(where: { $0 > 0 }) }), rgIsUsable(progressiveRepresentation) {
             let boundaries = Array(Set(progressiveRepresentation.progressiveSizes.map { Int64($0) }.filter { $0 > 0 })).sorted()
-            let usableBoundaries = Array(boundaries.dropFirst(min(2, max(0, boundaries.count - 1))))
+            let usableBoundaries = Array(boundaries.dropFirst(min(RGPhotoProgressiveExcludeSmallest.normalized(RGSimpleSettings.shared.photoProgressiveExcludeSmallest).excludedCount, max(0, boundaries.count - 1))))
             let limitBytes = Int64(max(Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), 0)) * 1024
             if let boundary = usableBoundaries.last(where: { $0 <= limitBytes }) ?? (rgAllowOver ? usableBoundaries.first : nil) {
                 rgSelected = (progressiveRepresentation, boundary)

@@ -53,3 +53,29 @@ public enum RGPhotoAutoDownloadRoute: String, CaseIterable {
 public enum RGPhotoProgressiveAutoDownloadPolicy {
     public static let defaultMaxKB = 50
 }
+
+// mycode 渐进式最小分界段排除选项：默认不排除，最小段也算可用图片；
+// 排除最小档只排除第一段；排除次小档连第一、二段一起排除。
+// 选档、状态、徽标、显示共用这一口径，不再写死前两段不算可用
+public enum RGPhotoProgressiveExcludeSmallest: String, CaseIterable {
+    case none = "none"
+    case smallest = "smallest"
+    case secondSmallest = "secondSmallest"
+
+    // mycode 排除的分界段个数；实际排除时至少保留最后一段（全量）
+    public var excludedCount: Int {
+        switch self {
+        case .none:
+            return 0
+        case .smallest:
+            return 1
+        case .secondSmallest:
+            return 2
+        }
+    }
+
+    // mycode 无效存量值回默认不排除，设置界面显示与实际行为一致
+    public static func normalized(_ rawValue: String) -> RGPhotoProgressiveExcludeSmallest {
+        return RGPhotoProgressiveExcludeSmallest(rawValue: rawValue) ?? .none
+    }
+}
