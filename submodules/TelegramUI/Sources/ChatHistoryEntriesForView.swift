@@ -186,6 +186,8 @@ func chatHistoryEntriesForView(
     let rgContentFilter = RGContentFilterState(accountPeerId: accountPeerId)
     let rgAdFilter = RGAdFilterSession.get(context) // MARK: Regram
     let rgHiddenAdMessages = rgAdFilter.hiddenMessageIds(in: view.entries.map(\.message), accountPeerId: accountPeerId, scope: rgAdScope) // MARK: Regram — include captionless ad album attachments.
+    // mycode 关键词命中相册任一成员，整组隐藏。
+    let rgHiddenKeywordMessages = rgContentFilter.hiddenMessageIds(in: view.entries.map(\.message))
 
     loop: for entry in view.entries {
         var message = entry.message.withAppliedEphemeralReplacementMessage()
@@ -262,7 +264,7 @@ func chatHistoryEntriesForView(
         }
 
         // MARK: Regram — decide on each stored message before grouping it into a row.
-        if !rgContentFilter.isEmpty, rgContentFilter.shouldHide(message: entry.message) {
+        if rgHiddenKeywordMessages.contains(message.id) || (!rgContentFilter.isEmpty && rgContentFilter.shouldHide(message: entry.message)) {
             if message.adAttribute == nil {
                 currentState.rgFilteredOutCount += 1
             }
@@ -518,8 +520,10 @@ func chatHistoryEntriesForView(
             case let .message(id, threadMessages) where id == replyThreadMessage.effectiveTopId:
                 // MARK: Regram — apply both content filter and ReSieve ad projection to thread heads.
                 let rgHiddenThreadMessages = rgAdFilter.hiddenMessageIds(in: threadMessages, accountPeerId: accountPeerId, scope: rgAdScope)
+                // mycode 线程头相册同样整组隐藏。
+                let rgHiddenKeywordThreadMessages = rgContentFilter.hiddenMessageIds(in: threadMessages)
                 let messages = threadMessages.compactMap { message -> Message? in
-                    if !rgContentFilter.isEmpty, rgContentFilter.shouldHide(message: message) {
+                    if rgHiddenKeywordThreadMessages.contains(message.id) || (!rgContentFilter.isEmpty && rgContentFilter.shouldHide(message: message)) {
                         return nil
                     }
                     if rgHiddenThreadMessages.contains(message.id) {

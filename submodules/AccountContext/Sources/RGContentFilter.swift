@@ -197,10 +197,13 @@ public struct RGContentFilterState {
         if let authorId, authorId != self.accountPeerId, self.hiddenSenderIds.contains(authorId.toInt64()) || self.groupHiddenSenders.contains(accountId: self.accountPeerId.toInt64(), groupId: peerId.toInt64(), senderId: authorId.toInt64()) {
             return true
         }
-        if !self.rules.isEmpty, isIncoming, !self.filterDisabledPeerIds.contains(peerId.toInt64()), RGMessageFilter.shouldHide(text: text, peerId: peerId.toInt64(), rules: self.rules) {
-            return true
-        }
-        return false
+        return self.shouldHideByKeyword(text: text, peerId: peerId, isIncoming: isIncoming)
+    }
+
+    // mycode 关键词命中单独判定，供相册整组传播区分隐藏发送者。
+    private func shouldHideByKeyword(text: String, peerId: EnginePeer.Id, isIncoming: Bool) -> Bool {
+        if self.temporarilyVisiblePeerIds.contains(peerId.toInt64()) { return false }
+        return !self.rules.isEmpty && isIncoming && !self.filterDisabledPeerIds.contains(peerId.toInt64()) && RGMessageFilter.shouldHide(text: text, peerId: peerId.toInt64(), rules: self.rules)
     }
 
     /// Memoised form, for the callers that run over a whole window on every rebuild.
@@ -228,6 +231,38 @@ public struct RGContentFilterState {
 
     public func shouldHide(message: EngineRawMessage) -> Bool {
         return self.shouldHide(RGContentFilterCandidate(message: message, accountPeerId: self.accountPeerId))
+    }
+
+    // mycode 相册文字只挂在一条成员上，任一成员命中关键词就整组隐藏，
+    // 分组口径与 ReSieve 的 hiddenMessageIds 一致：同聊天、同命名空间、同 groupingKey。
+    public func hiddenMessageIds(in messages: [EngineRawMessage]) -> Set<EngineMessage.Id> {
+        guard !self.rules.isEmpty, !messages.isEmpty else {
+            return []
+        }
+        struct Album: Hashable {
+            let peerId: EnginePeer.Id
+            let namespace: Int32
+            let key: Int64
+        }
+        var albums: [Album: [EngineRawMessage]] = [:]
+        for message in messages {
+            let message = message.withAppliedEphemeralReplacementMessage()
+            if let key = message.groupingKey {
+                albums[Album(peerId: message.id.peerId, namespace: message.id.namespace, key: key), default: []].append(message)
+            }
+        }
+        var hidden = Set<EngineMessage.Id>()
+        for members in albums.values {
+            // mycode 先走带缓存的整判定，只对已隐藏成员补查关键词，避免每轮重扫全窗口文本。
+            let hit = members.contains { message in
+                let candidate = RGContentFilterCandidate(message: message, accountPeerId: self.accountPeerId)
+                return self.shouldHide(candidate) && self.shouldHideByKeyword(text: candidate.text, peerId: candidate.id.peerId, isIncoming: candidate.isIncoming)
+            }
+            if hit {
+                hidden.formUnion(members.map(\.id))
+            }
+        }
+        return hidden
     }
 }
 
