@@ -455,7 +455,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                         tint: .generic, // MARK: Regram — use the same neutral glass as Edit.
                         requiresOwnSection: true,
                         action: { [weak self] _ in
-                            self?.composePressed()
+                            // mycode 快捷菜单：右上角键先弹菜单，不再直接新建对话
+                            self?.rgComposeShortcutPressed()
                         }
                     )
                     
@@ -4921,14 +4922,64 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     public func activateCompose() {
         self.composePressed()
     }
-    
+
+    // mycode 聊天列表右上角快捷菜单：Reza Pro、媒体与链接、存储用量、新建对话，选中直达该页
+    fileprivate func rgComposeShortcutPressed() {
+        let strings = self.presentationData.strings
+        let lang = strings.rgLanguageCode
+        let items: [ContextMenuItem] = [
+            .action(ContextMenuActionItem(text: "Settings.Pro.Title".i18n(lang), icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] c, _ in
+                c?.dismiss(completion: {
+                    guard let self else { return }
+                    self.push(self.context.sharedContext.makeRGProController(context: self.context))
+                })
+            })),
+            .action(ContextMenuActionItem(text: "Settings.ProCategory.media".i18n(lang), icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Media"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] c, _ in
+                c?.dismiss(completion: {
+                    guard let self else { return }
+                    if let controller = self.context.sharedContext.makeRGSettingsController(context: self.context, page: "pro.media", item: nil) {
+                        self.push(controller)
+                    }
+                })
+            })),
+            .action(ContextMenuActionItem(text: strings.ChatSettings_Cache, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Clear"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] c, _ in
+                c?.dismiss(completion: {
+                    guard let self else { return }
+                    self.push(self.context.sharedContext.makeStorageManagementController(context: self.context))
+                })
+            })),
+            .separator,
+            .action(ContextMenuActionItem(text: strings.Compose_NewMessage, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Add"), color: theme.contextMenu.primaryColor)
+            }, action: { [weak self] c, _ in
+                c?.dismiss(completion: {
+                    self?.composePressed()
+                })
+            }))
+        ]
+        // mycode 菜单锚在右上角按钮位置，找不到按钮视图时退到右上角
+        var location = CGPoint(x: self.view.bounds.width - 30.0, y: self.view.safeAreaInsets.top + 30.0)
+        if let componentView = self.chatListHeaderView(), let rightButtonView = componentView.rightButtonViews["compose"] {
+            let frame = rightButtonView.convert(rightButtonView.bounds, to: self.view)
+            location = CGPoint(x: frame.midX, y: frame.maxY)
+        }
+        let contextController = makeContextController(context: self.context, presentationData: self.presentationData, source: .location(ChatListContextLocationContentSource(controller: self, location: location)), items: .single(ContextController.Items(content: .list(items))))
+        self.presentInGlobalOverlay(contextController)
+    }
+
     @objc fileprivate func composePressed() {
         guard !self.context.isFrozen else {
             let controller = self.context.sharedContext.makeAccountFreezeInfoScreen(context: self.context)
             self.push(controller)
             return
         }
-        
+
         guard let navigationController = self.navigationController as? NavigationController else {
             return
         }
@@ -7873,7 +7924,8 @@ private final class ChatListLocationContext {
                         tint: .generic, // MARK: Regram — use the same neutral glass as Edit.
                         requiresOwnSection: true,
                         action: { [weak self] _ in
-                            self?.parentController?.composePressed()
+                            // mycode 快捷菜单：右上角键先弹菜单，不再直接新建对话
+                            self?.parentController?.rgComposeShortcutPressed()
                         }
                     )
                 }
