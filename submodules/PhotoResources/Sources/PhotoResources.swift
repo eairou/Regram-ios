@@ -403,9 +403,10 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                 }
                 let rgNormalMeetsSelected = rgNormalBestData.map { rgPhotoCandidateMeetsSelected(dimension: rgNormalBestDimension, byteSize: Int64($0.count), isProgressive: false, capped: rgSelected) } ?? false
                 let rgProgressiveMeetsSelected = bestData != nil && rgPhotoCandidateMeetsSelected(dimension: rgProgressiveDimension, byteSize: bestSize, isProgressive: true, capped: rgSelected)
-                // mycode 达标候选优先显示：普通候选达标而渐进式段未达标时显示普通候选；
-                // 都达标优先当前路线渐进式段，都未达标挑长边大的兜底
-                if let rgNormalBestData = rgNormalBestData, bestData == nil || (rgNormalMeetsSelected && !rgProgressiveMeetsSelected) || (!rgNormalMeetsSelected && !rgProgressiveMeetsSelected && rgNormalBestDimension > rgProgressiveDimension) {
+                // mycode 达标候选优先显示，达标里实际最大图优先：画廊下完的普通大图
+                // 长边大于渐进式段时显示大图，不能路线优先停在限制档；
+                // 长边相同优先当前路线渐进式段，都未达标挑长边大的兜底
+                if let rgNormalBestData = rgNormalBestData, bestData == nil || (rgNormalMeetsSelected && !rgProgressiveMeetsSelected) || (rgNormalMeetsSelected && rgProgressiveMeetsSelected && rgNormalBestDimension > rgProgressiveDimension) || (!rgNormalMeetsSelected && !rgProgressiveMeetsSelected && rgNormalBestDimension > rgProgressiveDimension) {
                     subscriber.putNext(Tuple4(nil, rgNormalBestData, rgNormalMeetsSelected ? .full : .medium, rgNormalMeetsSelected))
                     // mycode 达标即完成信号并释放各档订阅：和原有完整文件 Local 后完成同一方式，
                     // 不长期占 fileContext，存储清理才能删文件，索引保留到清理时才删，
@@ -558,8 +559,10 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                 
                 let thumbnail = combineLatest(anyThumbnail)
                 |> mapToSignal { thumbnails -> Signal<(Data, ChatMessagePhotoQuality)?, NoError> in
-                    // mycode 达标候选优先显示，都达标优先当前路线普通来源，
-                    // 再比长边；没有可用候选才退回最小缩略图/内嵌模糊预览
+                    // mycode 达标候选优先显示，达标里实际最大图优先：长边大、字节大优先，
+                    // 当前路线只作 tie-break。不能路线优先，否则普通路线点开画廊
+                    // 下完渐进式大图返回，列表还停在普通限制档图；
+                    // 没有可用候选才退回最小缩略图/内嵌模糊预览
                     let sortedThumbnails = thumbnails.sorted(by: { lhs, rhs in
                         // mycode 达标（full）候选优先于未达标兜底，再比长边和来源
                         let lhsMeets = lhs.1 == .full
@@ -567,11 +570,13 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                         if lhsMeets != rhsMeets {
                             return lhsMeets
                         }
-                        if rgGateEnabled && lhsMeets && lhs.3 != rhs.3 {
-                            return !lhs.3
-                        }
                         if lhs.2 != rhs.2 {
                             return lhs.2 > rhs.2
+                        }
+                        let lhsByteSize = lhs.0?.count ?? 0
+                        let rhsByteSize = rhs.0?.count ?? 0
+                        if lhsByteSize != rhsByteSize {
+                            return lhsByteSize > rhsByteSize
                         }
                         return !lhs.3 && rhs.3
                     })

@@ -4090,6 +4090,19 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         if rgReturningFromGallery, self.rgPhotoBadgeShouldShow(), let context = self.context, let image = self.rgPhotoBadgeImage {
             self.rgSetPhotoDimensionSignal(rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image), image: image, preserveExistingInfo: true)
         }
+        //mycode 显示信号同样达标即完成：画廊里下完大图返回时，列表还停在限制档图，
+        //退出重进才清晰。隐藏转显示时一次性重建显示和高清信号只读本地实际最大图，
+        //新信号达标即再次完成，不长期占 fileContext；同步尝试已缓存大图，画面不闪空白。
+        //保密图保持原信号，视频封面不走图片设置图，不受影响
+        if rgReturningFromGallery, !self.rgPhotoSettingsIsSecretMedia, let context = self.context, let engineMessage = self.message, let image = self.rgPhotoSettingsImage {
+            let message = engineMessage._asMessage()
+            if !message.flags.isSending {
+                self.imageNode.setSignal(rgPhotoDisplayImageSignal(context: context, message: message, image: image, synchronousLoad: true, highQuality: false, isPreview: self.themeAndStrings?.3 ?? false), attemptSynchronously: true)
+                if let dimensions = largestImageRepresentation(image.representations)?.dimensions {
+                    self.currentHighQualityImageSignal = (rgPhotoDisplayImageSignal(context: context, message: message, image: image, synchronousLoad: false, highQuality: true, isPreview: self.themeAndStrings?.3 ?? false), dimensions.cgSize)
+                }
+            }
+        }
         // MARK: Regram — the gallery's hidden-media signal brackets a handoff.
         if let videoNode = self.videoNode, self.rgGalleryHandoffActive != isHidden {
             self.rgGalleryHandoffActive = isHidden
