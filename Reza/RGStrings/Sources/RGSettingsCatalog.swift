@@ -155,8 +155,7 @@ public enum RGSettingsCatalog {
         .init("settings.media", "downloadSpeedBoost", "Settings.DownloadsBoost"),
         .init("settings.media", "mediaLoadingExperiment", "Settings.MediaLoadingExperiment"),
         .init("settings.media", "defaultVideoQuality", "Settings.DefaultVideoQuality"),
-        .init("settings.media", "photoAutoDownloadRoute", "Settings.PhotoAutoDownloadRoute", keywords: "photo route progressive ordinary normal 图片路线 渐进式 普通 圖片路線 漸進式"), // mycode 图片下载路线
-        .init("settings.media", "photoAutoDownloadLimitEnabled", "Settings.PhotoAutoDownloadLimitEnabled", keywords: "photo limit progressive ordinary 图片限制 渐进式 普通 圖片限制 漸進式"), // mycode 图片下载限制总开关
+        .init("settings.media", "photoAutoDownloadRoute", "Settings.PhotoAutoDownloadRoute", keywords: "photo route resolution data unlimited 图片路线 按分辨率 按数据量 不限制 圖片路線 按解析度 按資料量 不限制"), // mycode 图片下载路线
         .init("settings.media", "photoAutoDownloadSize", "Settings.PhotoAutoDownloadSize", keywords: "photo size ordinary route 图片尺寸 普通路线 圖片尺寸 普通路線"), // mycode 自动下载图片尺寸，普通路线行
         .init("settings.media", "photoProgressiveAutoDownloadMaxKB", "Settings.PhotoProgressiveAutoDownloadMaxKB", keywords: "photo progressive KB route 渐进式 上限 路线 漸進式 上限 路線"), // mycode 渐进式图片 KB 上限，渐进式路线行
         .init("settings.media", "photoProgressiveExcludeSmallest", "Settings.PhotoProgressiveExcludeSmallest", keywords: "photo progressive exclude smallest segment 渐进式 排除 最小档 次小档 漸進式 排除 最小檔 次小檔"), // mycode 渐进式最小分界段排除选项，渐进式路线行

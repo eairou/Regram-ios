@@ -309,9 +309,14 @@
 "Settings.DefaultVideoQuality.highest" = "最高可用畫質";
 "Settings.DefaultVideoQuality.lowest" = "最低可用畫質";
 "Settings.PhotoAutoDownloadRoute" = "圖片下載路線";
-"Settings.PhotoAutoDownloadRoute.progressive" = "漸進式";
-"Settings.PhotoAutoDownloadRoute.normal" = "普通";
-"Settings.PhotoAutoDownloadRoute.Notice" = "每張圖同時有普通檔和漸進式檔，路線決定自動下載只用哪一種：選漸進式只用漸進式檔、按 KB 上限下載；選普通只用普通檔、按尺寸檔位下載。目前路線沒有可用檔時不跨路線下載。";
+"Settings.PhotoAutoDownloadRoute.progressive" = "按資料量";
+"Settings.PhotoAutoDownloadRoute.unlimited" = "不限制";
+"Settings.PhotoAutoDownloadRoute.normal" = "按解析度";
+"Settings.PhotoAutoDownloadRoute.Notice" = "按解析度只用普通檔、按尺寸檔位下載；按資料量只用漸進式檔、按 KB 上限下載；不限制則按原程式碼下載。限制內沒有可用檔時不跨路線下載。";
+"Settings.MediaGroup.Video" = "影片";
+"Settings.MediaGroup.PhotoAutoDownload" = "圖片自動下載";
+"Settings.MediaGroup.GalleryDisplay" = "畫廊與顯示";
+"Settings.MediaGroup.Experiment" = "實驗";
 "Settings.PhotoAutoDownloadLimitEnabled" = "圖片下載限制";
 "Settings.PhotoAutoDownloadLimitEnabled.Notice" = "關掉後尺寸檔位和 KB 上限都不生效，自動下載按原來的方式拉大檔。";
 "Settings.PhotoAutoDownloadSize" = "自動下載圖片尺寸";
@@ -482,7 +487,7 @@
 /* MARK: Regram — media information in the photo/video viewer */
 "MediaMetadata.Setting" = "顯示媒體資訊";
 "MediaMetadata.Setting.Notice" = "在圖片和影片檢視器的選單中加入「媒體資訊」，顯示從已下載檔案中讀取的解析度、大小、時長、影格率、位元率和編碼。";
-"Settings.GalleryThumbnailStrip" = "顯示相簿縮圖列";
+"Settings.GalleryThumbnailStrip" = "播放器底部相簿預覽";
 "Settings.GalleryThumbnailStrip.Notice" = "在全螢幕檢視器進度列下方顯示整組相簿媒體的縮圖列。關掉後不建立該列、也不載入其縮圖，左右滑動切換媒體不受影響。";
 "Settings.MessageEmojiSourceTip" = "顯示長按選單表情來源";
 "Settings.MessageEmojiSourceTip.Notice" = "在長按訊息選單底部顯示這則訊息包含來自哪個貼圖包的表情。關掉後不掃描訊息裡的自訂表情、不解析貼圖包、也不建立該提示。";
