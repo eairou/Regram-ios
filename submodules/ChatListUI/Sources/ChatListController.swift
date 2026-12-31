@@ -4929,7 +4929,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         let lang = strings.rgLanguageCode
         let items: [ContextMenuItem] = [
             .action(ContextMenuActionItem(text: "Settings.Pro.Title".i18n(lang), icon: { theme in
-                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Edit"), color: theme.contextMenu.primaryColor)
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Customize"), color: theme.contextMenu.primaryColor)
             }, action: { [weak self] c, _ in
                 c?.dismiss(completion: {
                     guard let self else { return }
@@ -4937,7 +4937,7 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 })
             })),
             .action(ContextMenuActionItem(text: "Settings.ProCategory.media".i18n(lang), icon: { theme in
-                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Media"), color: theme.contextMenu.primaryColor)
+                return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Image"), color: theme.contextMenu.primaryColor)
             }, action: { [weak self] c, _ in
                 c?.dismiss(completion: {
                     guard let self else { return }
