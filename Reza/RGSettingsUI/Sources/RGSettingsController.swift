@@ -90,6 +90,7 @@ private enum RGBoolSetting: String {
     case mediaLoadingExperiment
     case showMediaMetadata // MARK: Regram
     case showGalleryThumbnailStrip // mycode 相册缩略图条
+    case showMessageEmojiSourceTip // mycode 长按菜单表情来源提示
     case photoAutoDownloadAllowOverLimitLowest // mycode 无限制内资源时下载超限最低档
     case photoAutoDownloadLimitEnabled // mycode 图片下载限制总开关
     case photoBadgeShowAll // mycode 图片档位徽标是否全显
@@ -379,6 +380,9 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .messageActions, settingName: .disableScrollToNextChannel, value: !RGSimpleSettings.shared.disableScrollToNextChannel, text: i18n("Settings.PullToNextChannel", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .messageActions, settingName: .disableScrollToNextTopic, value: !RGSimpleSettings.shared.disableScrollToNextTopic, text: i18n("Settings.PullToNextTopic", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .messageActions, settingName: .hideReactions, value: RGSimpleSettings.shared.hideReactions, text: i18n("Settings.HideReactions", lang), enabled: true))
+    // mycode 长按菜单表情来源提示放消息操作区；关掉源头切断整条链路
+    entries.append(.toggle(id: id.count, section: .messageActions, settingName: .showMessageEmojiSourceTip, value: RGSimpleSettings.shared.showMessageEmojiSourceTip, text: i18n("Settings.MessageEmojiSourceTip", lang), enabled: true))
+    entries.append(.notice(id: id.count, section: .messageActions, text: i18n("Settings.MessageEmojiSourceTip.Notice", lang)))
     entries.append(.header(id: id.count, section: .transfer, text: "Diagnostics.Download".i18n(lang), badge: nil))
     entries.append(.toggle(id: id.count, section: .transfer, settingName: .uploadSpeedBoost, value: RGSimpleSettings.shared.uploadSpeedBoost, text: i18n("Settings.UploadsBoost", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .transfer, settingName: .downloadSpeedBoost, value: RGSimpleSettings.shared.downloadSpeedBoost != RGSimpleSettings.DownloadSpeedBoostValues.none.rawValue, text: i18n("Settings.DownloadsBoost", lang), enabled: true))
@@ -609,6 +613,8 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             RGSimpleSettings.shared.showMediaMetadata = value
         case .showGalleryThumbnailStrip: // mycode 相册缩略图条
             RGSimpleSettings.shared.showGalleryThumbnailStrip = value
+        case .showMessageEmojiSourceTip: // mycode 长按菜单表情来源提示
+            RGSimpleSettings.shared.showMessageEmojiSourceTip = value
         case .photoAutoDownloadAllowOverLimitLowest: // mycode 无限制内资源时下载超限最低档
             RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest = value
             simplePromise.set(true)

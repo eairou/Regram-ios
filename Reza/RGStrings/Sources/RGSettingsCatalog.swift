@@ -150,6 +150,7 @@ public enum RGSettingsCatalog {
         .init("settings.messageActions", "disableScrollToNextChannel", "Settings.PullToNextChannel"),
         .init("settings.messageActions", "disableScrollToNextTopic", "Settings.PullToNextTopic"),
         .init("settings.messageActions", "hideReactions", "Settings.HideReactions"),
+        .init("settings.messageActions", "showMessageEmojiSourceTip", "Settings.MessageEmojiSourceTip", keywords: "emoji source pack tip context menu 表情 来源 表情包 长按 菜单 提示 表情 來源 貼圖包 長按 選單 提示"), // mycode 长按菜单表情来源提示
         .init("settings.media", "uploadSpeedBoost", "Settings.UploadsBoost"),
         .init("settings.media", "downloadSpeedBoost", "Settings.DownloadsBoost"),
         .init("settings.media", "mediaLoadingExperiment", "Settings.MediaLoadingExperiment"),

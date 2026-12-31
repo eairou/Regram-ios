@@ -484,6 +484,8 @@
 "MediaMetadata.Setting.Notice" = "在圖片和影片檢視器的選單中加入「媒體資訊」，顯示從已下載檔案中讀取的解析度、大小、時長、影格率、位元率和編碼。";
 "Settings.GalleryThumbnailStrip" = "顯示相簿縮圖列";
 "Settings.GalleryThumbnailStrip.Notice" = "在全螢幕檢視器進度列下方顯示整組相簿媒體的縮圖列。關掉後不建立該列、也不載入其縮圖，左右滑動切換媒體不受影響。";
+"Settings.MessageEmojiSourceTip" = "顯示長按選單表情來源";
+"Settings.MessageEmojiSourceTip.Notice" = "在長按訊息選單底部顯示這則訊息包含來自哪個貼圖包的表情。關掉後不掃描訊息裡的自訂表情、不解析貼圖包、也不建立該提示。";
 "MediaMetadata.MenuItem" = "媒體資訊";
 "MediaMetadata.Title" = "媒體資訊";
 "MediaMetadata.Type" = "類型";

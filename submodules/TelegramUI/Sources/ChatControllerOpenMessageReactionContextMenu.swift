@@ -20,6 +20,7 @@ import ChatMessageItemView
 import ReactionSelectionNode
 import AnimatedTextComponent
 import PresentationDataUtils
+import RGSimpleSettings // mycode 长按菜单表情来源提示开关
 
 extension ChatControllerImpl {
     func presentTagPremiumPaywall() {
@@ -235,9 +236,11 @@ extension ChatControllerImpl {
                     items = ContextController.Items(content: .list([]))
                 }
                 
+                // mycode 表情来源提示关掉时不扫描回应表情的表情包引用，
+                // 后面也不设置 tip、不订阅表情包加载；回应预览本身不受影响
                 var packReferences: [StickerPackReference] = []
                 var existingIds = Set<Int64>()
-                for (_, file) in customEmoji {
+                for (_, file) in RGSimpleSettings.shared.showMessageEmojiSourceTip ? customEmoji : [:] as [Int64: TelegramMediaFile] {
                     loop: for attribute in file.attributes {
                         if case let .CustomEmoji(_, _, _, packReference) = attribute, let packReference = packReference {
                             if case let .id(id, _) = packReference, !existingIds.contains(id) {

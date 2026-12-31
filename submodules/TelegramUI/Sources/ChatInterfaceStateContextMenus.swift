@@ -3073,7 +3073,8 @@ func contextMenuForChatPresentationInterfaceState(chatPresentationInterfaceState
                         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
                         let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
                         
-                        if !premiumConfiguration.isPremiumDisabled {
+                        // mycode 表情来源提示关掉时不创建回应表情来源 tip
+                        if RGSimpleSettings.shared.showMessageEmojiSourceTip, !premiumConfiguration.isPremiumDisabled {
                             if customReactionEmojiPacks.count == 1, let firstCustomEmojiReaction = firstCustomEmojiReaction {
                                 tip = .animatedEmoji(
                                     text: presentationData.strings.ChatContextMenu_ReactionEmojiSetSingle(customReactionEmojiPacks[0].title).string,
@@ -4438,7 +4439,8 @@ private final class ChatReadReportContextItemNode: ASDisplayNode, ContextMenuCus
         for reaction in mergedMessageReactionsAndPeers(accountPeerId: item.context.account.peerId, accountPeer: nil, message: self.item.message).reactions {
             reactionCount += Int(reaction.count)
             
-            if case let .custom(fileId) = reaction.value {
+            // mycode 表情来源提示关掉时不收集回应表情，后面不订阅表情包解析
+            if RGSimpleSettings.shared.showMessageEmojiSourceTip, case let .custom(fileId) = reaction.value {
                 customEmojiFiles.insert(fileId)
             }
         }

@@ -275,6 +275,7 @@ public class RGSimpleSettings {
         case mediaLoadingExperiment
         case showMediaMetadata // MARK: Regram — "Media Info" in the photo/video viewer menu
         case showGalleryThumbnailStrip // mycode 相册缩略图条开关，关掉源头切断不创建不加载
+        case showMessageEmojiSourceTip // mycode 长按菜单表情来源提示开关，关掉源头切断不扫描不订阅不建节点
         case defaultVideoQuality // MARK: Regram
         case photoAutoDownloadRoute // mycode 图片下载路线，普通/渐进式二选一
         case photoAutoDownloadLimitEnabled // mycode 图片下载限制总开关，关掉走原代码
@@ -548,6 +549,7 @@ public class RGSimpleSettings {
         Keys.mediaLoadingExperiment.rawValue: RGMediaLoadingPolicy.enabledByDefault,
         Keys.showMediaMetadata.rawValue: true,
         Keys.showGalleryThumbnailStrip.rawValue: true, // mycode 默认显示，与原行为一致
+        Keys.showMessageEmojiSourceTip.rawValue: true, // mycode 默认显示，与原行为一致
         Keys.defaultVideoQuality.rawValue: RGVideoQualityPreference.automatic.rawValue,
         Keys.photoAutoDownloadRoute.rawValue: RGPhotoAutoDownloadRoute.progressive.rawValue, // mycode 默认渐进式路线
         Keys.photoAutoDownloadLimitEnabled.rawValue: true, // mycode 默认限制开
@@ -890,6 +892,10 @@ public class RGSimpleSettings {
     // mycode 全屏画廊进度条下方的相册缩略图条；关掉时不扫描同组、不创建节点、不加载缩略图
     @UserDefault(key: Keys.showGalleryThumbnailStrip.rawValue)
     public var showGalleryThumbnailStrip: Bool
+
+    // mycode 长按消息菜单底部表情来源提示；关掉时不扫描表情实体、不订阅表情包解析、不创建提示节点
+    @UserDefault(key: Keys.showMessageEmojiSourceTip.rawValue)
+    public var showMessageEmojiSourceTip: Bool
 
     @UserDefault(key: Keys.defaultVideoQuality.rawValue)
     public var defaultVideoQuality: String {

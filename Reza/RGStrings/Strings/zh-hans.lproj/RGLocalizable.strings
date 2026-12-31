@@ -509,6 +509,8 @@
 "MediaMetadata.Setting.Notice" = "在图片和视频查看器的菜单中加入“媒体信息”，显示从已下载文件中读取的分辨率、大小、时长、帧率、码率和编码。";
 "Settings.GalleryThumbnailStrip" = "显示相册缩略图条";
 "Settings.GalleryThumbnailStrip.Notice" = "在全屏查看器进度条下方显示整组相册媒体的缩略图条。关掉后不创建该条、也不加载其缩略图，左右滑动切换媒体不受影响。";
+"Settings.MessageEmojiSourceTip" = "显示长按菜单表情来源";
+"Settings.MessageEmojiSourceTip.Notice" = "在长按消息菜单底部显示这条消息包含来自哪个表情包的表情。关掉后不扫描消息里的自定义表情、不解析表情包、也不创建该提示。";
 "MediaMetadata.MenuItem" = "媒体信息";
 "MediaMetadata.Title" = "媒体信息";
 "MediaMetadata.Type" = "类型";

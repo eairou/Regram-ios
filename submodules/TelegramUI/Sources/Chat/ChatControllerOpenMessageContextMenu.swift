@@ -19,6 +19,7 @@ import TopMessageReactions
 import TelegramNotices
 import PresentationDataUtils
 import ChatPresentationInterfaceState
+import RGSimpleSettings // mycode 长按菜单表情来源提示开关
 
 extension ChatControllerImpl {
     func openMessageContextMenu(message: EngineMessage, selectAll: Bool, node: ASDisplayNode, frame: CGRect, anyRecognizer: UIGestureRecognizer?, location: CGPoint?) -> Void {
@@ -218,82 +219,86 @@ extension ChatControllerImpl {
                 
                 let presentationContext = self.controllerInteraction?.presentationContext
                 
-                var emojiFileIds: [Int64] = []
-                if let entitiesAttribute = message.textEntitiesAttribute {
-                    for entity in entitiesAttribute.entities {
-                        if case let .CustomEmoji(_, fileId) = entity.type {
-                            emojiFileIds.append(fileId)
+                // mycode 表情来源提示开关关掉时整段不进：不扫描表情实体和富文本、
+                // 不订阅表情包解析信号、不设置 tip，菜单底部不创建提示节点
+                if RGSimpleSettings.shared.showMessageEmojiSourceTip {
+                    var emojiFileIds: [Int64] = []
+                    if let entitiesAttribute = message.textEntitiesAttribute {
+                        for entity in entitiesAttribute.entities {
+                            if case let .CustomEmoji(_, fileId) = entity.type {
+                                emojiFileIds.append(fileId)
+                            }
                         }
                     }
-                }
-                // A rich message carries its custom emoji inside the page rather than as entities.
-                // The full page when one is cached, so emoji behind "Show More" count too.
-                if let richText = message.richText {
-                    emojiFileIds.append(contentsOf: (richText.fullInstantPage ?? richText.instantPage).customEmojiFileIds)
-                }
-                let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
+                    // A rich message carries its custom emoji inside the page rather than as entities.
+                    // The full page when one is cached, so emoji behind "Show More" count too.
+                    if let richText = message.richText {
+                        emojiFileIds.append(contentsOf: (richText.fullInstantPage ?? richText.instantPage).customEmojiFileIds)
+                    }
+                    let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
                 
-                if !emojiFileIds.isEmpty && !premiumConfiguration.isPremiumDisabled {
-                    tip = .animatedEmoji(text: nil, arguments: nil, file: nil, action: nil)
-                    actions.tip = tip
+                    if !emojiFileIds.isEmpty && !premiumConfiguration.isPremiumDisabled {
+                        tip = .animatedEmoji(text: nil, arguments: nil, file: nil, action: nil)
+                        actions.tip = tip
                     
-                    // The pack's title replaces the placeholder in place (`tipSignal`), so the menu grows to it with an
-                    // animation rather than being rebuilt.
-                    let context = self.context
-                    actions.tipSignal = context.engine.stickers.resolveInlineStickers(fileIds: emojiFileIds)
-                    |> mapToSignal { [weak self] files -> Signal<ContextController.Tip?, NoError> in
-                        var packReferences: [StickerPackReference] = []
-                        var existingIds = Set<Int64>()
-                        for (_, file) in files {
-                            loop: for attribute in file.attributes {
-                                if case let .CustomEmoji(_, _, _, packReference) = attribute, let packReference = packReference {
-                                    if case let .id(id, _) = packReference, !existingIds.contains(id) {
-                                        packReferences.append(packReference)
-                                        existingIds.insert(id)
+                        // The pack's title replaces the placeholder in place (`tipSignal`), so the menu grows to it with an
+                        // animation rather than being rebuilt.
+                        let context = self.context
+                        actions.tipSignal = context.engine.stickers.resolveInlineStickers(fileIds: emojiFileIds)
+                        |> mapToSignal { [weak self] files -> Signal<ContextController.Tip?, NoError> in
+                            var packReferences: [StickerPackReference] = []
+                            var existingIds = Set<Int64>()
+                            for (_, file) in files {
+                                loop: for attribute in file.attributes {
+                                    if case let .CustomEmoji(_, _, _, packReference) = attribute, let packReference = packReference {
+                                        if case let .id(id, _) = packReference, !existingIds.contains(id) {
+                                            packReferences.append(packReference)
+                                            existingIds.insert(id)
+                                        }
+                                        break loop
                                     }
-                                    break loop
                                 }
                             }
-                        }
                         
-                        let action = { [weak self] in
-                            guard let self else {
-                                return
+                            let action = { [weak self] in
+                                guard let self else {
+                                    return
+                                }
+                                self.presentEmojiList(references: packReferences)
                             }
-                            self.presentEmojiList(references: packReferences)
-                        }
                         
-                        if packReferences.count > 1 {
-                            return .single(.animatedEmoji(text: presentationData.strings.ChatContextMenu_EmojiSet(Int32(packReferences.count)), arguments: nil, file: nil, action: action))
-                        } else if let reference = packReferences.first {
-                            return context.engine.stickers.loadedStickerPack(reference: reference, forceActualized: false)
-                            |> filter { result in
-                                if case .result = result {
-                                    return true
-                                } else {
-                                    return false
+                            if packReferences.count > 1 {
+                                return .single(.animatedEmoji(text: presentationData.strings.ChatContextMenu_EmojiSet(Int32(packReferences.count)), arguments: nil, file: nil, action: action))
+                            } else if let reference = packReferences.first {
+                                return context.engine.stickers.loadedStickerPack(reference: reference, forceActualized: false)
+                                |> filter { result in
+                                    if case .result = result {
+                                        return true
+                                    } else {
+                                        return false
+                                    }
                                 }
-                            }
-                            |> mapToSignal { result -> Signal<ContextController.Tip?, NoError> in
-                                if case let .result(info, items, _) = result, let presentationContext = presentationContext {
-                                    return .single(.animatedEmoji(
-                                        text: presentationData.strings.ChatContextMenu_EmojiSetSingle(info.title).string,
-                                        arguments: TextNodeWithEntities.Arguments(
-                                            context: context,
-                                            cache: presentationContext.animationCache,
-                                            renderer: presentationContext.animationRenderer,
-                                            placeholderColor: .clear,
-                                            attemptSynchronous: true
-                                        ),
-                                        file: items.first?.file._parse(),
-                                        action: action
-                                    ))
-                                } else {
-                                    return .complete()
+                                |> mapToSignal { result -> Signal<ContextController.Tip?, NoError> in
+                                    if case let .result(info, items, _) = result, let presentationContext = presentationContext {
+                                        return .single(.animatedEmoji(
+                                            text: presentationData.strings.ChatContextMenu_EmojiSetSingle(info.title).string,
+                                            arguments: TextNodeWithEntities.Arguments(
+                                                context: context,
+                                                cache: presentationContext.animationCache,
+                                                renderer: presentationContext.animationRenderer,
+                                                placeholderColor: .clear,
+                                                attemptSynchronous: true
+                                            ),
+                                            file: items.first?.file._parse(),
+                                            action: action
+                                        ))
+                                    } else {
+                                        return .complete()
+                                    }
                                 }
+                            } else {
+                                return .single(nil)
                             }
-                        } else {
-                            return .single(nil)
                         }
                     }
                 }
