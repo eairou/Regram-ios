@@ -391,6 +391,8 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Video", lang), badge: nil))
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .defaultVideoQuality, text: i18n("Settings.DefaultVideoQuality", lang), value: i18n("Settings.DefaultVideoQuality.\(RGSimpleSettings.shared.defaultVideoQuality)", lang), enabled: true))
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .videoPIPSwipeDirection, text: "features.VideoPIPSwipeDirection".i18n(lang), value: ("features.VideoPIPSwipeDirection." + RGSimpleSettings.shared.videoPIPSwipeDirection).i18n(lang), enabled: true))
+    // mycode 视频组说明放组下方：默认画质管全屏起播档，上滑画中画只管手势
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Video.Notice", lang)))
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.PhotoAutoDownload", lang), badge: nil))
     // mycode 图片下载路线三选：按分辨率只显示尺寸档位行，按数据量只显示 KB 上限和排除行，
     // 不限制等于关掉限制总开关、走原代码，限制子行全部隐藏；总开关行已并入路线选项
@@ -422,6 +424,8 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     // mycode 徽标是否全显紧跟图片限制下面，全显方便看限制有没有作用
     entries.append(.toggle(id: id.count, section: .media, settingName: .photoBadgeShowAll, value: RGSimpleSettings.shared.photoBadgeShowAll, text: i18n("Settings.PhotoBadgeShowAll", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoBadgeShowAll.Notice", lang)))
+    // mycode 图片自动下载组说明放组下方：只管自动下载和预取，不改手动点开与自动下载总开关
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaGroup.PhotoAutoDownload.Notice", lang)))
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.GalleryDisplay", lang), badge: nil))
     // MARK: Regram — "Media Info" in the photo/video viewer's menu.
     entries.append(.toggle(id: id.count, section: .media, settingName: .showMediaMetadata, value: RGSimpleSettings.shared.showMediaMetadata, text: i18n("MediaMetadata.Setting", lang), enabled: true))
@@ -429,9 +433,13 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     // mycode 播放器底部相册预览放画廊与显示组，紧跟媒体信息；关掉源头切断整条链路
     entries.append(.toggle(id: id.count, section: .media, settingName: .showGalleryThumbnailStrip, value: RGSimpleSettings.shared.showGalleryThumbnailStrip, text: i18n("Settings.GalleryThumbnailStrip", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.GalleryThumbnailStrip.Notice", lang)))
+    // mycode 画廊与显示组说明放组下方：只管全屏查看器显示，不改变下载档位
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaGroup.GalleryDisplay.Notice", lang)))
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Experiment", lang), badge: nil))
     entries.append(.toggle(id: id.count, section: .media, settingName: .mediaLoadingExperiment, value: RGSimpleSettings.shared.mediaLoadingExperiment, text: i18n("Settings.MediaLoadingExperiment", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaLoadingExperiment.Notice", lang)))
+    // mycode 实验组说明放组下方：提前准备会增加预取，异常时关掉对比
+    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Experiment.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .input, settingName: .sendWithReturnKey, value: RGSimpleSettings.shared.sendWithReturnKey, text: i18n("Settings.SendWithReturnKey", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .stickers, settingName: .forceEmojiTab, value: RGSimpleSettings.shared.forceEmojiTab, text: i18n("Settings.ForceEmojiTab", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .stickers, settingName: .defaultEmojisFirst, value: RGSimpleSettings.shared.defaultEmojisFirst, text: i18n("Settings.DefaultEmojisFirst", lang), enabled: true))

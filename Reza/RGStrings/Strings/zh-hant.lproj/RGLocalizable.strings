@@ -314,9 +314,13 @@
 "Settings.PhotoAutoDownloadRoute.normal" = "按解析度";
 "Settings.PhotoAutoDownloadRoute.Notice" = "按解析度只用普通檔、按尺寸檔位下載；按資料量只用漸進式檔、按 KB 上限下載；不限制則按原程式碼下載。限制內沒有可用檔時不跨路線下載。";
 "Settings.MediaGroup.Video" = "影片";
+"Settings.MediaGroup.Video.Notice" = "預設畫質決定全螢幕播放開始時使用哪一檔，播放中仍可切換；上滑子母畫面只控制手勢，不影響影片下載。";
 "Settings.MediaGroup.PhotoAutoDownload" = "圖片自動下載";
+"Settings.MediaGroup.PhotoAutoDownload.Notice" = "這裡只限制圖片的自動下載和預取，手動點開仍載入大圖；是否自動下載仍由「資料和儲存空間」中的開關決定。";
 "Settings.MediaGroup.GalleryDisplay" = "畫廊與顯示";
+"Settings.MediaGroup.GalleryDisplay.Notice" = "這裡只影響全螢幕檢視器裡顯示什麼，不改變圖片和影片的下載檔位；相簿預覽開關在重新打開檢視器後生效。";
 "Settings.MediaGroup.Experiment" = "實驗";
+"Settings.MediaGroup.Experiment.Notice" = "實驗功能會提前準備媒體，可能增加預取流量和記憶體占用；出現異常時可關閉後對比。";
 "Settings.PhotoAutoDownloadLimitEnabled" = "圖片下載限制";
 "Settings.PhotoAutoDownloadLimitEnabled.Notice" = "關掉後尺寸檔位和 KB 上限都不生效，自動下載按原來的方式拉大檔。";
 "Settings.PhotoAutoDownloadSize" = "自動下載圖片尺寸";

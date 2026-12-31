@@ -337,9 +337,13 @@
 "Settings.PhotoAutoDownloadRoute.normal" = "按分辨率";
 "Settings.PhotoAutoDownloadRoute.Notice" = "按分辨率只用普通档、按尺寸档位下载；按数据量只用渐进式档、按 KB 上限下载；不限制则按原代码下载。限制内没有可用档时不跨路线下载。";
 "Settings.MediaGroup.Video" = "视频";
+"Settings.MediaGroup.Video.Notice" = "默认画质决定全屏播放开始时使用哪一档，播放中仍可切换；上滑画中画只控制手势，不影响视频下载。";
 "Settings.MediaGroup.PhotoAutoDownload" = "图片自动下载";
+"Settings.MediaGroup.PhotoAutoDownload.Notice" = "这里只限制图片的自动下载和预取，手动点开仍加载大图；是否自动下载仍由“数据和存储”中的开关决定。";
 "Settings.MediaGroup.GalleryDisplay" = "画廊与显示";
+"Settings.MediaGroup.GalleryDisplay.Notice" = "这里只影响全屏查看器里显示什么，不改变图片和视频的下载档位；相册预览开关在重新打开查看器后生效。";
 "Settings.MediaGroup.Experiment" = "实验";
+"Settings.MediaGroup.Experiment.Notice" = "实验功能会提前准备媒体，可能增加预取流量和内存占用；出现异常时可关闭后对比。";
 "Settings.PhotoAutoDownloadLimitEnabled" = "图片下载限制";
 "Settings.PhotoAutoDownloadLimitEnabled.Notice" = "关掉后尺寸档位和 KB 上限都不生效，自动下载按原来的方式拉大档。";
 "Settings.PhotoAutoDownloadSize" = "自动下载图片尺寸";
