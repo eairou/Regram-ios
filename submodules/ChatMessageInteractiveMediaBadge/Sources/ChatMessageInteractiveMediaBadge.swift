@@ -8,10 +8,9 @@ import RadialStatusNode
 import AppBundle
 import StaticGlassBackground
 
-private let font = Font.with(size: 11.0, design: .regular, weight: .regular, traits: [.monospacedNumbers])
-private let boldFont = Font.with(size: 11.0, design: .regular, weight: .semibold, traits: [.monospacedNumbers])
-//mycode 图片档位徽标专用小字号，视频徽标仍用上面的 11 号
-private let rgPhotoBadgeFont = Font.with(size: 9.0, design: .regular, weight: .regular, traits: [.monospacedNumbers])
+//mycode 媒体徽标统一小字号，图片档位徽标和视频徽标一样大小
+private let font = Font.with(size: 9.0, design: .regular, weight: .regular, traits: [.monospacedNumbers])
+private let boldFont = Font.with(size: 9.0, design: .regular, weight: .semibold, traits: [.monospacedNumbers])
 
 public enum ChatMessageInteractiveMediaDownloadState: Equatable {
     case remote
@@ -27,7 +26,7 @@ public enum ChatMessageInteractiveMediaDownloadState: Equatable {
 
 public enum ChatMessageInteractiveMediaBadgeContent: Equatable {
     case text(inset: CGFloat, backgroundColor: UIColor, foregroundColor: UIColor, text: NSAttributedString, iconName: String?)
-    //mycode 图片档位徽标小号样式，只加新 case，旧签名不动，视频徽标不受影响
+    //mycode 图片档位徽标样式，只加新 case，旧签名不动；尺寸与视频徽标一致
     case rgPhotoBadge(backgroundColor: UIColor, foregroundColor: UIColor, text: NSAttributedString)
     case mediaDownload(backgroundColor: UIColor, foregroundColor: UIColor, duration: String, size: String?, muted: Bool, active: Bool)
     
@@ -64,7 +63,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
     private var previousContentSize: CGSize?
     private var backgroundNodeColor: UIColor?
     //mycode 记录背景圆角，图片小徽标和视频徽标切换时同色也要重生成背景图
-    private var backgroundNodeRadius: CGFloat = 9.0
+    private var backgroundNodeRadius: CGFloat = 7.5
     private var foregroundColor: UIColor?
     private var iconName: String?
     
@@ -119,7 +118,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
             self.backgroundNode.image = nil
             let frame = self.backgroundNode.frame
             glassTransition.updateFrame(view: glassView, frame: frame)
-            glassView.update(size: frame.size, cornerRadius: min(9.0, frame.height * 0.5), isDark: true, tint: .media, updateFrame: { view, frame in
+            glassView.update(size: frame.size, cornerRadius: min(7.5, frame.height * 0.5), isDark: true, tint: .media, updateFrame: { view, frame in
                 glassTransition.updateFrame(view: view, frame: frame)
             })
         } else if let glassView = self.glassView {
@@ -164,10 +163,11 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                     case let .text(inset, backgroundColor, foregroundColor, text, iconName):
                         transition = .immediate
                         
-                        if self.backgroundNodeColor != backgroundColor || self.backgroundNodeRadius != 9.0 {
+                        //mycode 视频徽标与图片徽标同尺寸：字号 9，高度 15，左右内边距各 5，圆角 7.5
+                        if self.backgroundNodeColor != backgroundColor || self.backgroundNodeRadius != 7.5 {
                             self.backgroundNodeColor = backgroundColor
-                            self.backgroundNodeRadius = 9.0
-                            self.backgroundNode.image = self.isGlass ? nil : generateStretchableFilledCircleImage(radius: 9.0, color: backgroundColor)
+                            self.backgroundNodeRadius = 7.5
+                            self.backgroundNode.image = self.isGlass ? nil : generateStretchableFilledCircleImage(radius: 7.5, color: backgroundColor)
                         }
                         var textFont = font
                         if iconName != nil {
@@ -181,8 +181,10 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                         }
                         self.durationNode.attributedText = convertedText
                         let durationSize = self.durationNode.measure(CGSize(width: 160.0, height: 160.0))
-                        self.durationNode.frame = CGRect(x: 7.0 + inset, y: 2.0 + UIScreenPixel, width: durationSize.width, height: durationSize.height)
-                        currentContentSize = CGSize(width: widthForString(text.string) + 14.0 + inset, height: 18.0)
+                        //mycode 左侧箭头/对号同步缩小，inset 相应少 2
+                        let rgInset = inset > 0.0 ? max(0.0, inset - 2.0) : 0.0
+                        self.durationNode.frame = CGRect(x: 5.0 + rgInset, y: 1.0 + UIScreenPixel, width: durationSize.width, height: durationSize.height)
+                        currentContentSize = CGSize(width: widthForString(text.string) + 10.0 + rgInset, height: 15.0)
                     
                         if let iconName {
                             let iconNode: ASImageNode
@@ -202,7 +204,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                             transition.updateAlpha(node: iconNode, alpha: 1.0)
                             transition.updateTransformScale(node: iconNode, scale: 1.0)
                             
-                            iconNode.frame = CGRect(x: 3.0, y: 2.0, width: 12.0, height: 14.0)
+                            iconNode.frame = CGRect(x: 2.0, y: 1.5, width: 10.0, height: 12.0)
                         } else {
                             if let iconNode = self.iconNode {
                                 transition.updateTransformScale(node: iconNode, scale: 0.001)
@@ -210,18 +212,17 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                             }
                         }
                     case let .rgPhotoBadge(backgroundColor, foregroundColor, text):
-                        //mycode 图片档位徽标整体小一号：字号 11→9，高度 18→15，
-                        //左右内边距各 7→5，圆角 9→7.5；视频徽标不走这里
+                        //mycode 图片档位徽标：字号 9，高度 15，左右内边距各 5，圆角 7.5
                         transition = .immediate
                         if self.backgroundNodeColor != backgroundColor || self.backgroundNodeRadius != 7.5 {
                             self.backgroundNodeColor = backgroundColor
                             self.backgroundNodeRadius = 7.5
                             self.backgroundNode.image = self.isGlass ? nil : generateStretchableFilledCircleImage(radius: 7.5, color: backgroundColor)
                         }
-                        self.durationNode.attributedText = NSMutableAttributedString(string: text.string, attributes: [.font: rgPhotoBadgeFont, .foregroundColor: foregroundColor])
+                        self.durationNode.attributedText = NSMutableAttributedString(string: text.string, attributes: [.font: font, .foregroundColor: foregroundColor])
                         let durationSize = self.durationNode.measure(CGSize(width: 160.0, height: 160.0))
                         self.durationNode.frame = CGRect(x: 5.0, y: 1.0 + UIScreenPixel, width: durationSize.width, height: durationSize.height)
-                        currentContentSize = CGSize(width: widthForString(text.string, measureFont: rgPhotoBadgeFont) + 10.0, height: 15.0)
+                        currentContentSize = CGSize(width: widthForString(text.string, measureFont: font) + 10.0, height: 15.0)
                         if let iconNode = self.iconNode {
                             transition.updateTransformScale(node: iconNode, scale: 0.001)
                             transition.updateAlpha(node: iconNode, alpha: 0.0)
@@ -230,10 +231,11 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                             transition.updateAlpha(node: sizeNode, alpha: 0.0)
                         }
                     case let .mediaDownload(backgroundColor, foregroundColor, duration, size, muted, active):
-                        if self.backgroundNodeColor != backgroundColor || self.backgroundNodeRadius != 9.0 {
+                        //mycode 视频下载徽标与图片徽标同尺寸，展开态按比例缩小
+                        if self.backgroundNodeColor != backgroundColor || self.backgroundNodeRadius != 7.5 {
                             self.backgroundNodeColor = backgroundColor
-                            self.backgroundNodeRadius = 9.0
-                            self.backgroundNode.image = self.isGlass ? nil : generateStretchableFilledCircleImage(radius: 9.0, color: backgroundColor)
+                            self.backgroundNodeRadius = 7.5
+                            self.backgroundNode.image = self.isGlass ? nil : generateStretchableFilledCircleImage(radius: 7.5, color: backgroundColor)
                         }
                         
                         if previousActive == nil {
@@ -264,7 +266,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                             sizeWidth = widthForString(size)
                             sizeNode.attributedText = sizeString
                             let sizeSize = sizeNode.measure(CGSize(width: 160.0, height: 160.0))
-                            let sizeFrame = CGRect(x: active ? 42.0 : 7.0, y: active ? 19.0 : 2.0, width: sizeSize.width, height: sizeSize.height)
+                            let sizeFrame = CGRect(x: active ? 35.0 : 5.0, y: active ? 17.0 : 1.0, width: sizeSize.width, height: sizeSize.height)
                             sizeNode.bounds = CGRect(origin: CGPoint(), size: sizeFrame.size)
                             
                             let previousFrame = sizeNode.frame
@@ -277,7 +279,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                             transition.updateAlpha(node: sizeNode, alpha: 1.0)
                         } else if let sizeNode = self.sizeNode {
                             let sizeSize = sizeNode.frame.size
-                            let sizeFrame = CGRect(x: active ? 42.0 : 7.0, y: active ? 19.0 : 2.0, width: sizeSize.width, height: sizeSize.height)
+                            let sizeFrame = CGRect(x: active ? 35.0 : 5.0, y: active ? 17.0 : 1.0, width: sizeSize.width, height: sizeSize.height)
                             sizeNode.bounds = CGRect(origin: CGPoint(), size: sizeFrame.size)
                             textTransition.updatePosition(node: sizeNode, position: CGPoint(x: sizeFrame.midX, y: sizeFrame.midY))
                             
@@ -289,7 +291,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                             transition.updateAlpha(node: statusNode, alpha: active ? 1.0 : 0.0)
                         }
                         
-                        let durationFrame = CGRect(x: active ? 42.0 : 7.0, y: active ? 6.0 : 2.0 + UIScreenPixel, width: durationSize.width, height: durationSize.height)
+                        let durationFrame = CGRect(x: active ? 35.0 : 5.0, y: active ? 4.0 : 1.0 + UIScreenPixel, width: durationSize.width, height: durationSize.height)
                         self.durationNode.bounds = CGRect(origin: CGPoint(), size: durationFrame.size)
                         textTransition.updatePosition(node: self.durationNode, position: CGPoint(x: durationFrame.midX, y: durationFrame.midY))
                         
@@ -298,7 +300,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                             iconNode = current
                         } else {
                             iconNode = ASImageNode()
-                            iconNode.frame = CGRect(x: 0.0, y: 0.0, width: 14.0, height: 9.0)
+                            iconNode.frame = CGRect(x: 0.0, y: 0.0, width: 12.0, height: 8.0)
                             self.iconNode = iconNode
                             self.backgroundNode.addSubnode(iconNode)
                         }
@@ -309,7 +311,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                         }
                         
                         let durationWidth = widthForString(duration)
-                        transition.updatePosition(node: iconNode, position: CGPoint(x: (active ? 42.0 : 7.0) + durationWidth + 4.0 + 7.0, y: (active ? 8.0 : 4.0) + 5.0))
+                        transition.updatePosition(node: iconNode, position: CGPoint(x: (active ? 35.0 : 5.0) + durationWidth + 3.0 + 6.0, y: active ? 9.5 : 7.5))
                     
                         if muted {
                             transition.updateAlpha(node: iconNode, alpha: 1.0)
@@ -319,11 +321,11 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                             transition.updateTransformScale(node: iconNode, scale: 0.001)
                         }
                         
-                        var contentWidth: CGFloat = max(sizeWidth, durationWidth + (muted ? 17.0 : 0.0)) + 14.0
+                        var contentWidth: CGFloat = max(sizeWidth, durationWidth + (muted ? 15.0 : 0.0)) + 10.0
                         if active {
-                            contentWidth += 36.0
+                            contentWidth += 30.0
                         }
-                        currentContentSize = CGSize(width: contentWidth, height: active ? 38.0 : 18.0)
+                        currentContentSize = CGSize(width: contentWidth, height: active ? 32.0 : 15.0)
                 }
             }
             
@@ -332,7 +334,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                 originX = -currentContentSize.width
             }
             let previousSize = self.backgroundNode.frame.size
-            if previousSize.height == 0 || (previousSize.height == currentContentSize.height && currentContentSize.height == 38.0) {
+            if previousSize.height == 0 || (previousSize.height == currentContentSize.height && currentContentSize.height == 32.0) {
                 self.backgroundNode.frame = CGRect(x: originX, y: 0.0, width: currentContentSize.width, height: currentContentSize.height)
                 self.updateGlass(transition: .immediate)
             } else {
@@ -363,7 +365,7 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                 if alignment == .right {
                     originX -= contentSize.width
                 }
-                var originY: CGFloat = 5.0
+                var originY: CGFloat = 4.0
                 switch mediaDownloadState {
                     case .remote:
                         if let theme = theme, let image = PresentationResourcesChat.chatBubbleFileCloudFetchMediaIcon(theme) {
@@ -408,10 +410,11 @@ public final class ChatMessageInteractiveMediaBadge: ASDisplayNode {
                         originY = -1.0 - UIScreenPixel
                 }
                 let mediaStatusFrame: CGRect
+                //mycode 箭头/对号/进度环随徽标同步缩小
                 if isCompact {
-                    mediaStatusFrame = CGRect(origin: CGPoint(x: 1.0 + originX, y: originY), size: CGSize(width: 20.0, height: 20.0))
+                    mediaStatusFrame = CGRect(origin: CGPoint(x: 1.0 + originX, y: originY), size: CGSize(width: 17.0, height: 17.0))
                 } else {
-                    mediaStatusFrame = CGRect(origin: CGPoint(x: 7.0 + originX, y: originY), size: CGSize(width: 28.0, height: 28.0))
+                    mediaStatusFrame = CGRect(origin: CGPoint(x: 5.0 + originX, y: originY), size: CGSize(width: 24.0, height: 24.0))
                 }
                 mediaDownloadStatusNode.frame = mediaStatusFrame
                 mediaDownloadStatusNode.transitionToState(state, animated: badgeAnimated, completion: {})
