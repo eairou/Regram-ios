@@ -451,7 +451,8 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
         let rgProgressiveDimension = max(progressiveRepresentation.dimensions.width, progressiveRepresentation.dimensions.height)
         let rgPrefixSignal = rgProgressivePrefixSignal(mediaBox: mediaBox, representation: progressiveRepresentation, totalByteSize: totalByteSize, seedBoundary: rgSelected?.range?.upperBound ?? imageSizes.last, synchronousLoad: synchronousLoad)
         // mycode 挑档结果：种类 0 无可用图、1 普通档、2 渐进式段，带长边、字节、路径和达标标记
-        let rgDisplaySignal: Signal<Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>, NoError> = combineLatest(rgPrefixSignal, combineLatest(rgNormalCandidateSignals))
+        // mycode 拆成中间信号并显式标注类型，避免整条链一起推断超时
+        let rgChoiceSignal: Signal<(Int, Int32, Int64, String?, Bool, Bool), NoError> = combineLatest(rgPrefixSignal, combineLatest(rgNormalCandidateSignals))
         |> map { rgPrefix, normalResults -> (Int, Int32, Int64, String?, Bool, Bool) in
             // mycode 挑已完整覆盖的最大可用段；普通候选长边更大时显示普通候选，
             // 长边相同时优先当前路线的渐进式段
@@ -471,18 +472,22 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
             // mycode 达标候选优先显示，达标里实际最大图优先：画廊下完的普通大图
             // 长边大于渐进式段时显示大图，不能路线优先停在限制档；
             // 长边相同优先当前路线渐进式段，都未达标挑长边大的兜底
-            if let rgNormalBestPath = rgNormalBestPath, rgBestSize == 0 || (rgNormalMeetsSelected && !rgProgressiveMeetsSelected) || (rgNormalMeetsSelected == rgProgressiveMeetsSelected && rgNormalBestDimension > rgProgressiveDimension) {
+            let rgNormalWins: Bool = rgBestSize == 0 || (rgNormalMeetsSelected && !rgProgressiveMeetsSelected) || (rgNormalMeetsSelected == rgProgressiveMeetsSelected && rgNormalBestDimension > rgProgressiveDimension)
+            if let rgNormalBestPath = rgNormalBestPath, rgNormalWins {
                 return (1, rgNormalBestDimension, rgNormalBestByteSize, rgNormalBestPath, rgNormalMeetsSelected, false)
             }
             if rgBestSize > 0 {
                 return (2, rgProgressiveDimension, rgBestSize, nil, rgProgressiveMeetsSelected, rgBestSize == imageSizes.last)
             }
-            return (0, 0, 0, nil, false, false)
+            let rgEmptyChoice: (Int, Int32, Int64, String?, Bool, Bool) = (0, 0, 0, nil, false, false)
+            return rgEmptyChoice
         }
         // mycode 挑中同一档不重复读 Data：下载途中区间变大但没跨过下一分界段时不重读
+        let rgDistinctChoiceSignal: Signal<(Int, Int32, Int64, String?, Bool, Bool), NoError> = rgChoiceSignal
         |> distinctUntilChanged(isEqual: { lhs, rhs in
             return lhs.0 == rhs.0 && lhs.1 == rhs.1 && lhs.2 == rhs.2 && lhs.3 == rhs.3 && lhs.4 == rhs.4 && lhs.5 == rhs.5
         })
+        let rgChoiceDataSignal: Signal<(Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>, Bool), NoError> = rgDistinctChoiceSignal
         |> mapToSignal { rgChoice -> Signal<(Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>, Bool), NoError> in
             // mycode 只读挑中档的 Data，其余档只看过元数据
             if rgChoice.0 == 1, let rgPath = rgChoice.3 {
@@ -498,7 +503,7 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
             if rgChoice.0 == 2 {
                 return mediaBox.resourceData(progressiveRepresentation.resource, size: totalByteSize, in: 0 ..< rgChoice.2, mode: .incremental, notifyAboutIncomplete: true, attemptSynchronously: synchronousLoad)
                 |> map { (data, _) -> (Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>, Bool) in
-                    if let data = data, !data.isEmpty {
+                    if !data.isEmpty {
                         // mycode 小于所选段的可用段只兜底显示，质量标 medium 不冒充已达标；
                         // 所选段达标或关限制下到最大段即完成，释放取图订阅，不占 fileContext
                         let rgShouldComplete = (rgChoice.5 && !rgGateEnabled) || (rgGateEnabled && rgChoice.4)
@@ -509,6 +514,7 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
             }
             return .single((Tuple4(miniThumbnailData, nil, .blurred, false), false))
         }
+        let rgDisplaySignal: Signal<Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool>, NoError> = rgChoiceDataSignal
         |> take(until: { value -> SignalTakeAction in
             return SignalTakeAction(passthrough: true, complete: value.1)
         })
@@ -644,7 +650,8 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                     }
                 }
                 
-                let thumbnail = combineLatest(anyThumbnail)
+                // mycode 拆成中间信号并显式标注类型，避免整条链一起推断超时
+                let rgThumbnailCandidateSignal: Signal<(String?, Int64, ChatMessagePhotoQuality, Int32, Bool, Int64)?, NoError> = combineLatest(anyThumbnail)
                 |> map { thumbnails -> (String?, Int64, ChatMessagePhotoQuality, Int32, Bool, Int64)? in
                     // mycode 达标候选优先显示，达标里实际最大图优先：长边大、字节大优先，
                     // 当前路线只作 tie-break。不能路线优先，否则普通路线点开画廊
@@ -673,9 +680,11 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                     return nil
                 }
                 // mycode 挑中同一档不重复读 Data
+                let rgDistinctThumbnailCandidateSignal: Signal<(String?, Int64, ChatMessagePhotoQuality, Int32, Bool, Int64)?, NoError> = rgThumbnailCandidateSignal
                 |> distinctUntilChanged(isEqual: { lhs, rhs in
                     return lhs?.0 == rhs?.0 && lhs?.1 == rhs?.1 && lhs?.2 == rhs?.2 && lhs?.3 == rhs?.3 && lhs?.4 == rhs?.4 && lhs?.5 == rhs?.5
                 })
+                let thumbnail: Signal<(Data, ChatMessagePhotoQuality)?, NoError> = rgDistinctThumbnailCandidateSignal
                 |> mapToSignal { rgCandidate -> Signal<(Data, ChatMessagePhotoQuality)?, NoError> in
                     // mycode 只读挑中档的 Data，其余档只看过元数据；读不到退回主缩略图
                     guard let rgCandidate = rgCandidate else {
@@ -691,7 +700,7 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
                         let rgTotalSize = rgProgressiveBoundaries(rgProgressiveRepresentation).last ?? rgCandidate.1
                         return mediaBox.resourceData(rgProgressiveRepresentation.resource, size: rgTotalSize, in: 0 ..< rgCandidate.1, mode: .incremental, notifyAboutIncomplete: true, attemptSynchronously: synchronousLoad)
                         |> mapToSignal { (data, _) -> Signal<(Data, ChatMessagePhotoQuality)?, NoError> in
-                            if let data = data, !data.isEmpty {
+                            if !data.isEmpty {
                                 return .single((data, rgCandidate.2))
                             }
                             return mainThumbnail
@@ -1552,8 +1561,10 @@ private func chatMessagePhotoThumbnailDatasInternal(account: Account, userLocati
     // 限制开只拉所选档/段，所选档为空只读本地可用图和内嵌预览；
     // 关限制保持上游拉最小档加 1280 缩放图的原行为
     let rgEmbeddedThumbnailData = photoReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
+    // mycode 显式标注元组类型，避免多处返回一起推断超时
+    let rgEmbeddedTuple: Tuple3<(Data, Bool)?, Data?, Bool> = Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false)
     if forceThumbnail {
-        return .single(Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false))
+        return .single(rgEmbeddedTuple)
     }
     if rgPhotoLimitEnabled {
         let rgCapped = rgCurrentCappedRepresentation(photoReference.media, rgThumbnailMaxDimension: nil, rgThumbnailProgressiveMaxKB: nil, rgThumbnailAllowOverLimitLowest: nil)
@@ -1589,10 +1600,11 @@ private func chatMessagePhotoThumbnailDatasInternal(account: Account, userLocati
             }
         }
         guard !rgCandidateSignals.isEmpty else {
-            return .single(Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false))
+            return .single(rgEmbeddedTuple)
         }
         let rgRouteIsProgressive = rgPhotoRoute == .progressive
-        let rgDataSignal: Signal<Tuple3<(Data, Bool)?, Data?, Bool>, NoError> = combineLatest(rgCandidateSignals)
+        // mycode 拆成中间信号并显式标注类型，避免整条链一起推断超时
+        let rgBestCandidateSignal: Signal<(Int32, Int64, Bool, String?, Int64)?, NoError> = combineLatest(rgCandidateSignals)
         |> map { candidates -> (Int32, Int64, Bool, String?, Int64)? in
             var rgBest: (Int32, Int64, Bool, String?, Int64)?
             for rgCandidate in candidates {
@@ -1622,32 +1634,34 @@ private func chatMessagePhotoThumbnailDatasInternal(account: Account, userLocati
             return rgBest
         }
         // mycode 挑中同一档不重复读 Data
+        let rgDistinctBestCandidateSignal: Signal<(Int32, Int64, Bool, String?, Int64)?, NoError> = rgBestCandidateSignal
         |> distinctUntilChanged(isEqual: { lhs, rhs in
             return lhs?.0 == rhs?.0 && lhs?.1 == rhs?.1 && lhs?.2 == rhs?.2 && lhs?.3 == rhs?.3 && lhs?.4 == rhs?.4
         })
+        let rgDataSignal: Signal<Tuple3<(Data, Bool)?, Data?, Bool>, NoError> = rgDistinctBestCandidateSignal
         |> mapToSignal { rgBest -> Signal<Tuple3<(Data, Bool)?, Data?, Bool>, NoError> in
             // mycode 只读挑中档的 Data，其余档只看过元数据；读不到退回内嵌预览
             guard let rgBest = rgBest else {
-                return .single(Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false))
+                return .single(rgEmbeddedTuple)
             }
             let rgMeetsSelected = rgPhotoCandidateMeetsSelected(dimension: rgBest.0, byteSize: rgBest.1, isProgressive: rgBest.2, capped: rgCapped)
             if let rgPath = rgBest.3 {
                 if let rgData = try? Data(contentsOf: URL(fileURLWithPath: rgPath), options: []), !rgData.isEmpty {
                     return .single(Tuple(nil, rgData, rgMeetsSelected))
                 }
-                return .single(Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false))
+                return .single(rgEmbeddedTuple)
             }
             if rgBest.4 > 0, let rgProgressiveRepresentation = rgProgressiveRepresentation {
                 let rgTotalSize = rgProgressiveBoundaries(rgProgressiveRepresentation).last ?? rgBest.4
                 return account.postbox.mediaBox.resourceData(rgProgressiveRepresentation.resource, size: rgTotalSize, in: 0 ..< rgBest.4, mode: .incremental, notifyAboutIncomplete: true)
                 |> map { (data, _) -> Tuple3<(Data, Bool)?, Data?, Bool> in
-                    if let data = data, !data.isEmpty {
+                    if !data.isEmpty {
                         return Tuple(nil, data, rgMeetsSelected)
                     }
-                    return Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false)
+                    return rgEmbeddedTuple
                 }
             }
-            return .single(Tuple(rgEmbeddedThumbnailData.map { ($0, true) }, nil, false))
+            return .single(rgEmbeddedTuple)
         }
         // mycode 只拉所选档/段，已有达标本地候选时不重复拉
         if let rgCapped = rgCapped, !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: account.postbox.mediaBox, photo: photoReference.media, capped: rgCapped) {
@@ -2252,7 +2266,7 @@ private func rgChatListSmallPhotoDatas(mediaBox: MediaBox, photoReference: Image
         if let rgFirstBoundary = rgBoundaries.first, let rgTotalSize = rgBoundaries.last, rgFirstBoundary > 0 {
             return mediaBox.resourceData(rgProgressiveRepresentation.resource, size: rgTotalSize, in: 0 ..< rgFirstBoundary, mode: .incremental, notifyAboutIncomplete: true, attemptSynchronously: synchronousLoad)
             |> map { (data, _) -> Tuple4<Data?, Data?, ChatMessagePhotoQuality, Bool> in
-                if let data = data, !data.isEmpty {
+                if !data.isEmpty {
                     return Tuple(nil, data, .medium, false)
                 }
                 return Tuple(rgEmbeddedData, nil, .blurred, false)
