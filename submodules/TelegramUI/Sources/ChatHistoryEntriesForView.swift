@@ -186,8 +186,18 @@ func chatHistoryEntriesForView(
     let rgContentFilter = RGContentFilterState(accountPeerId: accountPeerId)
     let rgAdFilter = RGAdFilterSession.get(context) // MARK: Regram
     let rgHiddenAdMessages = rgAdFilter.hiddenMessageIds(in: view.entries.map(\.message), accountPeerId: accountPeerId, scope: rgAdScope) // MARK: Regram — include captionless ad album attachments.
-    // mycode 关键词命中相册任一成员，整组隐藏。
-    let rgHiddenKeywordMessages = rgContentFilter.hiddenMessageIds(in: view.entries.map(\.message))
+    // mycode 关键词命中相册任一成员，整组隐藏。规则为空不分配消息数组、不构造候选；
+    // 相册候选只构造一次，整组判定与下面逐条判定共用，不重复哈希文本。
+    var rgAlbumCandidates: [MessageId: RGContentFilterCandidate] = [:]
+    if rgContentFilter.hasKeywordRules {
+        for entry in view.entries {
+            if let groupingKey = entry.message.groupingKey {
+                let candidate = RGContentFilterCandidate(message: entry.message, accountPeerId: accountPeerId, groupingKey: groupingKey)
+                rgAlbumCandidates[candidate.id] = candidate
+            }
+        }
+    }
+    let rgHiddenKeywordMessages = rgContentFilter.hiddenMessageIds(albumCandidates: rgAlbumCandidates)
 
     loop: for entry in view.entries {
         var message = entry.message.withAppliedEphemeralReplacementMessage()
@@ -264,7 +274,18 @@ func chatHistoryEntriesForView(
         }
 
         // MARK: Regram — decide on each stored message before grouping it into a row.
-        if rgHiddenKeywordMessages.contains(message.id) || (!rgContentFilter.isEmpty && rgContentFilter.shouldHide(message: entry.message)) {
+        // mycode 相册成员复用上面已构造的候选，非相册成员才现构造。
+        let rgShouldHideEntry: Bool
+        if rgHiddenKeywordMessages.contains(message.id) {
+            rgShouldHideEntry = true
+        } else if rgContentFilter.isEmpty {
+            rgShouldHideEntry = false
+        } else if let rgAlbumCandidate = rgAlbumCandidates[message.id] {
+            rgShouldHideEntry = rgContentFilter.shouldHide(rgAlbumCandidate)
+        } else {
+            rgShouldHideEntry = rgContentFilter.shouldHide(message: entry.message)
+        }
+        if rgShouldHideEntry {
             if message.adAttribute == nil {
                 currentState.rgFilteredOutCount += 1
             }
@@ -520,11 +541,26 @@ func chatHistoryEntriesForView(
             case let .message(id, threadMessages) where id == replyThreadMessage.effectiveTopId:
                 // MARK: Regram — apply both content filter and ReSieve ad projection to thread heads.
                 let rgHiddenThreadMessages = rgAdFilter.hiddenMessageIds(in: threadMessages, accountPeerId: accountPeerId, scope: rgAdScope)
-                // mycode 线程头相册同样整组隐藏。
-                let rgHiddenKeywordThreadMessages = rgContentFilter.hiddenMessageIds(in: threadMessages)
+                // mycode 线程头相册同样整组隐藏，候选构造一次共用；规则为空不构造。
+                var rgAlbumThreadCandidates: [MessageId: RGContentFilterCandidate] = [:]
+                if rgContentFilter.hasKeywordRules {
+                    for message in threadMessages {
+                        if let groupingKey = message.groupingKey {
+                            let candidate = RGContentFilterCandidate(message: message, accountPeerId: accountPeerId, groupingKey: groupingKey)
+                            rgAlbumThreadCandidates[candidate.id] = candidate
+                        }
+                    }
+                }
+                let rgHiddenKeywordThreadMessages = rgContentFilter.hiddenMessageIds(albumCandidates: rgAlbumThreadCandidates)
                 let messages = threadMessages.compactMap { message -> Message? in
-                    if rgHiddenKeywordThreadMessages.contains(message.id) || (!rgContentFilter.isEmpty && rgContentFilter.shouldHide(message: message)) {
+                    if rgHiddenKeywordThreadMessages.contains(message.id) {
                         return nil
+                    }
+                    if !rgContentFilter.isEmpty {
+                        let rgShouldHideThreadMessage = rgAlbumThreadCandidates[message.id].map { rgContentFilter.shouldHide($0) } ?? rgContentFilter.shouldHide(message: message)
+                        if rgShouldHideThreadMessage {
+                            return nil
+                        }
                     }
                     if rgHiddenThreadMessages.contains(message.id) {
                         return nil
