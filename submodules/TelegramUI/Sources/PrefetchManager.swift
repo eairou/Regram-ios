@@ -178,16 +178,20 @@ private final class PrefetchManagerInnerImpl {
                     var mediaRange: Range<Int64>? // mycode 渐进式图片只拉所选档位字节段
 
                     if let telegramImage = mediaItem.media.media as? TelegramMediaImage {
-                        // mycode 后台预取图片按设置档位选资源
-                        let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
-                        // mycode 非渐进式看尺寸档位、渐进式看 KB 上限，无限制内资源不预取
-                        // mycode 已有不小于所选档的完整缓存时不预取，不重复下小档
-                        if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest), !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: self.account.postbox.mediaBox, photo: telegramImage, capped: capped) {
-                            mediaResource = EngineMediaResource(capped.representation.resource)
-                            mediaRange = capped.range
-                        }
+                        // mycode 先判自动下载开关，关着直接跳过，不选档不扫盘；
+                        // 开着才按设置档位选资源。非渐进式看尺寸档位、渐进式看 KB 上限，
+                        // 无限制内资源不预取，已有不小于所选档的完整缓存时不预取；
+                        // 同一任务已在跑时不重复扫盘判达标
                         if shouldDownloadMediaAutomatically(settings: automaticDownloadSettings, peerType: peerType, networkType: networkType, authorPeerId: nil, contactsPeerIds: [], media: .image(telegramImage)) {
                             automaticDownload = .full
+                            let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
+                            if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
+                                let rgContextId = capped.representation.resource.id.stringRepresentation + ":" + String(capped.range?.upperBound ?? -1)
+                                if self.contexts[id]?.resourceId == rgContextId || !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: self.account.postbox.mediaBox, photo: telegramImage, capped: capped) {
+                                    mediaResource = EngineMediaResource(capped.representation.resource)
+                                    mediaRange = capped.range
+                                }
+                            }
                         }
                     } else if let telegramFile = mediaItem.media.media as? TelegramMediaFile {
                         mediaResource = EngineMediaResource(telegramFile.resource)

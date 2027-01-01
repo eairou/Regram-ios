@@ -102,6 +102,7 @@ final class InChatPrefetchManager {
             let fingerprint = RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint
             guard fingerprint != self.rgPhotoFingerprint else { return }
             self.rgPhotoFingerprint = fingerprint
+            self.rgInput = nil // mycode 输入身份里的资源是旧选档，清掉后优先级清单按新设置算
             self.rgDisposePhotoContexts()
             self.update()
         }
@@ -139,8 +140,11 @@ final class InChatPrefetchManager {
     func updateMessages(_ messages: [(Message, Media)], directionIsToLater: Bool) {
         // MARK: Regram
         if self.rgExperimentEnabled {
-            let input = messages.map { message, media in
-                RGChatPrefetchInput(messageId: message.id, stableVersion: message.stableVersion, mediaId: media.id, resourceId: rgPrefetchResource(media)?.id.stringRepresentation, rangeUpperBound: rgPrefetchCapped(media)?.range?.upperBound ?? -1, photoFingerprint: RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint)
+            let input = messages.map { message, media -> RGChatPrefetchInput in
+                // mycode 选档只算一次，资源和字节段共用同一份结果
+                let rgCapped = rgPrefetchCapped(media)
+                let rgResourceId = rgCapped?.representation.resource.id.stringRepresentation ?? (media as? TelegramMediaFile)?.resource.id.stringRepresentation
+                return RGChatPrefetchInput(messageId: message.id, stableVersion: message.stableVersion, mediaId: media.id, resourceId: rgResourceId, rangeUpperBound: rgCapped?.range?.upperBound ?? -1, photoFingerprint: RGSimpleSettings.shared.rgPhotoAutoDownloadFingerprint)
             }
             if self.rgInput == input && self.directionIsToLater == directionIsToLater { return }
             self.rgInput = input
@@ -176,16 +180,21 @@ final class InChatPrefetchManager {
             var automaticDownload: InteractiveMediaNodeAutodownloadMode = .none
             
             if let telegramImage = media as? TelegramMediaImage {
-                // mycode 自动下载图片按设置档位选资源，渐进式只拉对应字节段
-                let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
-                // mycode 非渐进式看尺寸档位、渐进式看 KB 上限，无限制内资源不预取
-                // mycode 已有不小于所选档的完整缓存时不预取，不重复下小档
-                if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest), !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: self.context.account.postbox.mediaBox, photo: telegramImage, capped: capped) {
-                    mediaResource = capped.representation.resource
-                    mediaRange = capped.range
-                }
+                // mycode 先判自动下载开关，关着直接跳过，不选档不扫盘；
+                // 开着才按设置档位选资源，渐进式只拉对应字节段
                 if shouldDownloadMediaAutomatically(settings: self.settings, peerType: options.peerType, networkType: options.networkType, authorPeerId: nil, contactsPeerIds: [], media: .image(telegramImage)) {
                     automaticDownload = .full
+                    let maxDimension = RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension
+                    // mycode 非渐进式看尺寸档位、渐进式看 KB 上限，无限制内资源不预取；
+                    // 已有不小于所选档的完整缓存时不预取。同一任务已在跑时不重复扫盘判达标，
+                    // 与节点自动入口的重复扫描靠未达标短时共用再收一层
+                    if let capped = rgAutoDownloadRepresentationForPhoto(telegramImage, maxDimension: maxDimension, progressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), allowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) {
+                        let rgExistingMatches = self.contexts[id].map { $0.resourceId == capped.representation.resource.id.stringRepresentation && $0.rangeUpperBound == (capped.range?.upperBound ?? -1) && $0.mode == 0 } ?? false
+                        if rgExistingMatches || !rgPhotoAutoDownloadIsAlreadyCached(mediaBox: self.context.account.postbox.mediaBox, photo: telegramImage, capped: capped) {
+                            mediaResource = capped.representation.resource
+                            mediaRange = capped.range
+                        }
+                    }
                 }
             } else if let telegramFile = media as? TelegramMediaFile {
                 mediaResource = telegramFile.resource
@@ -283,7 +292,8 @@ final class InChatPrefetchManager {
 
     private func rgPublishPriorities() {
         let enabled = self.rgExperimentEnabled && self.rgIsActive
-        let preload = enabled ? self.messages.compactMap { rgPrefetchResource($0.1)?.id.stringRepresentation } : []
+        // mycode 优先级清单复用输入身份里已算好的资源，不逐条重新选档
+        let preload = enabled ? (self.rgInput?.compactMap { $0.resourceId } ?? self.messages.compactMap { rgPrefetchResource($0.1)?.id.stringRepresentation }) : []
         self.context.fetchManager.rgSetChatMediaPriority(owner: self.rgPriorityOwner, visibleResourceIds: enabled ? self.rgVisibleResourceIds : [], preloadResourceIds: preload)
     }
 

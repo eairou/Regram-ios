@@ -65,9 +65,9 @@ private func rgCancelPhotoInteractiveFetches(context: AccountContext, messageId:
 //mycode 链接预览图同样以 TelegramMediaImage 进这条链路，纳入图片限制、不是例外，行为不变
 private func rgPhotoDisplayImageSignal(context: AccountContext, message: EngineRawMessage, image: TelegramMediaImage, synchronousLoad: Bool, highQuality: Bool, isPreview: Bool) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
     if isPreview {
-        return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgThumbnailMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgThumbnailProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgThumbnailAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
+        return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgThumbnailMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgThumbnailProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgThumbnailAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, rgCacheClearHandledExternally: true) //mycode 清缓存由节点一条订阅重建显示/状态/徽标，信号内部不再重复订阅广播
     }
-    return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgThumbnailMaxDimension: 0, rgThumbnailProgressiveMaxKB: 0, rgThumbnailAllowOverLimitLowest: false)
+    return chatMessagePhoto(postbox: context.account.postbox, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), synchronousLoad: synchronousLoad, highQuality: highQuality, rgThumbnailMaxDimension: 0, rgThumbnailProgressiveMaxKB: 0, rgThumbnailAllowOverLimitLowest: false, rgCacheClearHandledExternally: true) //mycode 同上，节点统一处理清缓存
 }
 
 public enum InteractiveMediaNodeSizeCalculation {
@@ -910,7 +910,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 self.rgPhotoFetchDisposable.set(nil)
                 self.rgPhotoFetchIsAutomatic = false
                 //mycode 状态信号按新限制重建
-                self.statusDisposable.set((chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest)
+                self.statusDisposable.set((chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, rgCacheClearHandledExternally: true) //mycode 清缓存由节点统一重建状态，不重复订阅广播
                 |> map { resourceStatus -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
                     return (resourceStatus, nil)
                 }
@@ -926,13 +926,13 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 //mycode 显示信号重建：保密图走保密信号，普通/扩展/付费完整图走列表信号；
                 //同步尝试已缓存档，避免切设置或清缓存后画面闪空白
                 if self.rgPhotoSettingsIsSecretMedia {
-                    self.imageNode.setSignal(chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true), attemptSynchronously: true)
+                    self.imageNode.setSignal(chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, rgCacheClearHandledExternally: true), attemptSynchronously: true) //mycode 清缓存由节点统一重建，不重复订阅广播
                 } else {
                     self.imageNode.setSignal(rgPhotoDisplayImageSignal(context: context, message: message, image: image, synchronousLoad: true, highQuality: false, isPreview: self.themeAndStrings?.3 ?? false), attemptSynchronously: true)
                 }
                 if let dimensions = largestImageRepresentation(image.representations)?.dimensions {
                     if self.rgPhotoSettingsIsSecretMedia {
-                        self.currentHighQualityImageSignal = (chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true), dimensions.cgSize)
+                        self.currentHighQualityImageSignal = (chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, rgCacheClearHandledExternally: true), dimensions.cgSize) //mycode 清缓存由节点统一重建，不重复订阅广播
                     } else {
                         self.currentHighQualityImageSignal = (rgPhotoDisplayImageSignal(context: context, message: message, image: image, synchronousLoad: false, highQuality: true, isPreview: self.themeAndStrings?.3 ?? false), dimensions.cgSize)
                     }
@@ -940,7 +940,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                 //mycode 剧透/敏感遮罩的模糊信号也重建并换 randomId，遮罩层才会重新订阅；
                 //不重建的话切设置或清缓存后遮罩还显示旧信号的图
                 if let rgBlurredSignal = self.currentBlurredImageSignal {
-                    self.currentBlurredImageSignal = (chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true, automaticFetch: false), rgBlurredSignal.1, rgBlurredSignal.2, Int32.random(in: 0..<Int32.max))
+                    self.currentBlurredImageSignal = (chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true, automaticFetch: false, rgCacheClearHandledExternally: true), rgBlurredSignal.1, rgBlurredSignal.2, Int32.random(in: 0..<Int32.max)) //mycode 清缓存由节点统一重建，不重复订阅广播
                 }
                 //mycode 自动下载按新限制重判：fetch 闭包现读设置，已有大档缓存时不重复下
                 //mycode 手动下载进行中时不叠加自动任务，手动任务本身不受限制
@@ -956,7 +956,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         if self.rgPhotoBadgeShouldShow() {
             if let context = self.context, let image = self.rgPhotoBadgeImage, selectionChanged || cacheCleared || !self.rgPhotoDimensionSubscribed {
                 //mycode 同一张图重订阅保留旧徽标镜像，新信号到达再替换，不闪烁
-                self.rgSetPhotoDimensionSignal(rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image), image: image, preserveExistingInfo: true)
+                self.rgSetPhotoDimensionSignal(rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image, rgCacheClearHandledExternally: true), image: image, preserveExistingInfo: true) //mycode 清缓存由节点统一重建徽标，不重复订阅广播
             }
         } else if self.rgPhotoDimensionSubscribed {
             self.rgSetPhotoDimensionSignal(nil, image: nil)
@@ -1899,7 +1899,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                             }
                             if isSecretMedia {
                                 updateImageSignal = { synchronousLoad, _ in
-                                    return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true)
+                                    return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, rgCacheClearHandledExternally: true) //mycode 清缓存由节点统一重建，不重复订阅广播
                                 }
                             } else {
                                 updateImageSignal = { synchronousLoad, highQuality in
@@ -1908,7 +1908,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     return rgPhotoDisplayImageSignal(context: context, message: message, image: image, synchronousLoad: synchronousLoad, highQuality: highQuality, isPreview: presentationData.isPreview)
                                 }
                                 updateBlurredImageSignal = { synchronousLoad, _ in
-                                    return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true, automaticFetch: false) // mycode 剧透遮罩只读本地和内嵌预览，不拉清晰图
+                                    return chatSecretPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message), media: image), ignoreFullSize: true, synchronousLoad: true, automaticFetch: false, rgCacheClearHandledExternally: true) //mycode 清缓存由节点统一重建，不重复订阅广播 // mycode 剧透遮罩只读本地和内嵌预览，不拉清晰图
                                 }
                             }
                             
@@ -2233,7 +2233,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                         if let image = media as? TelegramMediaImage, image.video == nil, !isSecretMedia {
                             rgNextPhotoBadgeImage = image
                             if RGSimpleSettings.shared.photoBadgeShowAll {
-                                rgPhotoDimensionSignal = rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image)
+                                rgPhotoDimensionSignal = rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image, rgCacheClearHandledExternally: true) //mycode 清缓存由节点统一重建徽标，不重复订阅广播
                             }
                         }
 
@@ -2253,7 +2253,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
                                     }
                                 }
                             } else {
-                                updatedStatusSignal = chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest) // mycode 状态按分开控制的所选档判定
+                                updatedStatusSignal = chatMessagePhotoStatus(context: context, messageId: message.id, photoReference: .message(message: MessageReference(message), media: image), displayAtSize: nil, rgAutoDownloadMaxDimension: RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).maxDimension, rgProgressiveMaxKB: Int(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB), rgAllowOverLimitLowest: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, rgCacheClearHandledExternally: true) //mycode 清缓存由节点统一重建状态，不重复订阅广播 // mycode 状态按分开控制的所选档判定
                                 |> map { resourceStatus -> (EngineMediaResourceStatus, EngineMediaResourceStatus?) in
                                     return (resourceStatus, nil)
                                 }
@@ -4088,7 +4088,7 @@ public final class ChatMessageInteractiveMediaNode: ASDisplayNode, GalleryItemTr
         let rgReturningFromGallery = self.rgPhotoWasHiddenForGallery && !isHidden
         self.rgPhotoWasHiddenForGallery = isHidden
         if rgReturningFromGallery, self.rgPhotoBadgeShouldShow(), let context = self.context, let image = self.rgPhotoBadgeImage {
-            self.rgSetPhotoDimensionSignal(rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image), image: image, preserveExistingInfo: true)
+            self.rgSetPhotoDimensionSignal(rgPhotoDownloadedBadgeInfoSignal(context: context, photo: image, rgCacheClearHandledExternally: true), image: image, preserveExistingInfo: true) //mycode 清缓存由节点统一重建徽标，不重复订阅广播
         }
         //mycode 显示信号同样达标即完成：画廊里下完大图返回时，列表还停在限制档图，
         //退出重进才清晰。隐藏转显示时一次性重建显示和高清信号只读本地实际最大图，
