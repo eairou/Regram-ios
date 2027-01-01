@@ -376,7 +376,7 @@ Matching is case-insensitive.";
 "Settings.MediaGroup.GalleryDisplay" = "Gallery & Display";
 "Settings.MediaGroup.GalleryDisplay.Notice" = "Show Media Info: “Media Info” in the fullscreen viewer menu, showing details read from the downloaded file.\n\nAlbum Preview at Player Bottom: previews of all media in the album below the fullscreen viewer.";
 "Settings.MediaGroup.Experiment" = "Experiment";
-"Settings.MediaGroup.Experiment.Notice" = "Faster Media Loading (Experimental):\nPrepare photos and videos in chats ahead of time and reduce waits when scrolling back. Turn off to compare with the original behavior.\n\nAbout the Experiment group:\nExperimental features prepare media ahead of time and may increase prefetch traffic and memory use. Turn them off to compare if anything behaves unexpectedly.";
+"Settings.MediaGroup.Experiment.Notice" = "Faster Media Loading (Experimental):\nPrepare photos and videos in chats ahead of time and reduce waits when scrolling back. Turn off to compare with the original behavior.";
 "Settings.PhotoAutoDownloadSize" = "Auto-Download Photo Size";
 "Settings.PhotoAutoDownloadSize.320" = "320";
 "Settings.PhotoAutoDownloadSize.800" = "800";
