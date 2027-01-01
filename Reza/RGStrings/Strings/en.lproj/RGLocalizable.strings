@@ -39,7 +39,7 @@
 "LocalPremium.Title" = "Local Premium";
 "LocalPremium.Notice" = "Treats your accounts as Premium inside this app, so Premium-only screens, options and limits unlock. Nothing is sent to Telegram: anything the server checks — premium stickers and reactions, emoji status, real limits — still needs a subscription.";
 "LinkPreview.Disable" = "Disable Previews for Sent Links";
-"LinkPreview.Disable.Notice" = "Sends links without webpage previews. The preview can still appear while composing, and messages from other people are unaffected.";
+"LinkPreview.Disable.Notice" = "Sends links without webpage previews. The preview can still appear while composing.";
 "Settings.Profiles.DefaultTabGroupsInCommon" = "Open on Groups in Common";
 "Settings.Profiles.DefaultTabGroupsInCommon.Notice" = "Show the Groups tab first when opening a user or bot you share groups with.";
 "Settings.Profiles.Header" = "PROFILES";
@@ -88,7 +88,6 @@
 "Settings.UploadsBoost" = "Upload Boost";
 "Settings.DownloadsBoost" = "Download Boost";
 "Settings.MediaLoadingExperiment" = "Faster Media Loading (Experimental)";
-"Settings.MediaLoadingExperiment.Notice" = "Prepare photos and videos ahead of time and reduce waits when scrolling back. Turn off to compare with the original behavior.";
 "Settings.DownloadsBoost.Notice" = "Increase concurrent downloads and chunk size when enabled.";
 "Settings.DownloadsBoost.none" = "Disabled";
 
@@ -370,34 +369,24 @@ Matching is case-insensitive.";
 "Settings.PhotoAutoDownloadRoute.progressive" = "By Data Size";
 "Settings.PhotoAutoDownloadRoute.unlimited" = "Unlimited";
 "Settings.PhotoAutoDownloadRoute.normal" = "By Resolution";
-"Settings.PhotoAutoDownloadRoute.Notice" = "By Resolution uses ordinary sizes with the size limit; By Data Size uses the progressive size with the KB cap; Unlimited downloads as before. If no usable size is within the limit, nothing is downloaded from the other route.";
 "Settings.MediaGroup.Video" = "Video";
-"Settings.MediaGroup.Video.Notice" = "The default quality sets the starting quality for fullscreen playback and can still be changed while playing. Swipe-up Picture-in-Picture only controls the gesture and does not affect video downloads.";
+"Settings.MediaGroup.Video.Notice" = "The default quality for fullscreen video playback. It can be changed for a single playback in the player menu.";
 "Settings.MediaGroup.PhotoAutoDownload" = "Photo Auto-Download";
-"Settings.MediaGroup.PhotoAutoDownload.Notice" = "These settings only limit automatic photo downloads and prefetching. Opening a photo manually still loads the large version, and whether photos auto-download is still controlled in Data and Storage.";
+"Settings.MediaGroup.PhotoAutoDownload.Notice" = "Photo download route:\nBy Resolution downloads the selected size;\nBy Data Size downloads progressive photos up to the KB cap you enter;\nUnlimited downloads as before.\nIf no usable size is within the limit, nothing is downloaded.\nOpening a photo still loads the largest size.\n\nDownload lowest size over the limit: when the current route has no usable photo within the limit, download the lowest size outside the limit instead. Off by default.\n\nAlways show photo badge: shows a badge at the top-left of photos. By Resolution shows xxP•xxKB; By Data Size puts a double asterisk before the badge.\n\nTips: These settings only limit automatic photo downloads and prefetching. Opening a photo manually still loads the large version, and whether photos auto-download is still controlled in Data and Storage.";
 "Settings.MediaGroup.GalleryDisplay" = "Gallery & Display";
-"Settings.MediaGroup.GalleryDisplay.Notice" = "These settings only affect what the fullscreen viewer shows and do not change photo or video download quality. The album preview setting applies after reopening the viewer.";
+"Settings.MediaGroup.GalleryDisplay.Notice" = "Show Media Info: “Media Info” in the fullscreen viewer menu, showing details read from the downloaded file.\n\nAlbum Preview at Player Bottom: previews of all media in the album below the fullscreen viewer.";
 "Settings.MediaGroup.Experiment" = "Experiment";
-"Settings.MediaGroup.Experiment.Notice" = "Experimental features prepare media ahead of time and may increase prefetch traffic and memory use. Turn them off to compare if anything behaves unexpectedly.";
+"Settings.MediaGroup.Experiment.Notice" = "Faster Media Loading (Experimental):\nPrepare photos and videos in chats ahead of time and reduce waits when scrolling back. Turn off to compare with the original behavior.\n\nAbout the Experiment group:\nExperimental features prepare media ahead of time and may increase prefetch traffic and memory use. Turn them off to compare if anything behaves unexpectedly.";
 "Settings.PhotoAutoDownloadSize" = "Auto-Download Photo Size";
 "Settings.PhotoAutoDownloadSize.320" = "320";
 "Settings.PhotoAutoDownloadSize.800" = "800";
 "Settings.PhotoAutoDownloadSize.1280" = "1280";
 "Settings.PhotoAutoDownloadSize.2560" = "2560";
-"Settings.PhotoAutoDownloadSize.Notice" = "By resolution only: limits which ordinary size automatic download and prefetch fetch. Smaller sizes use less data; opening a photo still loads the large size. 2560 only exists for photos sent in high quality.";
 "Settings.PhotoProgressiveAutoDownloadMaxKB" = "Photo Auto-Download Cap by Data Size";
-"Settings.PhotoProgressiveAutoDownloadMaxKB.Notice" = "By data size only: downloads only up to this many KB, fetching the largest usable segment within the cap. Enter any number; there is no range limit. Default 50KB.";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "Enter the cap in KB. Only the largest segment within the cap is downloaded.";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Invalid" = "Enter a positive whole number of KB. The current cap was not changed.";
-"Settings.PhotoProgressiveExcludeSmallest" = "Smallest Segment Exclusion by Data Size";
-"Settings.PhotoProgressiveExcludeSmallest.none" = "Exclude None";
-"Settings.PhotoProgressiveExcludeSmallest.smallest" = "Exclude Smallest";
-"Settings.PhotoProgressiveExcludeSmallest.secondSmallest" = "Exclude Second Smallest";
-"Settings.PhotoProgressiveExcludeSmallest.Notice" = "By data size only. Default is exclude none, so the smallest segment counts as usable. Exclude Smallest drops only the first segment; Exclude Second Smallest drops the first two. Excluded segments do not count as usable.";
 "Settings.PhotoAutoDownloadAllowOverLimitLowest" = "Download Lowest Size Over the Limit";
-"Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice" = "When the current route has no usable size within the limit, download the lowest size over the limit instead. Off by default: nothing is downloaded and the limit is never exceeded.";
 "Settings.PhotoBadgeShowAll" = "Always Show Photo Badge";
-"Settings.PhotoBadgeShowAll.Notice" = "Shows the badge on every photo in the chat list: actual downloaded long edge P and actual size KB. A leading ** means the downloaded image actually came from the progressive size; ordinary downloads have no **.";
 "Storage.DeselectAll" = "Deselect All";
 "Storage.SelectAll" = "Select All";
 
@@ -548,9 +537,7 @@ Matching is case-insensitive.";
 
 /* MARK: Regram — media information in the photo/video viewer */
 "MediaMetadata.Setting" = "Show Media Info";
-"MediaMetadata.Setting.Notice" = "Adds \"Media Info\" to the photo and video viewer menu: resolution, file size, duration, frame rate, bitrate and codec, read from the downloaded file.";
 "Settings.GalleryThumbnailStrip" = "Album Preview at Player Bottom";
-"Settings.GalleryThumbnailStrip.Notice" = "Shows an album preview of all media in the album below the progress bar in the fullscreen viewer. Turning it off stops the preview from being created and its thumbnails from loading; swipe to switch media still works.";
 "Settings.MessageEmojiSourceTip" = "Show Emoji Source in Message Menu";
 "Settings.MessageEmojiSourceTip.Notice" = "Shows which emoji pack a message uses at the bottom of the long-press menu. Turning it off stops scanning the message for custom emoji, resolving emoji packs, and creating the tip.";
 "MediaMetadata.MenuItem" = "Media Info";

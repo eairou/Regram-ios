@@ -163,7 +163,6 @@ private func RGProControllerEntries(presentationData: PresentationData, page: RG
     entries.append(.notice(id: id.count, section: .input, text: "Mention.UserIdLink.Notice".i18n(lang)))
     // MARK: Regram — link previews off.
     entries.append(.toggle(id: id.count, section: .media, settingName: .disableLinkPreview, value: RGSimpleSettings.shared.disableLinkPreview, text: "LinkPreview.Disable".i18n(lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: "LinkPreview.Disable.Notice".i18n(lang)))
     entries.append(.oneFromManySelector(id: id.count, section: .input, settingName: .defaultOutgoingFormatting, text: "OutgoingFormatting.Title".i18n(lang), value: "OutgoingFormatting.\(RGSimpleSettings.shared.defaultOutgoingFormat.rawValue)".i18n(lang), enabled: true))
     entries.append(.notice(id: id.count, section: .input, text: "OutgoingFormatting.Notice".i18n(lang)))
     entries.append(.disclosure(id: id.count, section: .input, link: .chatPreferences, text: "ChatPreferences.Title".i18n(lang)))
@@ -207,6 +206,8 @@ private func RGProControllerEntries(presentationData: PresentationData, page: RG
     entries.append(.disclosure(id: id.count, section: .translation, link: .translationSettings, text: RGSettingsPage.translation.titleKey.i18n(lang)))
     entries.append(.disclosure(id: id.count, section: .translation, link: .transcriptionSettings, text: RGSettingsPage.transcription.titleKey.i18n(lang)))
     entries.append(.disclosure(id: id.count, section: .media, link: .linkPreviewSettings, text: "LinkPreview.Repair".i18n(lang)))
+    // mycode 链接预览组说明放组后，组内开关和修复入口挨在一起
+    entries.append(.notice(id: id.count, section: .media, text: "LinkPreview.Disable.Notice".i18n(lang)))
     entries.append(.disclosure(id: id.count, section: .media, link: .photoSettings, text: RGSettingsPage.photos.titleKey.i18n(lang)))
     entries.append(.disclosure(id: id.count, section: .media, link: .stickerSettings, text: RGSettingsPage.stickers.titleKey.i18n(lang)))
     entries.append(.disclosure(id: id.count, section: .media, link: .recordingSettings, text: RGSettingsPage.recording.titleKey.i18n(lang)))

@@ -67,18 +67,10 @@ private func rgIsUsableRepresentation(_ representation: TelegramMediaImageRepres
     return max(representation.dimensions.width, representation.dimensions.height) > 200
 }
 
-// mycode 渐进式可用分界段按排除选项算：默认不排除，最小段也算可用；
-// 排除最小档只排除第一段，排除次小档连第一、二段一起排除。
-// 限制内只有被排除段时按无可用处理，由超限开关决定是否下载限制外最小可用段。
-// 分界段不足时至少保留最后一段（全量）。选档、状态、徽标、显示共用这里
+// mycode 渐进式可用分界段就是全部分界段，不再排除最小段，最小段也算可用图片。
+// 选档、状态、徽标、显示共用这里
 private func rgUsableProgressiveBoundaries(_ representation: TelegramMediaImageRepresentation) -> [Int64] {
-    let boundaries = rgProgressiveBoundaries(representation)
-    // mycode 关闭限制走原代码，排除选项不生效
-    guard rgPhotoLimitEnabled else {
-        return boundaries
-    }
-    let excludedCount = RGPhotoProgressiveExcludeSmallest.normalized(RGSimpleSettings.shared.photoProgressiveExcludeSmallest).excludedCount
-    return Array(boundaries.dropFirst(min(excludedCount, max(0, boundaries.count - 1))))
+    return rgProgressiveBoundaries(representation)
 }
 
 // mycode 从头连续已下载的字节数
@@ -127,7 +119,7 @@ public func rgAutoDownloadRepresentationForPhoto(_ photo: TelegramMediaImage, ma
         guard let progressiveRepresentation = rgProgressiveRepresentation(photo.representations), rgIsUsableRepresentation(progressiveRepresentation) else {
             return nil
         }
-        // mycode 上限内取最大可用分界段，被排除的最小段不算可用；
+        // mycode 上限内取最大可用分界段，最小段也算可用；
         // 单分界点同样按渐进式走 KB 上限
         let boundaries = rgUsableProgressiveBoundaries(progressiveRepresentation)
         guard !boundaries.isEmpty else {
@@ -335,7 +327,7 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
         }
         if rgGateEnabled {
             // mycode 取图范围只认可用分界段：所选段和已缓存的任一可用段都只读本地，
-            // 被排除的最小段不算可用图。0,0 显示层也一样纳入所选段，
+            // 最小段也算可用图。0,0 显示层也一样纳入所选段，
             // 自动入口下完所选段画面立即刷新，不用滚走再滚回
             imageSizes = rgUsableProgressiveBoundaries(progressiveRepresentation)
             if let selectedRange = rgSelected?.range {
@@ -351,7 +343,7 @@ private func chatMessagePhotoDatasInternal(mediaBox: MediaBox, userLocation: Med
             largestByteSize = totalByteSize
         }
         let miniThumbnailData = photoReference.media.immediateThumbnailData.flatMap(decodeTinyThumbnail)
-        // mycode 被排除的最小段不算可用图，受限制时网格小尺寸也不拿它当可用图；
+        // mycode 最小段也算可用图，受限制时网格小尺寸也拿它当可用图；
         // 关限制和例外保持上游缩略图口径
         let smallestDisplayableSize: Int64
         if rgGateEnabled || Int(fullRepresentationSize.width) > 100 {
@@ -2662,7 +2654,7 @@ private func rgPhotoDownloadedBadgeInfoSignalInternal(context: AccountContext, p
                 let byteSize = localByteSize ?? (prefixBytes > 0 ? prefixBytes : declaredFullByteSize)
                 return RGPhotoDownloadedBadgeInfo(dimension: longEdge > 200 ? longEdge : nil, byteSize: longEdge > 200 ? byteSize : nil, isProgressive: true)
             }
-            // mycode 已完整覆盖任一可用分界段才算下到可用段，被排除的最小段不算；
+            // mycode 已完整覆盖任一可用分界段才算下到可用段，最小段也算；
             // 没覆盖可用段算未下载，徽标只显 **
             guard rgUsableProgressiveBoundaries(progressiveRepresentation).contains(where: { prefixBytes >= $0 }) else {
                 return RGPhotoDownloadedBadgeInfo(dimension: nil, byteSize: nil, isProgressive: true)

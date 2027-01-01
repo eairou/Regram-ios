@@ -166,7 +166,6 @@ private enum RGOneFromManySetting: String {
     case photoAutoDownloadRoute // mycode 图片下载路线，普通/渐进式二选一
     case photoAutoDownloadSize // mycode 自动下载图片尺寸，普通路线用
     case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片 KB 上限，填数字，渐进式路线用
-    case photoProgressiveExcludeSmallest // mycode 渐进式最小分界段排除选项，渐进式路线用
     case allChatsTitleLengthOverride
 //    case allChatsFolderPositionOverride
     case translationBackend
@@ -387,58 +386,41 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .transfer, settingName: .uploadSpeedBoost, value: RGSimpleSettings.shared.uploadSpeedBoost, text: i18n("Settings.UploadsBoost", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .transfer, settingName: .downloadSpeedBoost, value: RGSimpleSettings.shared.downloadSpeedBoost != RGSimpleSettings.DownloadSpeedBoostValues.none.rawValue, text: i18n("Settings.DownloadsBoost", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .transfer, text: i18n("Settings.DownloadsBoost.Notice", lang)))
-    // mycode 媒体标签按功能分四组小标题：视频、图片自动下载、画廊与显示、实验
+    // mycode 媒体标签按功能分四组小标题：视频、图片自动下载、画廊与显示、实验；
+    // 每组只在组后放一条说明，组内设置项挨在一起，不再逐行插说明隔开
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Video", lang), badge: nil))
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .defaultVideoQuality, text: i18n("Settings.DefaultVideoQuality", lang), value: i18n("Settings.DefaultVideoQuality.\(RGSimpleSettings.shared.defaultVideoQuality)", lang), enabled: true))
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .videoPIPSwipeDirection, text: "features.VideoPIPSwipeDirection".i18n(lang), value: ("features.VideoPIPSwipeDirection." + RGSimpleSettings.shared.videoPIPSwipeDirection).i18n(lang), enabled: true))
-    // mycode 视频组说明放组下方：默认画质管全屏起播档，上滑画中画只管手势
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Video.Notice", lang)))
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.PhotoAutoDownload", lang), badge: nil))
-    // mycode 图片下载路线三选：按分辨率只显示尺寸档位行，按数据量只显示 KB 上限和排除行，
+    // mycode 图片下载路线三选：按分辨率只显示尺寸档位行，按数据量只显示 KB 上限行，
     // 不限制等于关掉限制总开关、走原代码，限制子行全部隐藏；总开关行已并入路线选项
     let rgPhotoRouteValue = RGSimpleSettings.shared.photoAutoDownloadLimitEnabled ? RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute).rawValue : "unlimited"
     entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadRoute, text: i18n("Settings.PhotoAutoDownloadRoute", lang), value: i18n("Settings.PhotoAutoDownloadRoute.\(rgPhotoRouteValue)", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadRoute.Notice", lang)))
     if !RGSimpleSettings.shared.photoAutoDownloadLimitEnabled {
-        // mycode 不限制比按数据量少尺寸/KB、排除、超限三行和各自说明共六行，预留这六个 id，
-        // 切路线时后面所有行的 stableId 不移位，列表差分才能立刻刷新
-        id.increment(6)
-    } else if RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) == .normal {
-        entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).rawValue)", lang), enabled: true))
-        entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadSize.Notice", lang)))
-        // mycode 按分辨率比按数据量少排除行和它的说明两行，预留这两个 id，
+        // mycode 不限制比按分辨率/按数据量少尺寸或 KB 行和超限行共两行，预留这两个 id，
         // 切路线时后面所有行的 stableId 不移位，列表差分才能立刻刷新；
         // 不预留的话整页行号错位，选完路线页面不更新、要退出重进才变
         id.increment(2)
-        entries.append(.toggle(id: id.count, section: .media, settingName: .photoAutoDownloadAllowOverLimitLowest, value: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest", lang), enabled: true))
-        entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice", lang)))
     } else {
-        entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveAutoDownloadMaxKB, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), value: "\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)KB", enabled: true))
-        entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB.Notice", lang)))
-        // mycode 排除选项只在按数据量时显示，紧跟 KB 上限行；默认不排除
-        entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveExcludeSmallest, text: i18n("Settings.PhotoProgressiveExcludeSmallest", lang), value: i18n("Settings.PhotoProgressiveExcludeSmallest.\(RGPhotoProgressiveExcludeSmallest.normalized(RGSimpleSettings.shared.photoProgressiveExcludeSmallest).rawValue)", lang), enabled: true))
-        entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoProgressiveExcludeSmallest.Notice", lang)))
+        if RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) == .normal {
+            entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoAutoDownloadSize, text: i18n("Settings.PhotoAutoDownloadSize", lang), value: i18n("Settings.PhotoAutoDownloadSize.\(RGPhotoAutoDownloadSize.normalized(RGSimpleSettings.shared.photoAutoDownloadSize).rawValue)", lang), enabled: true))
+        } else {
+            entries.append(.oneFromManySelector(id: id.count, section: .media, settingName: .photoProgressiveAutoDownloadMaxKB, text: i18n("Settings.PhotoProgressiveAutoDownloadMaxKB", lang), value: "\(RGSimpleSettings.shared.photoProgressiveAutoDownloadMaxKB)KB", enabled: true))
+        }
         entries.append(.toggle(id: id.count, section: .media, settingName: .photoAutoDownloadAllowOverLimitLowest, value: RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest", lang), enabled: true))
-        entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoAutoDownloadAllowOverLimitLowest.Notice", lang)))
     }
     // mycode 徽标是否全显紧跟图片限制下面，全显方便看限制有没有作用
     entries.append(.toggle(id: id.count, section: .media, settingName: .photoBadgeShowAll, value: RGSimpleSettings.shared.photoBadgeShowAll, text: i18n("Settings.PhotoBadgeShowAll", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.PhotoBadgeShowAll.Notice", lang)))
-    // mycode 图片自动下载组说明放组下方：只管自动下载和预取，不改手动点开与自动下载总开关
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaGroup.PhotoAutoDownload.Notice", lang)))
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.GalleryDisplay", lang), badge: nil))
     // MARK: Regram — "Media Info" in the photo/video viewer's menu.
     entries.append(.toggle(id: id.count, section: .media, settingName: .showMediaMetadata, value: RGSimpleSettings.shared.showMediaMetadata, text: i18n("MediaMetadata.Setting", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: i18n("MediaMetadata.Setting.Notice", lang)))
     // mycode 播放器底部相册预览放画廊与显示组，紧跟媒体信息；关掉源头切断整条链路
     entries.append(.toggle(id: id.count, section: .media, settingName: .showGalleryThumbnailStrip, value: RGSimpleSettings.shared.showGalleryThumbnailStrip, text: i18n("Settings.GalleryThumbnailStrip", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.GalleryThumbnailStrip.Notice", lang)))
-    // mycode 画廊与显示组说明放组下方：只管全屏查看器显示，不改变下载档位
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaGroup.GalleryDisplay.Notice", lang)))
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Experiment", lang), badge: nil))
     entries.append(.toggle(id: id.count, section: .media, settingName: .mediaLoadingExperiment, value: RGSimpleSettings.shared.mediaLoadingExperiment, text: i18n("Settings.MediaLoadingExperiment", lang), enabled: true))
-    entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaLoadingExperiment.Notice", lang)))
-    // mycode 实验组说明放组下方：提前准备会增加预取，异常时关掉对比
     entries.append(.notice(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Experiment.Notice", lang)))
     entries.append(.toggle(id: id.count, section: .input, settingName: .sendWithReturnKey, value: RGSimpleSettings.shared.sendWithReturnKey, text: i18n("Settings.SendWithReturnKey", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .stickers, settingName: .forceEmojiTab, value: RGSimpleSettings.shared.forceEmojiTab, text: i18n("Settings.ForceEmojiTab", lang), enabled: true))
@@ -516,8 +498,8 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
         rgFocusSetting = "photoAutoDownloadRoute"
     case "photoProgressiveAutoDownloadMaxKB" where !RGSimpleSettings.shared.photoAutoDownloadLimitEnabled || RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) != .progressive:
         rgFocusSetting = "photoAutoDownloadRoute"
-    case "photoProgressiveExcludeSmallest" where !RGSimpleSettings.shared.photoAutoDownloadLimitEnabled || RGPhotoAutoDownloadRoute.normalized(RGSimpleSettings.shared.photoAutoDownloadRoute) != .progressive:
-        rgFocusSetting = "photoAutoDownloadRoute"
+    case "photoProgressiveExcludeSmallest":
+        rgFocusSetting = "photoAutoDownloadRoute" // mycode 排除档设置已去掉，旧定位映射到路线行
     default:
         rgFocusSetting = focusSetting
     }
@@ -869,15 +851,6 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
                 })
                 presentAlertImpl?(alert)
                 return
-            case .photoProgressiveExcludeSmallest: // mycode 渐进式排除选项三项，默认不排除
-                let lang = presentationData.strings.rgLanguageCode
-                for option in RGPhotoProgressiveExcludeSmallest.allCases {
-                    items.append(ActionSheetButtonItem(title: i18n("Settings.PhotoProgressiveExcludeSmallest.\(option.rawValue)", lang), color: .accent, action: { [weak actionSheet] in
-                        actionSheet?.dismissAnimated()
-                        RGSimpleSettings.shared.photoProgressiveExcludeSmallest = option.rawValue
-                        simplePromise.set(true)
-                    }))
-                }
             case .photoAutoDownloadRoute: // mycode 图片下载路线三项：按分辨率/按数据量开限制，不限制关限制走原代码
                 let lang = presentationData.strings.rgLanguageCode
                 for routeValue in [RGPhotoAutoDownloadRoute.normal.rawValue, RGPhotoAutoDownloadRoute.progressive.rawValue, "unlimited"] {
