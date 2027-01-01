@@ -258,6 +258,9 @@ private final class MediaPlayerScrubbingBufferingNode: ASDisplayNode {
     private var segmentNodes: [ASImageNode] = []
 
     private var ranges: (RangeSet<Int64>, Int64)?
+    // mycode: 上次布局的尺寸与各段帧，播放中每帧调布局时相同就跳过，不重复设帧和透明度
+    private var lastLayoutSize: CGSize?
+    private var lastSegmentFrames: [CGRect]?
 
     init(color: UIColor, lineCap: MediaPlayerScrubbingNodeCap, lineHeight: CGFloat) {
         self.color = color
@@ -309,7 +312,6 @@ private final class MediaPlayerScrubbingBufferingNode: ASDisplayNode {
     func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition) {
         //mycode 全部缓冲区间按真实起点和长度绘制。原画法只取第一段长度从左端画，
         //HLS 回看清理删掉旧分段后第一段变短，缓冲条就回退；拖动后的新段也不显示
-        transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(), size: size))
         var frames: [CGRect] = []
         if let ranges = self.ranges, !ranges.0.isEmpty, ranges.1 > 0, size.width > 0.0 {
             for range in ranges.0.ranges {
@@ -323,6 +325,13 @@ private final class MediaPlayerScrubbingBufferingNode: ASDisplayNode {
                 frames.append(CGRect(x: x, y: 0.0, width: width, height: size.height))
             }
         }
+        //mycode 尺寸和各段帧都没变就不重复布局；两个调用处都是 immediate，没有动画会被跳过
+        if self.lastLayoutSize == size, self.lastSegmentFrames == frames, self.segmentNodes.count == frames.count {
+            return
+        }
+        self.lastLayoutSize = size
+        self.lastSegmentFrames = frames
+        transition.updateFrame(node: self.containerNode, frame: CGRect(origin: CGPoint(), size: size))
         //mycode 节点池与段数对齐：多了移除，少了新建（初始帧直接是最终帧，不从零宽长）
         while self.segmentNodes.count > frames.count {
             let node = self.segmentNodes.removeLast()

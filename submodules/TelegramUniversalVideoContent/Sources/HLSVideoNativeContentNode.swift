@@ -108,6 +108,11 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
     private var rgLastBufferParts: [HLSBufferedPart] = []
     private var rgLastBufferDuration: Double?
     private var rgDiskCachedRanges: [Range<Double>] = []
+    // mycode: 磁盘区间全量重算节流状态：上次重算时刻与是否已排了尾随重算，落盘每块只合并、不逐块全量扫。
+    private var rgLastDiskRefreshTime: Double?
+    private var rgDiskRefreshScheduled = false
+    // mycode: 上次实际发出的缓冲条结果，结果不变时不重复发信号，下游就不会重复布局。
+    private var rgLastEmittedBufferingStatus: (RangeSet<Int64>, Int64)?
 
     private var preferredVideoQuality: UniversalVideoContentVideoQuality = .auto
     private var videoQualityStateValue: VideoQualityState?
@@ -380,9 +385,35 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
         self.updateDownloadPriority()
     }
 
-    // mycode: 重算磁盘已缓存区间并刷新缓冲条；只在磁盘区间或播放列表变化时调用，不随每帧 parts 重算。
+    // mycode: 磁盘区间变化入口，150ms 节流合并：距上次重算够久就立即重算，
+    // 窗口内的多次落盘只排一次尾随重算，尾随触发时读最新磁盘状态，不丢最后一次变化。
+    // 只推迟缓冲条刷新，不影响下载、装载与播放。
     private func rgRefreshDiskCachedRanges() {
-        self.rgDiskCachedRanges = self.controller.diskCachedTimeRanges
+        let now = CACurrentMediaTime()
+        if let lastTime = self.rgLastDiskRefreshTime, now - lastTime < 0.15 {
+            if !self.rgDiskRefreshScheduled {
+                self.rgDiskRefreshScheduled = true
+                Queue.mainQueue().after(0.15 - (now - lastTime), { [weak self] in
+                    guard let self else {
+                        return
+                    }
+                    self.rgDiskRefreshScheduled = false
+                    self.rgPerformDiskCachedRangesRefresh()
+                })
+            }
+            return
+        }
+        self.rgPerformDiskCachedRangesRefresh()
+    }
+
+    // mycode: 真正全量重算磁盘已缓存区间；结果与上次相同就不刷新缓冲条。
+    private func rgPerformDiskCachedRangesRefresh() {
+        self.rgLastDiskRefreshTime = CACurrentMediaTime()
+        let ranges = self.controller.diskCachedTimeRanges
+        if ranges == self.rgDiskCachedRanges {
+            return
+        }
+        self.rgDiskCachedRanges = ranges
         self.rgUpdateBufferingStatus()
     }
 
@@ -408,7 +439,13 @@ final class HLSVideoNativeContentNode: ASDisplayNode, UniversalVideoContentNode 
                 ranges.formUnion(RangeSet<Int64>(Int64(lower * 1000.0) ..< Int64(upper * 1000.0)))
             }
         }
-        self._bufferingStatus.set(.single((ranges, Int64(duration * 1000.0))))
+        // mycode: 合并结果与上次发出的相同就不发，避免下游重复收到、重复布局。
+        let status = (ranges, Int64(duration * 1000.0))
+        if let lastStatus = self.rgLastEmittedBufferingStatus, lastStatus.0 == status.0, lastStatus.1 == status.1 {
+            return
+        }
+        self.rgLastEmittedBufferingStatus = status
+        self._bufferingStatus.set(.single(status))
     }
 
     private func updateDownloadPriority() {
