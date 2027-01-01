@@ -284,7 +284,7 @@ public class RGSimpleSettings {
         case photoAutoDownloadLimitEnabled // mycode 图片下载限制总开关，关掉走原代码
         case photoAutoDownloadSize // mycode 自动下载图片尺寸档位，普通路线用
         case photoProgressiveAutoDownloadMaxKB // mycode 渐进式图片自动下载 KB 上限，渐进式路线用
-        case photoAutoDownloadAllowOverLimitLowest // mycode 无限制内资源时是否下载超限最低档
+        case photoAutoDownloadAllowOverLimitLowest // mycode 下载超限外最低档
         case photoBadgeShowAll // mycode 图片档位徽标是否全显
         case bottomTabStyle
         case rememberLastFolder

@@ -91,7 +91,7 @@ private enum RGBoolSetting: String {
     case showMediaMetadata // MARK: Regram
     case showGalleryThumbnailStrip // mycode 相册缩略图条
     case showMessageEmojiSourceTip // mycode 长按菜单表情来源提示
-    case photoAutoDownloadAllowOverLimitLowest // mycode 无限制内资源时下载超限最低档
+    case photoAutoDownloadAllowOverLimitLowest // mycode 下载超限外最低档
     case photoAutoDownloadLimitEnabled // mycode 图片下载限制总开关
     case photoBadgeShowAll // mycode 图片档位徽标是否全显
     case showProfileId
@@ -618,7 +618,7 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             RGSimpleSettings.shared.showGalleryThumbnailStrip = value
         case .showMessageEmojiSourceTip: // mycode 长按菜单表情来源提示
             RGSimpleSettings.shared.showMessageEmojiSourceTip = value
-        case .photoAutoDownloadAllowOverLimitLowest: // mycode 无限制内资源时下载超限最低档
+        case .photoAutoDownloadAllowOverLimitLowest: // mycode 下载超限外最低档
             RGSimpleSettings.shared.photoAutoDownloadAllowOverLimitLowest = value
             simplePromise.set(true)
         case .photoAutoDownloadLimitEnabled: // mycode 限制总开关，关掉走原代码；切后重建行刷新子行可用状态

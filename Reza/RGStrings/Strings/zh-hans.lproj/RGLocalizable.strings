@@ -341,7 +341,7 @@
 "Settings.MediaGroup.GalleryDisplay" = "画廊与显示";
 "Settings.MediaGroup.GalleryDisplay.Notice" = "显示媒体信息：全屏查看器菜单中的“媒体信息”，显示从已下载文件中读取的详细信息。\n\n播放器底部相册预览：全屏查看器下方的整组相册媒体预览图。";
 "Settings.MediaGroup.Experiment" = "实验";
-"Settings.MediaGroup.Experiment.Notice" = "媒体加载优化（实验）：\n提前准备聊天中的照片和视频，减少来回滑动的等待。关闭可与原有方式比较。";
+"Settings.MediaGroup.Experiment.Notice" = "提前准备聊天中的照片和视频，减少来回滑动的等待。关闭可与原有方式比较。";
 "Settings.PhotoAutoDownloadSize" = "自动下载图片尺寸";
 "Settings.PhotoAutoDownloadSize.320" = "320";
 "Settings.PhotoAutoDownloadSize.800" = "800";
@@ -350,7 +350,7 @@
 "Settings.PhotoProgressiveAutoDownloadMaxKB" = "按数据量图片自动下载上限";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "填上限数字，单位 KB。只下载上限内最大的分界段。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Invalid" = "请填正整数 KB 数，当前上限没有改动。";
-"Settings.PhotoAutoDownloadAllowOverLimitLowest" = "无限制内资源时下载超限最低档";
+"Settings.PhotoAutoDownloadAllowOverLimitLowest" = "下载超限外最低档";
 "Settings.PhotoBadgeShowAll" = "档位徽标全显";
 "Storage.DeselectAll" = "取消全选";
 "Storage.SelectAll" = "全选";

@@ -318,7 +318,7 @@
 "Settings.MediaGroup.GalleryDisplay" = "畫廊與顯示";
 "Settings.MediaGroup.GalleryDisplay.Notice" = "顯示媒體資訊：全螢幕檢視器選單中的「媒體資訊」，顯示從已下載檔案中讀取的詳細資訊。\n\n播放器底部相簿預覽：全螢幕檢視器下方的整組相簿媒體預覽圖。";
 "Settings.MediaGroup.Experiment" = "實驗";
-"Settings.MediaGroup.Experiment.Notice" = "媒體載入最佳化（實驗）：\n提前準備聊天中的照片和影片，減少來回捲動的等待。關閉可與原有方式比較。";
+"Settings.MediaGroup.Experiment.Notice" = "提前準備聊天中的照片和影片，減少來回捲動的等待。關閉可與原有方式比較。";
 "Settings.PhotoAutoDownloadSize" = "自動下載圖片尺寸";
 "Settings.PhotoAutoDownloadSize.320" = "320";
 "Settings.PhotoAutoDownloadSize.800" = "800";
@@ -327,7 +327,7 @@
 "Settings.PhotoProgressiveAutoDownloadMaxKB" = "按資料量圖片自動下載上限";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Prompt" = "填上限數字，單位 KB。只下載上限內最大的分界段。";
 "Settings.PhotoProgressiveAutoDownloadMaxKB.Invalid" = "請填正整數 KB 數，目前上限沒有改動。";
-"Settings.PhotoAutoDownloadAllowOverLimitLowest" = "無限制內資源時下載超限最低檔";
+"Settings.PhotoAutoDownloadAllowOverLimitLowest" = "下載超限外最低檔";
 "Settings.PhotoBadgeShowAll" = "檔位徽標全顯";
 
 // MARK: Regram — Telegram 13 appearance controls.
