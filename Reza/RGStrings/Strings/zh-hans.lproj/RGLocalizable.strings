@@ -1837,3 +1837,42 @@
 "ReportContent.Policy.Annoying" = "令人厌烦";
 "ReportContent.Policy.Disagree" = "不认同此内容";
 "ReportContent.Policy.DontWantToSee" = "不想看到此内容";
+
+/* ChannelRepeat */
+"ChannelRepeat.Title" = "一键无引用复读";
+"ChannelRepeat.Source" = "源频道：%1$@";
+"ChannelRepeat.Target" = "目标频道";
+"ChannelRepeat.SelectTarget" = "选择目标频道";
+"ChannelRepeat.Delay" = "每条随机等待（秒）";
+"ChannelRepeat.DelayMin" = "最少";
+"ChannelRepeat.DelayMax" = "最多";
+"ChannelRepeat.Start" = "开始复读";
+"ChannelRepeat.Incremental" = "只补新消息（上次已复读到 #%1$@）";
+"ChannelRepeat.RestartAll" = "从头复读全部（会重复）";
+"ChannelRepeat.Note" = "逐条串行发送，不下载媒体；被拒明确失败。不支持的类型跳过。";
+"ChannelRepeat.ProtectedBlocked" = "源频道受保护且未开启允许保存受保护内容，不能复读。";
+"ChannelRepeat.Progress" = "已处理 %1$@/%2$@ · 成功 %3$@ · 失败 %4$@ · 跳过 %5$@";
+"ChannelRepeat.Status.Collecting" = "正在拉取历史…";
+"ChannelRepeat.Status.Running" = "正在复读…";
+"ChannelRepeat.Status.Paused" = "已暂停";
+"ChannelRepeat.Status.Finished" = "已完成";
+"ChannelRepeat.Status.Cancelled" = "已取消";
+"ChannelRepeat.Status.CollectFailed" = "拉取历史失败，可继续重试";
+"ChannelRepeat.Pause" = "暂停";
+"ChannelRepeat.Resume" = "继续";
+"ChannelRepeat.Cancel" = "取消任务";
+"ChannelRepeat.RetryFailed" = "重试全部失败（%1$@）";
+"ChannelRepeat.FailedList" = "失败明细";
+"ChannelRepeat.SkippedList" = "跳过明细";
+"ChannelRepeat.RetryRounds" = "重试记录";
+"ChannelRepeat.Round" = "第 %1$@ 轮：共 %2$@ · 成功 %3$@ · 失败 %4$@";
+"ChannelRepeat.Reason.Unsupported" = "不支持的类型";
+"ChannelRepeat.Reason.WouldDownload" = "引用不可用，跳过以免下载";
+"ChannelRepeat.Reason.SendFailed" = "发送被拒或失败";
+"ChannelRepeat.Reason.EnqueueFailed" = "入队失败";
+"ChannelRepeat.Reason.Timeout" = "发送超时";
+"ChannelRepeat.Reason.SourceMissing" = "原消息已不存在";
+"ChannelRepeat.OpenOriginal" = "打开原消息";
+"ChannelRepeat.Banner" = "复读 %1$@ → %2$@";
+"ChannelRepeat.Summary" = "源：%1$@
+目标：%2$@";

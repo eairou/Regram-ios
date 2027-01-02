@@ -1,0 +1,541 @@
+// MARK: Regram — 一键无引用复读的设置页、进度详情页和横幅。
+import Foundation
+import UIKit
+import AsyncDisplayKit
+import Display
+import SwiftSignalKit
+import Postbox
+import TelegramCore
+import TelegramPresentationData
+import AccountContext
+import LocalizedPeerData
+import RGSimpleSettings
+import RGStrings
+
+// mycode 语言码简写。
+private func rgLang(_ context: AccountContext) -> String {
+    return context.sharedContext.currentPresentationData.with { $0 }.strings.rgLanguageCode
+}
+
+private func rgStatusText(_ status: RGChannelRepeatStatus, lang: String) -> String {
+    switch status {
+    case .collecting: return "ChannelRepeat.Status.Collecting".i18n(lang)
+    case .running: return "ChannelRepeat.Status.Running".i18n(lang)
+    case .paused: return "ChannelRepeat.Status.Paused".i18n(lang)
+    case .finished: return "ChannelRepeat.Status.Finished".i18n(lang)
+    case .cancelled: return "ChannelRepeat.Status.Cancelled".i18n(lang)
+    case .collectFailed: return "ChannelRepeat.Status.CollectFailed".i18n(lang)
+    }
+}
+
+private func rgReasonText(_ reason: String, lang: String) -> String {
+    switch reason {
+    case "unsupported": return "ChannelRepeat.Reason.Unsupported".i18n(lang)
+    case "wouldDownload": return "ChannelRepeat.Reason.WouldDownload".i18n(lang)
+    case "enqueueFailed": return "ChannelRepeat.Reason.EnqueueFailed".i18n(lang)
+    case "timeout": return "ChannelRepeat.Reason.Timeout".i18n(lang)
+    case "sourceMissing": return "ChannelRepeat.Reason.SourceMissing".i18n(lang)
+    default: return "ChannelRepeat.Reason.SendFailed".i18n(lang)
+    }
+}
+
+private func rgProgressText(_ task: RGChannelRepeatTaskState, lang: String) -> String {
+    return "ChannelRepeat.Progress".i18n(lang, args: String(task.processed), String(task.total), String(task.success), String(task.failedCount), String(task.skippedCount))
+}
+
+// MARK: - 设置页
+
+// mycode 资料页入口工厂，源频道传进来选目标后开始。
+public func rgChannelRepeatSetupController(context: AccountContext, sourcePeer: EnginePeer) -> ViewController {
+    RGChannelRepeatManager.shared.configure(context: context)
+    return RGChannelRepeatSetupController(context: context, sourcePeer: sourcePeer)
+}
+
+private final class RGChannelRepeatSetupController: ViewController, UITableViewDataSource, UITableViewDelegate {
+    private let context: AccountContext
+    private let sourcePeer: EnginePeer
+    private var presentationData: PresentationData
+    private let table = UITableView(frame: .zero, style: .insetGrouped)
+    private var targetPeer: EnginePeer?
+    private var delayMin = 0.0
+    private var delayMax = 0.0
+    private var incremental = true
+    private var lastCursor: Int32?
+
+    init(context: AccountContext, sourcePeer: EnginePeer) {
+        self.context = context
+        self.sourcePeer = sourcePeer
+        self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationTheme: self.presentationData.theme, presentationStrings: self.presentationData.strings, glassStyle: .default))
+        self._hasGlassStyle = true
+        self.title = "ChannelRepeat.Title".i18n(rgLang(context))
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    private var sourceTitle: String {
+        return self.sourcePeer.displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder)
+    }
+
+    private var protectedBlocked: Bool {
+        if case let .channel(channel) = self.sourcePeer, channel.flags.contains(.copyProtectionEnabled) {
+            return !RGSimpleSettings.shared.allowSavingProtectedContent
+        }
+        return false
+    }
+
+    override func loadDisplayNode() {
+        self.displayNode = ASDisplayNode()
+        self.displayNode.backgroundColor = self.presentationData.theme.list.blocksBackgroundColor
+        self.table.dataSource = self
+        self.table.delegate = self
+        self.table.backgroundColor = .clear
+        self.displayNode.view.addSubview(self.table)
+        self.displayNodeDidLoad()
+    }
+
+    override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        super.containerLayoutUpdated(layout, transition: transition)
+        self.table.frame = CGRect(origin: .zero, size: layout.size)
+        self.table.contentInset = UIEdgeInsets(top: self.navigationLayout(layout: layout).navigationFrame.maxY, left: 0.0, bottom: layout.insets(options: [.input]).bottom, right: 0.0)
+    }
+
+    func numberOfSections(in tableView: UITableView) -> Int { return 3 }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        switch section {
+        case 0: return 2
+        case 1: return self.lastCursor != nil && self.targetPeer != nil ? 3 : 2
+        default: return 1
+        }
+    }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        let lang = rgLang(self.context)
+        switch section {
+        case 0: return nil
+        case 1: return "ChannelRepeat.Delay".i18n(lang)
+        default: return nil
+        }
+    }
+
+    func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        let lang = rgLang(self.context)
+        if section == 2 {
+            return self.protectedBlocked ? "ChannelRepeat.ProtectedBlocked".i18n(lang) : "ChannelRepeat.Note".i18n(lang)
+        }
+        return nil
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let lang = rgLang(self.context)
+        let cell = UITableViewCell(style: .value1, reuseIdentifier: nil)
+        cell.backgroundColor = self.presentationData.theme.list.itemBlocksBackgroundColor
+        cell.textLabel?.textColor = self.presentationData.theme.list.itemPrimaryTextColor
+        cell.detailTextLabel?.textColor = self.presentationData.theme.list.itemSecondaryTextColor
+        switch (indexPath.section, indexPath.row) {
+        case (0, 0):
+            cell.textLabel?.text = "ChannelRepeat.Source".i18n(lang, args: self.sourceTitle)
+            cell.selectionStyle = .none
+        case (0, 1):
+            cell.textLabel?.text = "ChannelRepeat.Target".i18n(lang)
+            cell.detailTextLabel?.text = self.targetPeer?.displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder) ?? "ChannelRepeat.SelectTarget".i18n(lang)
+            cell.accessoryType = .disclosureIndicator
+        case (1, 0), (1, 1):
+            let isMin = indexPath.row == 0
+            cell.textLabel?.text = (isMin ? "ChannelRepeat.DelayMin" : "ChannelRepeat.DelayMax").i18n(lang)
+            cell.detailTextLabel?.text = String(format: "%.0f", isMin ? self.delayMin : self.delayMax)
+            let stepper = UIStepper()
+            stepper.minimumValue = 0.0
+            stepper.maximumValue = 60.0
+            stepper.stepValue = 1.0
+            stepper.value = isMin ? self.delayMin : self.delayMax
+            stepper.tag = isMin ? 0 : 1
+            stepper.addTarget(self, action: #selector(self.stepperChanged(_:)), for: .valueChanged)
+            cell.accessoryView = stepper
+            cell.selectionStyle = .none
+        case (1, 2):
+            cell.textLabel?.text = self.incremental
+                ? "ChannelRepeat.Incremental".i18n(lang, args: String(self.lastCursor ?? 0))
+                : "ChannelRepeat.RestartAll".i18n(lang)
+            let toggle = UISwitch()
+            toggle.isOn = self.incremental
+            toggle.addTarget(self, action: #selector(self.incrementalChanged(_:)), for: .valueChanged)
+            cell.accessoryView = toggle
+            cell.selectionStyle = .none
+        default:
+            cell.textLabel?.text = "ChannelRepeat.Start".i18n(lang)
+            cell.textLabel?.textAlignment = .center
+            cell.textLabel?.textColor = self.presentationData.theme.list.itemAccentColor
+            let enabled = self.targetPeer != nil && !self.protectedBlocked
+            cell.textLabel?.alpha = enabled ? 1.0 : 0.4
+        }
+        return cell
+    }
+
+    @objc private func stepperChanged(_ sender: UIStepper) {
+        if sender.tag == 0 {
+            self.delayMin = sender.value
+            if self.delayMax < self.delayMin { self.delayMax = self.delayMin }
+        } else {
+            self.delayMax = sender.value
+            if self.delayMin > self.delayMax { self.delayMin = self.delayMax }
+        }
+        self.table.reloadData()
+    }
+
+    @objc private func incrementalChanged(_ sender: UISwitch) {
+        self.incremental = sender.isOn
+        self.table.reloadData()
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        let lang = rgLang(self.context)
+        if indexPath.section == 0 && indexPath.row == 1 {
+            // mycode 只选可发帖频道，目标是自己频道。
+            let filter: ChatListNodePeersFilter = [.onlyChannels, .onlyWriteable, .excludeDisabled, .doNotSearchMessages, .displayChatListRows]
+            let selector = self.context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(
+                context: self.context,
+                filter: filter,
+                title: "ChannelRepeat.SelectTarget".i18n(lang)
+            ))
+            selector.peerSelected = { [weak self, weak selector] peer, _ in
+                selector?.dismiss()
+                guard let self else { return }
+                self.targetPeer = peer
+                self.lastCursor = rgChannelRepeatLastCursor(accountPeerId: self.context.account.peerId, sourcePeerId: self.sourcePeer.id, targetPeerId: peer.id)
+                self.incremental = self.lastCursor != nil
+                self.table.reloadData()
+            }
+            (self.navigationController as? NavigationController)?.pushViewController(selector)
+        } else if indexPath.section == 2 {
+            guard let targetPeer = self.targetPeer, !self.protectedBlocked else { return }
+            let targetTitle = targetPeer.displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder)
+            RGChannelRepeatManager.shared.start(
+                context: self.context,
+                sourcePeer: self.sourcePeer,
+                sourceTitle: self.sourceTitle,
+                targetPeer: targetPeer,
+                targetTitle: targetTitle,
+                delayMin: self.delayMin,
+                delayMax: self.delayMax,
+                baseId: self.incremental ? (self.lastCursor ?? 0) : 0
+            )
+            // mycode 开始后进详情页看进度，横幅同时常驻。
+            let detail = RGChannelRepeatDetailController(context: self.context)
+            (self.navigationController as? NavigationController)?.pushViewController(detail)
+        }
+    }
+}
+
+// MARK: - 详情页
+
+public func rgChannelRepeatDetailController(context: AccountContext) -> ViewController {
+    RGChannelRepeatManager.shared.configure(context: context)
+    return RGChannelRepeatDetailController(context: context)
+}
+
+private final class RGChannelRepeatDetailController: ViewController, UITableViewDataSource, UITableViewDelegate {
+    private let context: AccountContext
+    private var presentationData: PresentationData
+    private let table = UITableView(frame: .zero, style: .insetGrouped)
+    private var observerId: UUID?
+
+    init(context: AccountContext) {
+        self.context = context
+        self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationTheme: self.presentationData.theme, presentationStrings: self.presentationData.strings, glassStyle: .default))
+        self._hasGlassStyle = true
+        self.title = "ChannelRepeat.Title".i18n(rgLang(context))
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit {
+        if let observerId = self.observerId {
+            RGChannelRepeatManager.shared.removeObserver(observerId)
+        }
+    }
+
+    override func loadDisplayNode() {
+        self.displayNode = ASDisplayNode()
+        self.displayNode.backgroundColor = self.presentationData.theme.list.blocksBackgroundColor
+        self.table.dataSource = self
+        self.table.delegate = self
+        self.table.backgroundColor = .clear
+        self.displayNode.view.addSubview(self.table)
+        self.displayNodeDidLoad()
+        self.observerId = RGChannelRepeatManager.shared.addObserver { [weak self] _ in
+            self?.table.reloadData()
+        }
+    }
+
+    override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        super.containerLayoutUpdated(layout, transition: transition)
+        self.table.frame = CGRect(origin: .zero, size: layout.size)
+        self.table.contentInset = UIEdgeInsets(top: self.navigationLayout(layout: layout).navigationFrame.maxY, left: 0.0, bottom: layout.insets(options: [.input]).bottom, right: 0.0)
+    }
+
+    private var task: RGChannelRepeatTaskState? {
+        return RGChannelRepeatManager.shared.task
+    }
+
+    // mycode 分区：0 概要 1 操作 2 重试记录 3 失败 4 跳过。
+    func numberOfSections(in tableView: UITableView) -> Int { return 5 }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        guard let task = self.task else { return section == 0 ? 1 : 0 }
+        switch section {
+        case 0: return 3
+        case 1: return 3
+        case 2: return task.retryRounds.count
+        case 3: return task.failedItems.count
+        default: return task.skippedItems.count
+        }
+    }
+
+    func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        let lang = rgLang(self.context)
+        switch section {
+        case 2: return self.task?.retryRounds.isEmpty == false ? "ChannelRepeat.RetryRounds".i18n(lang) : nil
+        case 3: return self.task?.failedItems.isEmpty == false ? "ChannelRepeat.FailedList".i18n(lang) : nil
+        case 4: return self.task?.skippedItems.isEmpty == false ? "ChannelRepeat.SkippedList".i18n(lang) : nil
+        default: return nil
+        }
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let lang = rgLang(self.context)
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        cell.backgroundColor = self.presentationData.theme.list.itemBlocksBackgroundColor
+        cell.textLabel?.textColor = self.presentationData.theme.list.itemPrimaryTextColor
+        cell.detailTextLabel?.textColor = self.presentationData.theme.list.itemSecondaryTextColor
+        cell.textLabel?.numberOfLines = 0
+        cell.detailTextLabel?.numberOfLines = 0
+        guard let task = self.task else {
+            cell.textLabel?.text = rgStatusText(.paused, lang: lang)
+            return cell
+        }
+        switch indexPath.section {
+        case 0:
+            cell.selectionStyle = .none
+            if indexPath.row == 0 {
+                cell.textLabel?.text = "ChannelRepeat.Summary".i18n(lang, args: task.sourceTitle, task.targetTitle)
+            } else if indexPath.row == 1 {
+                cell.textLabel?.text = rgStatusText(task.status, lang: lang)
+                cell.detailTextLabel?.text = rgProgressText(task, lang: lang)
+            } else {
+                let progress = task.total > 0 ? Float(task.processed) / Float(task.total) : 0.0
+                let bar = UIProgressView(progressViewStyle: .default)
+                bar.progress = progress
+                bar.frame = CGRect(x: 16.0, y: 18.0, width: max(0.0, tableView.bounds.width - 64.0), height: 4.0)
+                cell.contentView.addSubview(bar)
+                cell.textLabel?.text = " "
+            }
+        case 1:
+            let titles: [String]
+            if task.status == .running || task.status == .collecting {
+                titles = ["ChannelRepeat.Pause".i18n(lang), "ChannelRepeat.Cancel".i18n(lang), "ChannelRepeat.RetryFailed".i18n(lang, args: String(task.failedCount))]
+            } else {
+                titles = ["ChannelRepeat.Resume".i18n(lang), "ChannelRepeat.Cancel".i18n(lang), "ChannelRepeat.RetryFailed".i18n(lang, args: String(task.failedCount))]
+            }
+            cell.textLabel?.text = titles[indexPath.row]
+            cell.textLabel?.textAlignment = .center
+            cell.textLabel?.textColor = self.presentationData.theme.list.itemAccentColor
+            if indexPath.row == 2 && task.failedItems.isEmpty {
+                cell.textLabel?.alpha = 0.4
+            }
+        case 2:
+            let round = task.retryRounds[indexPath.row]
+            cell.selectionStyle = .none
+            cell.textLabel?.text = "ChannelRepeat.Round".i18n(lang, args: String(round.index), String(round.total), String(round.success), String(round.failed))
+        case 3, 4:
+            let item = indexPath.section == 3 ? task.failedItems[indexPath.row] : task.skippedItems[indexPath.row]
+            cell.textLabel?.text = "#\(item.sourceId) \(item.preview)"
+            cell.detailTextLabel?.text = rgReasonText(item.reason, lang: lang)
+            cell.accessoryType = .disclosureIndicator
+        default:
+            break
+        }
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard let task = self.task else { return }
+        if indexPath.section == 1 {
+            switch indexPath.row {
+            case 0:
+                if task.status == .running || task.status == .collecting {
+                    RGChannelRepeatManager.shared.pause()
+                } else {
+                    RGChannelRepeatManager.shared.resume()
+                }
+            case 1:
+                RGChannelRepeatManager.shared.cancel()
+            default:
+                RGChannelRepeatManager.shared.retryFailed()
+            }
+            return
+        }
+        if indexPath.section == 3 || indexPath.section == 4 {
+            let item = indexPath.section == 3 ? task.failedItems[indexPath.row] : task.skippedItems[indexPath.row]
+            self.openOriginal(sourcePeerId: task.sourcePeerId, sourceId: item.sourceId)
+        }
+    }
+
+    // mycode 失败/跳过明细点开直达原消息。
+    private func openOriginal(sourcePeerId: PeerId, sourceId: Int32) {
+        let context = self.context
+        let messageId = MessageId(peerId: sourcePeerId, namespace: Namespaces.Message.Cloud, id: sourceId)
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: sourcePeerId))
+            |> deliverOnMainQueue).start(next: { [weak self] peer in
+            guard let self, let peer, let navigation = self.navigationController as? NavigationController else { return }
+            context.sharedContext.navigateToChatController(NavigateToChatControllerParams(
+                navigationController: navigation,
+                context: context,
+                chatLocation: .peer(peer),
+                subject: .message(id: .id(messageId), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false),
+                keepStack: .always,
+                useExisting: false
+            ))
+        })
+    }
+}
+
+// MARK: - 横幅
+
+private final class RGChannelRepeatBannerView: UIView {
+    let titleLabel = UILabel()
+    let progressLabel = UILabel()
+    let closeButton = UIButton(type: .system)
+    var onTap: (() -> Void)?
+    var onClose: (() -> Void)?
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.layer.cornerRadius = 12.0
+        self.layer.shadowOpacity = 0.18
+        self.layer.shadowRadius = 8.0
+        self.layer.shadowOffset = CGSize(width: 0.0, height: 2.0)
+        self.titleLabel.font = Font.semibold(14.0)
+        self.progressLabel.font = Font.regular(12.0)
+        self.closeButton.setTitle("×", for: .normal)
+        self.closeButton.titleLabel?.font = Font.regular(20.0)
+        self.addSubview(self.titleLabel)
+        self.addSubview(self.progressLabel)
+        self.addSubview(self.closeButton)
+        self.titleLabel.translatesAutoresizingMaskIntoConstraints = false
+        self.progressLabel.translatesAutoresizingMaskIntoConstraints = false
+        self.closeButton.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            self.titleLabel.leadingAnchor.constraint(equalTo: self.leadingAnchor, constant: 14.0),
+            self.titleLabel.topAnchor.constraint(equalTo: self.topAnchor, constant: 8.0),
+            self.titleLabel.trailingAnchor.constraint(equalTo: self.closeButton.leadingAnchor, constant: -8.0),
+            self.progressLabel.leadingAnchor.constraint(equalTo: self.titleLabel.leadingAnchor),
+            self.progressLabel.topAnchor.constraint(equalTo: self.titleLabel.bottomAnchor, constant: 2.0),
+            self.progressLabel.trailingAnchor.constraint(equalTo: self.titleLabel.trailingAnchor),
+            self.progressLabel.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: -8.0),
+            self.closeButton.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -8.0),
+            self.closeButton.centerYAnchor.constraint(equalTo: self.centerYAnchor),
+            self.closeButton.widthAnchor.constraint(equalToConstant: 32.0),
+            self.closeButton.heightAnchor.constraint(equalToConstant: 32.0)
+        ])
+        let tap = UITapGestureRecognizer(target: self, action: #selector(self.tapped))
+        self.addGestureRecognizer(tap)
+        self.closeButton.addTarget(self, action: #selector(self.closed), for: .touchUpInside)
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    @objc private func tapped() { self.onTap?() }
+    @objc private func closed() { self.onClose?() }
+}
+
+private var rgChannelRepeatBanner: RGChannelRepeatBannerView?
+private var rgChannelRepeatBannerDismissedTaskId: String?
+
+// mycode 横幅常驻顶部，切出频道做别的操作也能看进度，点开详情。
+func rgChannelRepeatBannerUpdate(manager: RGChannelRepeatManager) {
+    DispatchQueue.main.async {
+        guard let task = manager.task else {
+            rgChannelRepeatBannerHide()
+            return
+        }
+        if rgChannelRepeatBannerDismissedTaskId == task.id && (task.status == .finished || task.status == .cancelled) {
+            rgChannelRepeatBannerHide()
+            return
+        }
+        guard let window = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .flatMap({ $0.windows })
+            .first(where: { $0.isKeyWindow }) else {
+            return
+        }
+        let banner: RGChannelRepeatBannerView
+        if let existing = rgChannelRepeatBanner, existing.superview === window {
+            banner = existing
+        } else {
+            rgChannelRepeatBanner?.removeFromSuperview()
+            banner = RGChannelRepeatBannerView()
+            banner.translatesAutoresizingMaskIntoConstraints = false
+            window.addSubview(banner)
+            NSLayoutConstraint.activate([
+                banner.leadingAnchor.constraint(equalTo: window.safeAreaLayoutGuide.leadingAnchor, constant: 12.0),
+                banner.trailingAnchor.constraint(equalTo: window.safeAreaLayoutGuide.trailingAnchor, constant: -12.0),
+                banner.topAnchor.constraint(equalTo: window.safeAreaLayoutGuide.topAnchor, constant: 6.0)
+            ])
+            rgChannelRepeatBanner = banner
+        }
+        window.bringSubviewToFront(banner)
+        // mycode 横幅配色跟随当前主题。
+        banner.backgroundColor = UIColor.secondarySystemBackground
+        banner.titleLabel.textColor = UIColor.label
+        banner.progressLabel.textColor = UIColor.secondaryLabel
+        banner.closeButton.tintColor = UIColor.secondaryLabel
+        banner.closeButton.isHidden = !(task.status == .finished || task.status == .cancelled)
+        let lang = manager.rgContext.map { rgLang($0) } ?? RGFallbackLocale
+        banner.titleLabel.text = "ChannelRepeat.Banner".i18n(lang, args: task.sourceTitle, task.targetTitle)
+        banner.progressLabel.text = rgStatusText(task.status, lang: lang) + " · " + rgProgressText(task, lang: lang)
+        banner.onTap = {
+            rgChannelRepeatBannerOpenDetail()
+        }
+        banner.onClose = {
+            rgChannelRepeatBannerDismissedTaskId = task.id
+            rgChannelRepeatBannerHide()
+        }
+    }
+}
+
+func rgChannelRepeatBannerHide() {
+    DispatchQueue.main.async {
+        rgChannelRepeatBanner?.removeFromSuperview()
+        rgChannelRepeatBanner = nil
+    }
+}
+
+// mycode 横幅点开详情：找顶层控制器推入或模态呈现。
+private func rgChannelRepeatBannerOpenDetail() {
+    guard let window = UIApplication.shared.connectedScenes
+        .compactMap({ $0 as? UIWindowScene })
+        .flatMap({ $0.windows })
+        .first(where: { $0.isKeyWindow }),
+        var top = window.rootViewController else {
+        return
+    }
+    while let presented = top.presentedViewController {
+        top = presented
+    }
+    // mycode 详情页需要 context，从管理器已绑定账号取不到时不打开。
+    guard let context = RGChannelRepeatManager.shared.rgContext else { return }
+    let detail = RGChannelRepeatDetailController(context: context)
+    if let navigation = top as? UINavigationController {
+        navigation.pushViewController(detail, animated: true)
+    } else if let navigation = top.navigationController {
+        navigation.pushViewController(detail, animated: true)
+    } else {
+        let navigation = UINavigationController(rootViewController: detail)
+        top.present(navigation, animated: true)
+    }
+}

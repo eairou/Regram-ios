@@ -16,6 +16,7 @@ import RGLocalGifts // MARK: Regram
 import RGSimpleSettings // MARK: Regram
 import RGCommonGroupMessagesUI // MARK: Regram
 import RGJoinedChatFolderPicker // MARK: Regram
+import RGChannelRepeatUI // MARK: Regram
 
 /// The header's taps (report I §6): the level badge's sheet, the name badge's Premium intro (an emoji status's with its
 /// pack) and a collectible status's gift. Ported from today's header actions, `displayPremiumIntro` and
@@ -53,6 +54,10 @@ final class ProfileHeaderTapHandler: ProfileActionHandler {
             if let peer = self.environment.data?.peer, peer.id.namespace == Namespaces.Peer.CloudUser, peer.id != self.environment.context.account.peerId,
                let page = rgCommonGroupMessagesController(context: self.environment.context, author: peer) {
                 self.environment.push(page)
+            }
+        case .rgChannelRepeat: // MARK: Regram
+            if let peer = self.environment.data?.peer {
+                self.environment.push(rgChannelRepeatSetupController(context: self.environment.context, sourcePeer: peer))
             }
         case .rgAddToFolder: // MARK: Regram
             if let chatPeer = self.environment.data?.peer {

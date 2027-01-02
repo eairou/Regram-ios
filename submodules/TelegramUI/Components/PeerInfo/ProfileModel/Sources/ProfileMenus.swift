@@ -156,6 +156,7 @@ public enum ProfileMenuItemKind: Equatable {
     case addToGroup
     case rgCommonGroupMessages // MARK: Regram
     case rgAddToFolder // MARK: Regram
+    case rgChannelRepeat // MARK: Regram
 }
 
 public struct ProfileMenuItem: Equatable {

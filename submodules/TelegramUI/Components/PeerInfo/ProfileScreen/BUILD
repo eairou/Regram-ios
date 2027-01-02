@@ -58,6 +58,7 @@ swift_library(
         "//Reza/RGProfileBadge:RGProfileBadge", # MARK: Regram
         "//Reza/RGLocalGifts", # MARK: Regram
         "//Reza/RGCommonGroupMessagesUI:RGCommonGroupMessagesUI", # MARK: Regram
+        "//Reza/RGChannelRepeatUI:RGChannelRepeatUI", # MARK: Regram
         "//Reza/RGJoinedChatFolderPicker:RGJoinedChatFolderPicker", # MARK: Regram
         "//Reza/RGFeatureSignals:RGFeatureSignals", # MARK: Regram
         "//Reza/RGSettingsUI:RGSettingsUI", # MARK: Regram

@@ -375,5 +375,13 @@ func profileMenuItemAppearance(_ item: ProfileMenuItem, strings: PresentationStr
             icon: contextIcon("Folder"),
             actsAfterDismissal: true
         )
+    case .rgChannelRepeat: // MARK: Regram
+        return ProfileMenuItemAppearance(
+            text: "ChannelRepeat.Title".i18n(strings.rgLanguageCode),
+            icon: { theme in
+                generateTintedImage(image: UIImage(systemName: "arrow.triangle.2.circlepath"), color: theme.contextMenu.primaryColor)
+            },
+            actsAfterDismissal: true
+        )
     }
 }

@@ -3966,6 +3966,8 @@ final class ProfileScreenComponent: Component {
                     // A channel's More menu (slice 6b).
                     if let menu = channel.menu {
                         var entries = profileGroupMoreMenu(menu)
+                        // MARK: Regram — one-tap repeat whole channel from its profile More menu.
+                        entries.insert(.item(ProfileMenuItem(kind: .rgChannelRepeat, isDestructive: false, action: .rgChannelRepeat, submenu: nil)), at: 0)
                         if rgCanAddToFolder { // MARK: Regram
                             entries.insert(.item(ProfileMenuItem(kind: .rgAddToFolder, isDestructive: false, action: .rgAddToFolder, submenu: nil)), at: 0)
                         }

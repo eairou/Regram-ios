@@ -1831,3 +1831,42 @@
 "ReportContent.Policy.Annoying" = "令人厭煩";
 "ReportContent.Policy.Disagree" = "不認同此內容";
 "ReportContent.Policy.DontWantToSee" = "不想看到此內容";
+
+/* ChannelRepeat */
+"ChannelRepeat.Title" = "一鍵無引用複讀";
+"ChannelRepeat.Source" = "源頻道：%1$@";
+"ChannelRepeat.Target" = "目標頻道";
+"ChannelRepeat.SelectTarget" = "選擇目標頻道";
+"ChannelRepeat.Delay" = "每條隨機等待（秒）";
+"ChannelRepeat.DelayMin" = "最少";
+"ChannelRepeat.DelayMax" = "最多";
+"ChannelRepeat.Start" = "開始複讀";
+"ChannelRepeat.Incremental" = "只補新訊息（上次已複讀到 #%1$@）";
+"ChannelRepeat.RestartAll" = "從頭複讀全部（會重複）";
+"ChannelRepeat.Note" = "逐條串行傳送，不下載媒體；被拒明確失敗。不支援的類型跳過。";
+"ChannelRepeat.ProtectedBlocked" = "源頻道受保護且未開啟允許儲存受保護內容，不能複讀。";
+"ChannelRepeat.Progress" = "已處理 %1$@/%2$@ · 成功 %3$@ · 失敗 %4$@ · 跳過 %5$@";
+"ChannelRepeat.Status.Collecting" = "正在拉取歷史…";
+"ChannelRepeat.Status.Running" = "正在複讀…";
+"ChannelRepeat.Status.Paused" = "已暫停";
+"ChannelRepeat.Status.Finished" = "已完成";
+"ChannelRepeat.Status.Cancelled" = "已取消";
+"ChannelRepeat.Status.CollectFailed" = "拉取歷史失敗，可繼續重試";
+"ChannelRepeat.Pause" = "暫停";
+"ChannelRepeat.Resume" = "繼續";
+"ChannelRepeat.Cancel" = "取消任務";
+"ChannelRepeat.RetryFailed" = "重試全部失敗（%1$@）";
+"ChannelRepeat.FailedList" = "失敗明細";
+"ChannelRepeat.SkippedList" = "跳過明細";
+"ChannelRepeat.RetryRounds" = "重試記錄";
+"ChannelRepeat.Round" = "第 %1$@ 輪：共 %2$@ · 成功 %3$@ · 失敗 %4$@";
+"ChannelRepeat.Reason.Unsupported" = "不支援的類型";
+"ChannelRepeat.Reason.WouldDownload" = "引用不可用，跳過以免下載";
+"ChannelRepeat.Reason.SendFailed" = "傳送被拒或失敗";
+"ChannelRepeat.Reason.EnqueueFailed" = "入隊失敗";
+"ChannelRepeat.Reason.Timeout" = "傳送逾時";
+"ChannelRepeat.Reason.SourceMissing" = "原訊息已不存在";
+"ChannelRepeat.OpenOriginal" = "開啟原訊息";
+"ChannelRepeat.Banner" = "複讀 %1$@ → %2$@";
+"ChannelRepeat.Summary" = "源：%1$@
+目標：%2$@";
