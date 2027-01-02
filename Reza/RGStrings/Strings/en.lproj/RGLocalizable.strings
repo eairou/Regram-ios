@@ -1856,7 +1856,7 @@ Matching is case-insensitive.";
 "ChannelRepeat.Start" = "Start";
 "ChannelRepeat.Incremental" = "Only new messages (last at #%1$@)";
 "ChannelRepeat.RestartAll" = "Repeat all from start (duplicates)";
-"ChannelRepeat.Note" = "Sent one by one. Media is never downloaded; rejections fail explicitly. Unsupported types are skipped.";
+"ChannelRepeat.Note" = "Sent one by one. Media is never downloaded; rejections fail explicitly. Unsupported types are skipped; service messages (renames etc.) are not counted.";
 "ChannelRepeat.ProtectedBlocked" = "Source is copy-protected and saving protected content is off.";
 "ChannelRepeat.Progress" = "Processed %1$@/%2$@ · OK %3$@ · Failed %4$@ · Skipped %5$@";
 "ChannelRepeat.Status.Collecting" = "Fetching history…";

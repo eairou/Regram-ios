@@ -92,6 +92,33 @@ private final class RGChannelRepeatSetupController: ViewController, UITableViewD
         self.table.backgroundColor = .clear
         self.displayNode.view.addSubview(self.table)
         self.displayNodeDidLoad()
+        self.preselectLastTarget()
+    }
+
+    // mycode 预选上次目标频道，增量开关直接带上次游标，退出重进也能接上次续复读。
+    private func preselectLastTarget() {
+        guard self.targetPeer == nil,
+              let lastTask = rgChannelRepeatLastTask(accountPeerId: self.context.account.peerId, sourcePeerId: self.sourcePeer.id) else {
+            return
+        }
+        let context = self.context
+        let targetPeerId = lastTask.targetPeerId
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: targetPeerId))
+            |> deliverOnMainQueue).start(next: { [weak self] peer in
+            guard let self, self.targetPeer == nil, let peer else { return }
+            self.targetPeer = peer
+            self.lastCursor = rgChannelRepeatLastCursor(accountPeerId: self.context.account.peerId, sourcePeerId: self.sourcePeer.id, targetPeerId: peer.id)
+            self.incremental = self.lastCursor != nil
+            self.table.reloadData()
+        })
+    }
+
+    // mycode 本源频道有任务（含已完成）时设置页留详情入口。
+    private var hasDetailForSource: Bool {
+        if let task = RGChannelRepeatManager.shared.task, task.sourcePeerId == self.sourcePeer.id {
+            return true
+        }
+        return rgChannelRepeatLastTask(accountPeerId: self.context.account.peerId, sourcePeerId: self.sourcePeer.id) != nil
     }
 
     // mycode 返回设置页时刷新，任务开始后进度入口行要出现。
@@ -106,7 +133,7 @@ private final class RGChannelRepeatSetupController: ViewController, UITableViewD
         self.table.contentInset = UIEdgeInsets(top: self.navigationLayout(layout: layout).navigationFrame.maxY, left: 0.0, bottom: layout.insets(options: [.input]).bottom, right: 0.0)
     }
 
-    func numberOfSections(in tableView: UITableView) -> Int { return RGChannelRepeatManager.shared.task == nil ? 3 : 4 }
+    func numberOfSections(in tableView: UITableView) -> Int { return self.hasDetailForSource ? 4 : 3 }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
@@ -222,6 +249,7 @@ private final class RGChannelRepeatSetupController: ViewController, UITableViewD
             }
             (self.navigationController as? NavigationController)?.pushViewController(selector)
         } else if indexPath.section == 3 {
+            RGChannelRepeatManager.shared.activateLastTaskForSource(context: self.context, sourcePeerId: self.sourcePeer.id)
             let detail = RGChannelRepeatDetailController(context: self.context)
             (self.navigationController as? NavigationController)?.pushViewController(detail)
         } else if indexPath.section == 2 {
@@ -361,6 +389,10 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
             if indexPath.row == 2 && task.failedItems.isEmpty {
                 cell.textLabel?.alpha = 0.4
             }
+            // mycode 已完成详情只留失败重试，继续/取消置灰，增量续复读回设置页开始。
+            if task.status == .finished && indexPath.row != 2 {
+                cell.textLabel?.alpha = 0.4
+            }
         case 2:
             let round = task.retryRounds[indexPath.row]
             cell.selectionStyle = .none
@@ -369,7 +401,14 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
             let item = indexPath.section == 3 ? task.failedItems[indexPath.row] : task.skippedItems[indexPath.row]
             cell.textLabel?.text = "#\(item.sourceId) \(item.preview)"
             cell.detailTextLabel?.text = rgReasonText(item.reason, lang: lang)
-            cell.accessoryType = .disclosureIndicator
+            // mycode 明细附可点击链接文字，点链接直达原消息，整行点也一样。
+            let linkButton = UIButton(type: .system)
+            linkButton.setTitle("ChannelRepeat.OpenOriginal".i18n(lang), for: .normal)
+            linkButton.titleLabel?.font = Font.regular(14.0)
+            linkButton.tag = indexPath.section * 100000 + indexPath.row
+            linkButton.addTarget(self, action: #selector(self.openOriginalLinkTapped(_:)), for: .touchUpInside)
+            linkButton.sizeToFit()
+            cell.accessoryView = linkButton
         default:
             break
         }
@@ -398,6 +437,16 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
             let item = indexPath.section == 3 ? task.failedItems[indexPath.row] : task.skippedItems[indexPath.row]
             self.openOriginal(sourcePeerId: task.sourcePeerId, sourceId: item.sourceId)
         }
+    }
+
+    // mycode 明细链接文字点击直达原消息。
+    @objc private func openOriginalLinkTapped(_ sender: UIButton) {
+        guard let task = self.task else { return }
+        let section = sender.tag / 100000
+        let row = sender.tag % 100000
+        let items = section == 3 ? task.failedItems : task.skippedItems
+        guard row >= 0 && row < items.count else { return }
+        self.openOriginal(sourcePeerId: task.sourcePeerId, sourceId: items[row].sourceId)
     }
 
     // mycode 失败/跳过明细点开直达原消息。
@@ -494,7 +543,7 @@ func rgChannelRepeatBannerUpdate(manager: RGChannelRepeatManager) {
             rgChannelRepeatBannerHide()
             return
         }
-        if rgChannelRepeatBannerDismissedTaskId == task.id && (task.status == .finished || task.status == .cancelled) {
+        if (rgChannelRepeatBannerDismissedTaskId == task.id || manager.bannerSuppressedTaskId == task.id) && (task.status == .finished || task.status == .cancelled) {
             rgChannelRepeatBannerHide()
             return
         }

@@ -108,10 +108,24 @@ public func rgChannelRepeatLastCursor(accountPeerId: PeerId, sourcePeerId: PeerI
     return tasks.max(by: { $0.updatedAt < $1.updatedAt })?.cursorId
 }
 
+// mycode 某源最近一次任务，设置页预选上次目标、进上次详情靠它。
+public func rgChannelRepeatLastTask(accountPeerId: PeerId, sourcePeerId: PeerId) -> RGChannelRepeatTaskState? {
+    return rgLoadChannelRepeatTasks()
+        .filter { $0.accountPeerId == accountPeerId && $0.sourcePeerId == sourcePeerId }
+        .max(by: { $0.updatedAt < $1.updatedAt })
+}
+
+// mycode 服务消息（建频道、改名、换头像、置顶通知等）不是真实消息，不计数、不进跳过明细。
+private func rgIsChannelRepeatServiceMessage(_ message: Message) -> Bool {
+    return message.media.contains(where: { $0 is TelegramMediaAction })
+}
+
 public final class RGChannelRepeatManager {
     public static let shared = RGChannelRepeatManager()
 
     public private(set) var task: RGChannelRepeatTaskState?
+    // mycode 重启恢复的已完成/已取消任务不弹横幅，详情仍可从资料页进。
+    var bannerSuppressedTaskId: String?
     private var context: AccountContext?
     // mycode 横幅打开详情需要当前账号 context。
     public var rgContext: AccountContext? { self.context }
@@ -143,22 +157,55 @@ public final class RGChannelRepeatManager {
         })
     }
 
-    // mycode 绑定当前账号并恢复未完成任务，横幅靠观察者刷新。
+    // mycode 绑定当前账号并恢复最近任务：未完成停暂停等继续，已完成保留详情可再进。
     public func configure(context: AccountContext) {
         self.context = context
         if self.task == nil {
-            let pending = rgLoadChannelRepeatTasks()
-                .filter { $0.accountPeerId == context.account.peerId && $0.status != .finished && $0.status != .cancelled }
+            let restored = rgLoadChannelRepeatTasks()
+                .filter { $0.accountPeerId == context.account.peerId }
                 .max(by: { $0.updatedAt < $1.updatedAt })
-            if var pending {
-                // mycode 杀进程恢复后先停在暂停，等用户点继续，不擅自发。
-                pending.status = .paused
-                pending.failedItems = rgNormalizeChannelRepeatRecords(pending.failedItems)
-                pending.skippedItems = rgNormalizeChannelRepeatRecords(pending.skippedItems)
-                self.task = pending
+            if var restored {
+                if restored.status != .finished && restored.status != .cancelled {
+                    // mycode 杀进程恢复后先停在暂停，等用户点继续，不擅自发。
+                    restored.status = .paused
+                } else {
+                    // mycode 已完成/已取消只恢复详情，不在重启后弹横幅。
+                    self.bannerSuppressedTaskId = restored.id
+                }
+                restored.failedItems = rgNormalizeChannelRepeatRecords(restored.failedItems)
+                restored.skippedItems = rgNormalizeChannelRepeatRecords(restored.skippedItems)
+                self.task = restored
                 self.persist()
             }
         }
+        self.notify()
+    }
+
+    // mycode 资料页进本源上次详情：当前任务不是本源且不在运行时，载入本源最近任务。
+    public func activateLastTaskForSource(context: AccountContext, sourcePeerId: PeerId) {
+        self.context = context
+        if let task = self.task, task.sourcePeerId == sourcePeerId {
+            return
+        }
+        if let task = self.task, task.status == .running || task.status == .collecting {
+            return
+        }
+        guard var lastTask = rgChannelRepeatLastTask(accountPeerId: context.account.peerId, sourcePeerId: sourcePeerId) else {
+            return
+        }
+        if lastTask.status != .finished && lastTask.status != .cancelled {
+            lastTask.status = .paused
+            self.bannerSuppressedTaskId = nil
+        } else {
+            self.bannerSuppressedTaskId = lastTask.id
+        }
+        lastTask.failedItems = rgNormalizeChannelRepeatRecords(lastTask.failedItems)
+        lastTask.skippedItems = rgNormalizeChannelRepeatRecords(lastTask.skippedItems)
+        self.collected = [:]
+        self.units = []
+        self.unitIndex = 0
+        self.task = lastTask
+        self.persist()
         self.notify()
     }
 
@@ -203,6 +250,7 @@ public final class RGChannelRepeatManager {
     // mycode 开始新任务，baseId 大于 0 表示增量只补它之后的新消息。
     public func start(context: AccountContext, sourcePeer: EnginePeer, sourceTitle: String, targetPeer: EnginePeer, targetTitle: String, delayMin: Double, delayMax: Double, baseId: Int32) {
         self.context = context
+        self.bannerSuppressedTaskId = nil
         self.stopWork()
         self.collected = [:]
         self.units = []
@@ -246,6 +294,7 @@ public final class RGChannelRepeatManager {
     public func resume() {
         guard let context = self.context, let task = self.task, task.status == .paused || task.status == .collectFailed || task.status == .cancelled else { return }
         _ = context
+        self.bannerSuppressedTaskId = nil
         self.retryMode = false
         if self.units.isEmpty {
             self.update { $0.status = .collecting }
@@ -296,7 +345,8 @@ public final class RGChannelRepeatManager {
             }
             let beforeCount = self.collected.count
             for message in result.messages where message.id.peerId == current.sourcePeerId && message.id.namespace == Namespaces.Message.Cloud {
-                if message.id.id <= current.snapshotTopId && message.id.id > current.baseId {
+                // mycode 服务消息不收集：不计总数、不算跳过，游标完成时推进到快照顶。
+                if message.id.id <= current.snapshotTopId && message.id.id > current.baseId && !rgIsChannelRepeatServiceMessage(message) {
                     self.collected[message.id.id] = message
                 }
             }
@@ -366,6 +416,13 @@ public final class RGChannelRepeatManager {
         if !message.text.isEmpty {
             return String(message.text.prefix(80))
         }
+        // mycode 跳过明细写清是什么类型，不只写笼统的 [消息]。
+        if message.media.contains(where: { $0 is TelegramMediaPoll }) { return "[投票]" }
+        if message.media.contains(where: { $0 is TelegramMediaGame }) { return "[游戏]" }
+        if message.media.contains(where: { $0 is TelegramMediaInvoice }) { return "[发票]" }
+        if message.media.contains(where: { $0 is TelegramMediaDice }) { return "[骰子]" }
+        if message.media.contains(where: { $0 is TelegramMediaStory }) { return "[故事]" }
+        if message.media.contains(where: { $0 is TelegramMediaAction }) { return "[服务消息]" }
         if message.media.contains(where: { $0 is TelegramMediaImage }) { return "[图片]" }
         if message.media.contains(where: { $0 is TelegramMediaFile }) { return "[文件]" }
         return "[消息]"
@@ -403,7 +460,11 @@ public final class RGChannelRepeatManager {
             return
         }
         guard self.unitIndex < self.units.count else {
-            self.update { $0.status = .finished }
+            // mycode 游标推进到快照顶，顶部的服务消息下次增量不再重复收集。
+            self.update { state in
+                state.status = .finished
+                state.cursorId = max(state.cursorId, state.snapshotTopId)
+            }
             return
         }
         let unit = self.units[self.unitIndex]
@@ -540,6 +601,7 @@ public final class RGChannelRepeatManager {
     // mycode 失败一键全部重试，每轮单独统计，还失败留清单可再重试。
     public func retryFailed() {
         guard let task = self.task, !task.failedItems.isEmpty, task.status != .running, task.status != .collecting else { return }
+        self.bannerSuppressedTaskId = nil
         self.retryMode = true
         self.retryQueue = rgNormalizeChannelRepeatRecords(task.failedItems)
         self.update { state in
@@ -571,7 +633,7 @@ public final class RGChannelRepeatManager {
                 return
             }
             self.searchState = state
-            for message in result.messages where message.id.peerId == current.sourcePeerId {
+            for message in result.messages where message.id.peerId == current.sourcePeerId && message.id.namespace == Namespaces.Message.Cloud && !rgIsChannelRepeatServiceMessage(message) {
                 self.collected[message.id.id] = message
             }
             let needed = Set(self.retryQueue.flatMap { $0.sourceIds ?? [$0.sourceId] })

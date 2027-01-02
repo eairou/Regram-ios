@@ -1843,7 +1843,7 @@
 "ChannelRepeat.Start" = "開始複讀";
 "ChannelRepeat.Incremental" = "只補新訊息（上次已複讀到 #%1$@）";
 "ChannelRepeat.RestartAll" = "從頭複讀全部（會重複）";
-"ChannelRepeat.Note" = "逐條串行傳送，不下載媒體；被拒明確失敗。不支援的類型跳過。";
+"ChannelRepeat.Note" = "逐條串行傳送，不下載媒體；被拒明確失敗。不支援的類型跳過，服務訊息（改名等）不計數。";
 "ChannelRepeat.ProtectedBlocked" = "源頻道受保護且未開啟允許儲存受保護內容，不能複讀。";
 "ChannelRepeat.Progress" = "已處理 %1$@/%2$@ · 成功 %3$@ · 失敗 %4$@ · 跳過 %5$@";
 "ChannelRepeat.Status.Collecting" = "正在拉取歷史…";

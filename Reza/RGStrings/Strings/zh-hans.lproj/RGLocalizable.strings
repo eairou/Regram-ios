@@ -1849,7 +1849,7 @@
 "ChannelRepeat.Start" = "开始复读";
 "ChannelRepeat.Incremental" = "只补新消息（上次已复读到 #%1$@）";
 "ChannelRepeat.RestartAll" = "从头复读全部（会重复）";
-"ChannelRepeat.Note" = "逐条串行发送，不下载媒体；被拒明确失败。不支持的类型跳过。";
+"ChannelRepeat.Note" = "逐条串行发送，不下载媒体；被拒明确失败。不支持的类型跳过，服务消息（改名等）不计数。";
 "ChannelRepeat.ProtectedBlocked" = "源频道受保护且未开启允许保存受保护内容，不能复读。";
 "ChannelRepeat.Progress" = "已处理 %1$@/%2$@ · 成功 %3$@ · 失败 %4$@ · 跳过 %5$@";
 "ChannelRepeat.Status.Collecting" = "正在拉取历史…";
