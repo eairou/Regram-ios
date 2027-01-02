@@ -8,6 +8,8 @@ package_group(
     name = "clients",
     packages = [
         # MARK: Regram — existing custom modules and retained Watch interop own storage access.
+        # mycode 一键复读新模块也要读存储，和其它 Reza 模块同列。
+        "//Reza/RGChannelRepeatUI",
         "//Reza/RGChatHistoryProcessing",
         "//Reza/RGCommonGroupMessagesUI",
         "//Reza/RGDebugUI",
