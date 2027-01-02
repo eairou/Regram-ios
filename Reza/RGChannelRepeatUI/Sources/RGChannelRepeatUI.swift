@@ -284,6 +284,9 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
     private var presentationData: PresentationData
     private let table = UITableView(frame: .zero, style: .insetGrouped)
     private var observerId: UUID?
+    // mycode 源频道链接前缀：公开频道 t.me/用户名，私密频道 t.me/c/内部id，拉到源 peer 后填。
+    private var sourceLinkBase: String?
+    private var sourceLinkPeerId: PeerId?
 
     init(context: AccountContext) {
         self.context = context
@@ -310,8 +313,35 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
         self.displayNode.view.addSubview(self.table)
         self.displayNodeDidLoad()
         self.observerId = RGChannelRepeatManager.shared.addObserver { [weak self] _ in
+            self?.refreshSourceLinkBase()
             self?.table.reloadData()
         }
+        self.refreshSourceLinkBase()
+    }
+
+    // mycode 拉源 peer 拼 t.me 链接前缀，和资料页话题链接同一拼法；基本群没有 t.me 消息链接，前缀留空只保留点行直达。
+    private func refreshSourceLinkBase() {
+        guard let task = self.task, self.sourceLinkPeerId != task.sourcePeerId else { return }
+        self.sourceLinkPeerId = task.sourcePeerId
+        self.sourceLinkBase = nil
+        let context = self.context
+        let sourcePeerId = task.sourcePeerId
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: sourcePeerId))
+            |> deliverOnMainQueue).start(next: { [weak self] peer in
+            guard let self, self.sourceLinkPeerId == sourcePeerId, let peer else { return }
+            if let addressName = peer.addressName {
+                self.sourceLinkBase = "https://t.me/\(addressName)"
+            } else if case .channel = peer {
+                self.sourceLinkBase = "https://t.me/c/\(sourcePeerId.id._internalGetInt64Value())"
+            }
+            self.table.reloadData()
+        })
+    }
+
+    // mycode 明细原消息 t.me 链接，公开 t.me/用户名/消息id，私密 t.me/c/内部id/消息id。
+    private func originalLink(sourceId: Int32) -> String? {
+        guard let sourceLinkBase = self.sourceLinkBase else { return nil }
+        return "\(sourceLinkBase)/\(sourceId)"
     }
 
     override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
@@ -400,7 +430,15 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
         case 3, 4:
             let item = indexPath.section == 3 ? task.failedItems[indexPath.row] : task.skippedItems[indexPath.row]
             cell.textLabel?.text = "#\(item.sourceId) \(item.preview)"
-            cell.detailTextLabel?.text = rgReasonText(item.reason, lang: lang)
+            // mycode 明细附原消息 t.me 链接文字，链接段用强调色，点行直达原消息，长按复制链接。
+            let reasonText = rgReasonText(item.reason, lang: lang)
+            if let link = self.originalLink(sourceId: item.sourceId) {
+                let detailText = NSMutableAttributedString(string: reasonText + "\n", attributes: [.foregroundColor: self.presentationData.theme.list.itemSecondaryTextColor])
+                detailText.append(NSAttributedString(string: link, attributes: [.foregroundColor: self.presentationData.theme.list.itemAccentColor]))
+                cell.detailTextLabel?.attributedText = detailText
+            } else {
+                cell.detailTextLabel?.text = reasonText
+            }
             // mycode 明细附可点击链接文字，点链接直达原消息，整行点也一样。
             let linkButton = UIButton(type: .system)
             linkButton.setTitle("ChannelRepeat.OpenOriginal".i18n(lang), for: .normal)
@@ -437,6 +475,21 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
             let item = indexPath.section == 3 ? task.failedItems[indexPath.row] : task.skippedItems[indexPath.row]
             self.openOriginal(sourcePeerId: task.sourcePeerId, sourceId: item.sourceId)
         }
+    }
+
+    // mycode 明细长按复制原消息 t.me 链接。
+    func tableView(_ tableView: UITableView, contextMenuConfigurationForRowAt indexPath: IndexPath, point: CGPoint) -> UIContextMenuConfiguration? {
+        guard indexPath.section == 3 || indexPath.section == 4, let task = self.task else { return nil }
+        let items = indexPath.section == 3 ? task.failedItems : task.skippedItems
+        guard indexPath.row >= 0 && indexPath.row < items.count,
+              let link = self.originalLink(sourceId: items[indexPath.row].sourceId) else { return nil }
+        let lang = rgLang(self.context)
+        return UIContextMenuConfiguration(identifier: nil, previewProvider: nil, actionProvider: { _ in
+            return UIMenu(children: [UIAction(title: "ChannelRepeat.CopyLink".i18n(lang), image: UIImage(systemName: "link"), handler: { _ in
+                UIPasteboard.general.string = link
+                UINotificationFeedbackGenerator().notificationOccurred(.success)
+            })])
+        })
     }
 
     // mycode 明细链接文字点击直达原消息。

@@ -1873,6 +1873,7 @@
 "ChannelRepeat.Reason.Timeout" = "发送超时";
 "ChannelRepeat.Reason.SourceMissing" = "原消息已不存在";
 "ChannelRepeat.OpenOriginal" = "打开原消息";
+"ChannelRepeat.CopyLink" = "复制链接";
 "ChannelRepeat.OpenDetail" = "查看复读进度";
 "ChannelRepeat.Banner" = "复读 %1$@ → %2$@";
 "ChannelRepeat.Summary" = "源：%1$@
