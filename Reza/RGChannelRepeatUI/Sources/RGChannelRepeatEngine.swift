@@ -26,6 +26,8 @@ public struct RGChannelRepeatItemRecord: Codable, Equatable {
     public var timestamp: Int32
     public var groupingKey: Int64?
     public var attempts: Int
+    // mycode 整组成员 id，重试时核对整组到齐，残缺相册不发；旧记录没有此字段解码为 nil。
+    public var sourceIds: [Int32]?
 }
 
 // mycode 每轮失败重试单独统计。
@@ -78,6 +80,24 @@ private func rgSaveChannelRepeatTasks(_ tasks: [RGChannelRepeatTaskState]) {
     if let data = try? JSONEncoder().encode(tasks) {
         UserDefaults.standard.set(data, forKey: rgChannelRepeatDefaultsKey)
     }
+}
+
+// mycode 旧记录按媒体成员存的失败/跳过合并成一条消息单元，计数口径统一按消息。
+private func rgNormalizeChannelRepeatRecords(_ records: [RGChannelRepeatItemRecord]) -> [RGChannelRepeatItemRecord] {
+    var result: [RGChannelRepeatItemRecord] = []
+    var seenKeys: Set<Int64> = []
+    var seenIds: Set<Int32> = []
+    for record in records {
+        if let key = record.groupingKey {
+            if seenKeys.contains(key) { continue }
+            seenKeys.insert(key)
+        } else {
+            if seenIds.contains(record.sourceId) { continue }
+            seenIds.insert(record.sourceId)
+        }
+        result.append(record)
+    }
+    return result
 }
 
 // mycode 某源到某目标上次完成游标，增量补新靠它。
@@ -133,6 +153,8 @@ public final class RGChannelRepeatManager {
             if var pending {
                 // mycode 杀进程恢复后先停在暂停，等用户点继续，不擅自发。
                 pending.status = .paused
+                pending.failedItems = rgNormalizeChannelRepeatRecords(pending.failedItems)
+                pending.skippedItems = rgNormalizeChannelRepeatRecords(pending.skippedItems)
                 self.task = pending
                 self.persist()
             }
@@ -270,7 +292,6 @@ public final class RGChannelRepeatManager {
             self.searchState = state
             if current.snapshotTopId == 0 {
                 current.snapshotTopId = result.messages.map { $0.id.id }.max() ?? 0
-                current.total = max(0, Int(result.totalCount))
                 self.task = current
             }
             let beforeCount = self.collected.count
@@ -278,6 +299,11 @@ public final class RGChannelRepeatManager {
                 if message.id.id <= current.snapshotTopId && message.id.id > current.baseId {
                     self.collected[message.id.id] = message
                 }
+            }
+            // mycode 计数按消息单元计，相册整组算一条，收集期总数先按已拉到的单元数。
+            if var updated = self.task {
+                updated.total = self.groupUnits(self.collected.values.sorted(by: { $0.id.id < $1.id.id })).count
+                self.task = updated
             }
             self.persist()
             self.notify()
@@ -292,30 +318,48 @@ public final class RGChannelRepeatManager {
     private func finishCollecting() {
         guard let task = self.task else { return }
         let sorted = self.collected.values.sorted(by: { $0.id.id < $1.id.id })
-        // mycode 总数以实际拉到为准，服务器估算数只作收集期参考。
-        let remaining = sorted.filter { $0.id.id > task.cursorId }
-        self.units = self.groupUnits(remaining)
+        // mycode 总数以实际拉到为准且按消息单元计，相册整组算一条，不按媒体数。
+        let allUnits = self.groupUnits(sorted)
+        self.units = allUnits.filter { unit in (unit.map { $0.id.id }.max() ?? 0) > task.cursorId }
         self.unitIndex = 0
-        let alreadyProcessed = sorted.count - remaining.count
+        let alreadyProcessed = allUnits.count - self.units.count
         self.update {
-            $0.total = sorted.count
-            $0.processed = max($0.processed, alreadyProcessed)
+            $0.total = allUnits.count
+            $0.processed = alreadyProcessed
+            $0.failedItems = rgNormalizeChannelRepeatRecords($0.failedItems)
+            $0.skippedItems = rgNormalizeChannelRepeatRecords($0.skippedItems)
+            // mycode 旧 success 按媒体计，用已处理减失败跳过反推消息口径。
+            $0.success = max(0, alreadyProcessed - $0.failedItems.count - $0.skippedItems.count)
             $0.status = .running
         }
         self.processNextUnit()
     }
 
-    // mycode 相册整组：相邻同 groupingKey 合成一个单元。
+    // mycode 相册整组：同 groupingKey 全部成员合成一个单元，跨页/不相邻也不拆，组内按 id 保序。
     private func groupUnits(_ messages: [Message]) -> [[Message]] {
         var units: [[Message]] = []
+        var indexByKey: [Int64: Int] = [:]
         for message in messages {
-            if let key = message.groupingKey, let last = units.last, last.first?.groupingKey == key {
-                units[units.count - 1].append(message)
+            if let key = message.groupingKey, let index = indexByKey[key] {
+                units[index].append(message)
             } else {
+                if let key = message.groupingKey {
+                    indexByKey[key] = units.count
+                }
                 units.append([message])
             }
         }
-        return units
+        return units.map { $0.sorted(by: { $0.id.id < $1.id.id }) }
+    }
+
+    // mycode 单元明细只记一条：代表消息取带说明文字的，没有取第一条，直达链接开整组。
+    private func unitRecord(_ unit: [Message], reason: String, attempts: Int) -> RGChannelRepeatItemRecord {
+        let representative = unit.first(where: { !$0.text.isEmpty }) ?? unit[0]
+        var preview = self.preview(of: representative)
+        if unit.count > 1 && representative.text.isEmpty {
+            preview = "[相册]"
+        }
+        return RGChannelRepeatItemRecord(sourceId: representative.id.id, reason: reason, preview: preview, timestamp: representative.timestamp, groupingKey: representative.groupingKey, attempts: attempts, sourceIds: unit.map { $0.id.id })
     }
 
     private func preview(of message: Message) -> String {
@@ -370,7 +414,8 @@ public final class RGChannelRepeatManager {
     private func sendUnit(_ unit: [Message], isRetry: Bool) {
         guard let context = self.context, let task = self.task else { return }
         // mycode 不支持类型或会下载的整组跳过并记明细。
-        let unsupported = unit.contains { rgRepeatCopyItems([$0]) == nil }
+        // mycode 单条多媒体原核心只取第一个，整组跳过不丢媒体、不拆排版。
+        let unsupported = unit.contains { rgRepeatCopyItems([$0]) == nil || $0.media.filter { !($0 is TelegramMediaWebpage) }.count > 1 }
         let downloadRisk = unit.contains { self.wouldDownload($0) }
         if unsupported || downloadRisk {
             let reason = downloadRisk ? "wouldDownload" : "unsupported"
@@ -378,10 +423,8 @@ public final class RGChannelRepeatManager {
                 self.finishRetryUnit(unit, success: false, reason: reason)
             } else {
                 self.update { state in
-                    for message in unit {
-                        state.skippedItems.append(RGChannelRepeatItemRecord(sourceId: message.id.id, reason: reason, preview: self.preview(of: message), timestamp: message.timestamp, groupingKey: message.groupingKey, attempts: 0))
-                    }
-                    state.processed += unit.count
+                    state.skippedItems.append(self.unitRecord(unit, reason: reason, attempts: 0))
+                    state.processed += 1
                     state.cursorId = max(state.cursorId, unit.map { $0.id.id }.max() ?? state.cursorId)
                 }
                 self.scheduleNext()
@@ -394,10 +437,8 @@ public final class RGChannelRepeatManager {
                 self.finishRetryUnit(unit, success: false, reason: "unsupported")
             } else {
                 self.update { state in
-                    for message in unit {
-                        state.skippedItems.append(RGChannelRepeatItemRecord(sourceId: message.id.id, reason: "unsupported", preview: self.preview(of: message), timestamp: message.timestamp, groupingKey: message.groupingKey, attempts: 0))
-                    }
-                    state.processed += unit.count
+                    state.skippedItems.append(self.unitRecord(unit, reason: "unsupported", attempts: 0))
+                    state.processed += 1
                     state.cursorId = max(state.cursorId, unit.map { $0.id.id }.max() ?? state.cursorId)
                 }
             }
@@ -470,13 +511,11 @@ public final class RGChannelRepeatManager {
             return
         }
         self.update { state in
-            state.processed += unit.count
+            state.processed += 1
             if success {
-                state.success += unit.count
+                state.success += 1
             } else {
-                for message in unit {
-                    state.failedItems.append(RGChannelRepeatItemRecord(sourceId: message.id.id, reason: reason, preview: self.preview(of: message), timestamp: message.timestamp, groupingKey: message.groupingKey, attempts: 1))
-                }
+                state.failedItems.append(self.unitRecord(unit, reason: reason, attempts: 1))
             }
             state.cursorId = max(state.cursorId, unit.map { $0.id.id }.max() ?? state.cursorId)
         }
@@ -502,8 +541,10 @@ public final class RGChannelRepeatManager {
     public func retryFailed() {
         guard let task = self.task, !task.failedItems.isEmpty, task.status != .running, task.status != .collecting else { return }
         self.retryMode = true
-        self.retryQueue = task.failedItems
+        self.retryQueue = rgNormalizeChannelRepeatRecords(task.failedItems)
         self.update { state in
+            state.failedItems = rgNormalizeChannelRepeatRecords(state.failedItems)
+            state.skippedItems = rgNormalizeChannelRepeatRecords(state.skippedItems)
             state.status = .running
             state.retryRounds.append(RGChannelRepeatRetryRound(index: state.retryRounds.count + 1, total: self.retryQueue.count, success: 0, failed: 0))
         }
@@ -533,8 +574,10 @@ public final class RGChannelRepeatManager {
             for message in result.messages where message.id.peerId == current.sourcePeerId {
                 self.collected[message.id.id] = message
             }
-            let needed = Set(self.retryQueue.map { $0.sourceId })
-            if needed.isSubset(of: Set(self.collected.keys)) || result.completed {
+            let needed = Set(self.retryQueue.flatMap { $0.sourceIds ?? [$0.sourceId] })
+            // mycode 相册重试要整组成员，代表 id 到齐不等于整组到齐，有相册就拉完再重试。
+            let hasAlbum = self.retryQueue.contains(where: { $0.groupingKey != nil })
+            if (!hasAlbum && needed.isSubset(of: Set(self.collected.keys))) || result.completed {
                 self.update { $0.status = .running }
                 self.processNextRetry()
             } else {
@@ -558,8 +601,14 @@ public final class RGChannelRepeatManager {
             records.append(contentsOf: sameGroup)
             self.retryQueue.removeAll(where: { $0.groupingKey == key })
         }
-        let unit = records.compactMap { self.collected[$0.sourceId] }.sorted(by: { $0.id.id < $1.id.id })
-        if unit.count != records.count {
+        let unit: [Message]
+        if let key = first.groupingKey {
+            unit = self.collected.values.filter { $0.groupingKey == key }.sorted(by: { $0.id.id < $1.id.id })
+        } else {
+            unit = records.compactMap { self.collected[$0.sourceId] }.sorted(by: { $0.id.id < $1.id.id })
+        }
+        let expectedIds = Set(records.flatMap { $0.sourceIds ?? [$0.sourceId] })
+        if unit.isEmpty || !expectedIds.isSubset(of: Set(unit.map { $0.id.id })) || (first.groupingKey == nil && unit.count != records.count) {
             // mycode 原消息已删或拉不到，记失败保留清单。
             self.finishRetryRecords(records, success: false, reason: "sourceMissing")
             self.scheduleNext()
@@ -570,20 +619,22 @@ public final class RGChannelRepeatManager {
 
     private func finishRetryUnit(_ unit: [Message], success: Bool, reason: String) {
         let ids = Set(unit.map { $0.id.id })
+        let key = unit.first?.groupingKey
         guard let task = self.task else { return }
-        let records = task.failedItems.filter { ids.contains($0.sourceId) }
+        let records = task.failedItems.filter { ids.contains($0.sourceId) || (key != nil && $0.groupingKey == key) }
         self.finishRetryRecords(records, success: success, reason: reason)
         self.scheduleNext()
     }
 
     private func finishRetryRecords(_ records: [RGChannelRepeatItemRecord], success: Bool, reason: String) {
         let ids = Set(records.map { $0.sourceId })
+        let keys = Set(records.compactMap { $0.groupingKey })
         self.update { state in
             if success {
-                state.failedItems.removeAll(where: { ids.contains($0.sourceId) })
-                state.success += records.count
+                state.failedItems.removeAll(where: { ids.contains($0.sourceId) || ($0.groupingKey.map { keys.contains($0) } ?? false) })
+                state.success += 1
             } else {
-                for index in state.failedItems.indices where ids.contains(state.failedItems[index].sourceId) {
+                for index in state.failedItems.indices where ids.contains(state.failedItems[index].sourceId) || (state.failedItems[index].groupingKey.map { keys.contains($0) } ?? false) {
                     state.failedItems[index].attempts += 1
                     state.failedItems[index].reason = reason
                 }
@@ -591,9 +642,9 @@ public final class RGChannelRepeatManager {
             if !state.retryRounds.isEmpty {
                 let last = state.retryRounds.count - 1
                 if success {
-                    state.retryRounds[last].success += records.count
+                    state.retryRounds[last].success += 1
                 } else {
-                    state.retryRounds[last].failed += records.count
+                    state.retryRounds[last].failed += 1
                 }
             }
         }
