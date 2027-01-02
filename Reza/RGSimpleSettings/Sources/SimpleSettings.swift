@@ -1321,7 +1321,8 @@ public class RGSimpleSettings {
         if keys.contains(where: { $0.hasPrefix("font") }) { center.post(name: RGFontConfiguration.settingsChanged, object: nil) }
         if touches("bottomBarLayout", "showTabNames", "hideTabBar", "tabBarWidthPercent", "native.showContactsTab", "native.showCallsTab") { center.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
         if touches("hideStories") { center.post(name: Self.hideStoriesDidChangeNotification, object: nil) }
-        if touches("hideChatListSeparators", "compactChatList", "chatListLines", "disableChatSwipeOptions", "disableDeleteChatSwipeOption", Keys.chatListLongPressEnabled.rawValue) // mycode 备份恢复后刷新聊天列表行 { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
+        // mycode 备份恢复后刷新聊天列表行
+        if touches("hideChatListSeparators", "compactChatList", "chatListLines", "disableChatSwipeOptions", "disableDeleteChatSwipeOption", Keys.chatListLongPressEnabled.rawValue) { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
