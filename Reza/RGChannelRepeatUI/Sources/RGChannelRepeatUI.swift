@@ -28,13 +28,43 @@ private func rgStatusText(_ status: RGChannelRepeatStatus, lang: String) -> Stri
     }
 }
 
+// mycode 状态原因提示：限流自动暂停、慢速模式、断网、长等待等，横幅和详情状态行共用。
+private func rgStatusNoteText(_ task: RGChannelRepeatTaskState, lang: String) -> String? {
+    guard let note = task.statusNote else { return nil }
+    if note.hasPrefix("slowmodeWait") {
+        let seconds = note.split(separator: ":").last.map(String.init) ?? ""
+        return seconds.isEmpty ? "ChannelRepeat.Note.SlowmodeWait".i18n(lang, args: "?") : "ChannelRepeat.Note.SlowmodeWait".i18n(lang, args: seconds)
+    }
+    switch note {
+    case "peerFlood": return "ChannelRepeat.Note.PeerFlood".i18n(lang)
+    case "sendingTooFast": return "ChannelRepeat.Note.SendingTooFast".i18n(lang)
+    case "networkWaiting": return "ChannelRepeat.Note.NetworkWaiting".i18n(lang)
+    case "networkConnecting": return "ChannelRepeat.Note.NetworkConnecting".i18n(lang)
+    case "longWait": return "ChannelRepeat.Note.LongWait".i18n(lang)
+    case "collectFailed": return "ChannelRepeat.Note.CollectFailed".i18n(lang)
+    default: return nil
+    }
+}
+
 private func rgReasonText(_ reason: String, lang: String) -> String {
+    if reason.hasPrefix("slowmodeWait") {
+        let seconds = reason.split(separator: ":").last.map(String.init) ?? ""
+        return seconds.isEmpty ? "ChannelRepeat.Reason.SlowmodeWait".i18n(lang, args: "?") : "ChannelRepeat.Reason.SlowmodeWait".i18n(lang, args: seconds)
+    }
+    if reason.hasPrefix("server:") {
+        return "ChannelRepeat.Reason.ServerCode".i18n(lang, args: String(reason.dropFirst("server:".count)))
+    }
     switch reason {
     case "unsupported": return "ChannelRepeat.Reason.Unsupported".i18n(lang)
     case "wouldDownload": return "ChannelRepeat.Reason.WouldDownload".i18n(lang)
     case "enqueueFailed": return "ChannelRepeat.Reason.EnqueueFailed".i18n(lang)
     case "timeout": return "ChannelRepeat.Reason.Timeout".i18n(lang)
     case "sourceMissing": return "ChannelRepeat.Reason.SourceMissing".i18n(lang)
+    case "peerFlood": return "ChannelRepeat.Reason.PeerFlood".i18n(lang)
+    case "sendingTooFast": return "ChannelRepeat.Reason.SendingTooFast".i18n(lang)
+    case "protectedRejected": return "ChannelRepeat.Reason.ProtectedRejected".i18n(lang)
+    case "referenceExpired": return "ChannelRepeat.Reason.ReferenceExpired".i18n(lang)
+    case "noPermission": return "ChannelRepeat.Reason.NoPermission".i18n(lang)
     default: return "ChannelRepeat.Reason.SendFailed".i18n(lang)
     }
 }
@@ -397,7 +427,12 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
                 cell.textLabel?.text = "ChannelRepeat.Summary".i18n(lang, args: task.sourceTitle, task.targetTitle)
             } else if indexPath.row == 1 {
                 cell.textLabel?.text = rgStatusText(task.status, lang: lang)
-                cell.detailTextLabel?.text = rgProgressText(task, lang: lang)
+                // mycode 详情状态行附原因提示，限流/断网/长等待一眼能看到。
+                if let noteText = rgStatusNoteText(task, lang: lang) {
+                    cell.detailTextLabel?.text = noteText + "\n" + rgProgressText(task, lang: lang)
+                } else {
+                    cell.detailTextLabel?.text = rgProgressText(task, lang: lang)
+                }
             } else {
                 let progress = task.total > 0 ? Float(task.processed) / Float(task.total) : 0.0
                 let bar = UIProgressView(progressViewStyle: .default)
@@ -628,7 +663,12 @@ func rgChannelRepeatBannerUpdate(manager: RGChannelRepeatManager) {
         banner.closeButton.isHidden = !(task.status == .finished || task.status == .cancelled)
         let lang = manager.rgContext.map { rgLang($0) } ?? RGFallbackLocale
         banner.titleLabel.text = "ChannelRepeat.Banner".i18n(lang, args: task.sourceTitle, task.targetTitle)
-        banner.progressLabel.text = rgStatusText(task.status, lang: lang) + " · " + rgProgressText(task, lang: lang)
+        // mycode 横幅进度行附原因提示，不进详情也知道为什么停/慢。
+        if let noteText = rgStatusNoteText(task, lang: lang) {
+            banner.progressLabel.text = rgStatusText(task.status, lang: lang) + " · " + noteText
+        } else {
+            banner.progressLabel.text = rgStatusText(task.status, lang: lang) + " · " + rgProgressText(task, lang: lang)
+        }
         banner.onTap = {
             rgChannelRepeatBannerOpenDetail()
         }

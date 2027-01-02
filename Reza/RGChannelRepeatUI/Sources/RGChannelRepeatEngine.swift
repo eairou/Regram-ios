@@ -62,6 +62,8 @@ public struct RGChannelRepeatTaskState: Codable, Equatable {
     public var lastSourceMessageId: Int32?
     // mycode 收尾链接已为哪个快照顶发送过，同一轮只发一次，重启恢复和失败重试完成都不重发。
     public var trailingLinkSentSnapshotTopId: Int32?
+    // mycode 当前状态原因提示码，如 peerFlood/sendingTooFast/slowmodeWait:60/networkWaiting/longWait；旧记录解码为 nil。
+    public var statusNote: String?
     public var createdAt: Double
     public var updatedAt: Double
 
@@ -139,6 +141,13 @@ public final class RGChannelRepeatManager {
     private var searchState: SearchMessagesState?
     private var collectDisposable: Disposable?
     private var pollDisposable: Disposable?
+    // mycode 发送失败错误码订阅、连接状态订阅，限流/断网原因提示靠它们。
+    private var failureDisposable: Disposable?
+    private var connectionDisposable: Disposable?
+    private var lastSendErrorReason: String?
+    private var autoPauseNote: String?
+    private var unitInFlight = false
+    private var connectionOnline = true
     private var delayWorkItem: DispatchWorkItem?
     private var autoPausedByBackground = false
     private var retryMode = false
@@ -283,11 +292,13 @@ public final class RGChannelRepeatManager {
             retryRounds: [],
             lastSourceMessageId: nil,
             trailingLinkSentSnapshotTopId: nil,
+            statusNote: nil,
             createdAt: now,
             updatedAt: now
         )
         self.persist()
         self.notify()
+        self.subscribeHints()
         self.collectNextPage()
     }
 
@@ -301,6 +312,15 @@ public final class RGChannelRepeatManager {
         guard let context = self.context, let task = self.task, task.status == .paused || task.status == .collectFailed || task.status == .cancelled else { return }
         _ = context
         self.bannerSuppressedTaskId = nil
+        self.autoPauseNote = nil
+        self.update { $0.statusNote = nil }
+        self.subscribeHints()
+        // mycode 限流自动暂停发生在失败重试轮时，继续要接重试队列，不能切回普通队列重发。
+        if self.retryMode && !self.retryQueue.isEmpty {
+            self.update { $0.status = .running }
+            self.processNextRetry()
+            return
+        }
         self.retryMode = false
         if self.units.isEmpty {
             self.update { $0.status = .collecting }
@@ -324,12 +344,82 @@ public final class RGChannelRepeatManager {
     }
 
     private func stopWork() {
+        self.failureDisposable?.dispose()
+        self.failureDisposable = nil
+        self.connectionDisposable?.dispose()
+        self.connectionDisposable = nil
+        self.unitInFlight = false
         self.collectDisposable?.dispose()
         self.collectDisposable = nil
         self.pollDisposable?.dispose()
         self.pollDisposable = nil
         self.delayWorkItem?.cancel()
         self.delayWorkItem = nil
+    }
+
+    // mycode 服务器错误码映射成明细原因；限流类同时记自动暂停，避免整批继续撞永久失败。
+    private func mapSendError(_ code: String) -> (reason: String, autoPauseNote: String?) {
+        if code.hasPrefix("PEER_FLOOD") {
+            return ("peerFlood", "peerFlood")
+        }
+        if code.hasPrefix("SENDING_TOO_FAST") {
+            return ("sendingTooFast", "sendingTooFast")
+        }
+        if code.hasPrefix("SLOWMODE_WAIT") {
+            let seconds = code.split(separator: "_").last.map(String.init) ?? ""
+            let note = seconds.isEmpty ? "slowmodeWait" : "slowmodeWait:\(seconds)"
+            return (note, note)
+        }
+        if code == "CHAT_FORWARDS_RESTRICTED" {
+            return ("protectedRejected", nil)
+        }
+        if code.hasPrefix("FILE_REFERENCE_") || code.hasPrefix("FILEREF_INVALID") || code == "MEDIA_INVALID" || code == "PHOTO_INVALID" || code == "DOCUMENT_INVALID" {
+            return ("referenceExpired", nil)
+        }
+        if code.hasPrefix("CHAT_WRITE_FORBIDDEN") || code.hasPrefix("USER_BANNED_IN_CHANNEL") || (code.hasPrefix("CHAT_SEND_") && code.hasSuffix("_FORBIDDEN")) || code == "VOICE_MESSAGES_FORBIDDEN" {
+            return ("noPermission", nil)
+        }
+        if code == "internal" {
+            return ("sendFailed", nil)
+        }
+        // mycode 未知错误码原样带上，明细里能看到服务器到底报什么。
+        return ("server:\(code)", nil)
+    }
+
+    // mycode 订阅目标频道发送失败错误码和连接状态，横幅/详情状态行据此显示原因。
+    // mycode FLOOD_WAIT 在网络层自动等待重试、不报失败事件，长等待时用 longWait 提示可能在限流等待。
+    private func subscribeHints() {
+        guard let context = self.context, let task = self.task else { return }
+        self.failureDisposable?.dispose()
+        self.connectionDisposable?.dispose()
+        let targetPeerId = task.targetPeerId
+        self.failureDisposable = (context.account.pendingMessageManager.failedMessageErrorEvents(peerId: targetPeerId, isScheduled: false)
+            |> deliverOnMainQueue).start(next: { [weak self] code in
+            guard let self, self.unitInFlight, let current = self.task, current.status == .running else { return }
+            let mapped = self.mapSendError(code)
+            self.lastSendErrorReason = mapped.reason
+            if let note = mapped.autoPauseNote {
+                self.autoPauseNote = note
+                self.update { $0.statusNote = note }
+            }
+        })
+        self.connectionDisposable = (context.account.network.connectionStatus
+            |> deliverOnMainQueue).start(next: { [weak self] status in
+            guard let self, let current = self.task, current.status == .running || current.status == .collecting else { return }
+            switch status {
+            case .online:
+                self.connectionOnline = true
+                if current.statusNote == "networkWaiting" || current.statusNote == "networkConnecting" {
+                    self.update { $0.statusNote = nil }
+                }
+            case .waitingForNetwork:
+                self.connectionOnline = false
+                self.update { $0.statusNote = "networkWaiting" }
+            case .connecting, .updating:
+                self.connectionOnline = false
+                self.update { $0.statusNote = "networkConnecting" }
+            }
+        })
     }
 
     // mycode 分页拉全部历史，频道空搜索走 getHistory，状态累积消息。
@@ -341,7 +431,10 @@ public final class RGChannelRepeatManager {
         self.collectDisposable = signal.start(next: { [weak self] result, state in
             guard let self, var current = self.task, current.status == .collecting else { return }
             if result.rgRequestFailed {
-                self.update { $0.status = .collectFailed }
+                self.update { state in
+                    state.status = .collectFailed
+                    state.statusNote = "collectFailed"
+                }
                 return
             }
             self.searchState = state
@@ -471,6 +564,7 @@ public final class RGChannelRepeatManager {
             // mycode 游标推进到快照顶，顶部的服务消息下次增量不再重复收集。
             self.update { state in
                 state.status = .finished
+                state.statusNote = nil
                 state.cursorId = max(state.cursorId, state.snapshotTopId)
             }
             // mycode 本轮全部处理完后，在目标频道最后一条复读消息后面再发一条原消息链接。
@@ -484,6 +578,8 @@ public final class RGChannelRepeatManager {
 
     private func sendUnit(_ unit: [Message], isRetry: Bool) {
         guard let context = self.context, let task = self.task else { return }
+        self.unitInFlight = true
+        self.lastSendErrorReason = nil
         // mycode 不支持类型或会下载的整组跳过并记明细。
         // mycode 单条多媒体原核心只取第一个，整组跳过不丢媒体、不拆排版。
         let unsupported = unit.contains { rgRepeatCopyItems([$0]) == nil || $0.media.filter { !($0 is TelegramMediaWebpage) }.count > 1 }
@@ -538,7 +634,9 @@ public final class RGChannelRepeatManager {
             self.finishUnit(unit, success: true, reason: "", isRetry: isRetry)
             return
         }
-        let deadline = Date().addingTimeInterval(180.0)
+        var deadline = Date().addingTimeInterval(180.0)
+        let pollStart = Date()
+        var longWaitNoted = false
         let signal = Signal<[Message?], NoError> { subscriber in
             let timer = SwiftSignalKit.Timer(timeout: 0.5, repeat: true, completion: {
                 let _ = (context.account.postbox.transaction { transaction -> [Message?] in
@@ -555,7 +653,8 @@ public final class RGChannelRepeatManager {
             if messages.contains(where: { $0?.flags.contains(.Failed) == true }) {
                 self.pollDisposable?.dispose()
                 self.pollDisposable = nil
-                self.finishUnit(unit, success: false, reason: "sendFailed", isRetry: isRetry)
+                // mycode 明细原因用服务器错误码映射的具体原因，没有才用笼统发送失败。
+                self.finishUnit(unit, success: false, reason: self.lastSendErrorReason ?? "sendFailed", isRetry: isRetry)
                 return
             }
             let allDone = messages.allSatisfy { message in
@@ -568,7 +667,17 @@ public final class RGChannelRepeatManager {
                 self.finishUnit(unit, success: true, reason: "", isRetry: isRetry)
                 return
             }
+            // mycode 单条发送超过 25 秒还没结果，多半在限流自动等待或网络慢，状态行给出提示，不误报卡死。
+            if !longWaitNoted && Date().timeIntervalSince(pollStart) > 25.0 && self.connectionOnline {
+                longWaitNoted = true
+                self.update { $0.statusNote = "longWait" }
+            }
             if Date() > deadline {
+                if !self.connectionOnline {
+                    // mycode 断网期间不算超时，恢复后继续等这一条。
+                    deadline = Date().addingTimeInterval(60.0)
+                    return
+                }
                 self.pollDisposable?.dispose()
                 self.pollDisposable = nil
                 self.finishUnit(unit, success: false, reason: "timeout", isRetry: isRetry)
@@ -577,6 +686,10 @@ public final class RGChannelRepeatManager {
     }
 
     private func finishUnit(_ unit: [Message], success: Bool, reason: String, isRetry: Bool) {
+        self.unitInFlight = false
+        if success && self.task?.statusNote == "longWait" {
+            self.update { $0.statusNote = nil }
+        }
         if isRetry {
             self.finishRetryUnit(unit, success: success, reason: reason)
             return
@@ -596,6 +709,17 @@ public final class RGChannelRepeatManager {
     // mycode 随机等待自定义范围，逐条串行不并发。
     private func scheduleNext() {
         guard let task = self.task, task.status == .running else { return }
+        self.unitInFlight = false
+        // mycode 撞限流/慢速模式自动暂停，状态行写明原因，用户等一会点继续，避免整批永久失败。
+        if let note = self.autoPauseNote {
+            self.autoPauseNote = nil
+            self.stopWork()
+            self.update { state in
+                state.status = .paused
+                state.statusNote = note
+            }
+            return
+        }
         let delay = task.delayMax > task.delayMin ? Double.random(in: task.delayMin ... task.delayMax) : task.delayMin
         if delay <= 0.0 {
             self.processNextUnit()
@@ -653,6 +777,8 @@ public final class RGChannelRepeatManager {
         guard let task = self.task, !task.failedItems.isEmpty, task.status != .running, task.status != .collecting else { return }
         self.bannerSuppressedTaskId = nil
         self.retryMode = true
+        self.autoPauseNote = nil
+        self.subscribeHints()
         self.retryQueue = rgNormalizeChannelRepeatRecords(task.failedItems)
         self.update { state in
             state.failedItems = rgNormalizeChannelRepeatRecords(state.failedItems)
@@ -679,7 +805,10 @@ public final class RGChannelRepeatManager {
             guard let self, let current = self.task, current.status == .collecting else { return }
             if result.rgRequestFailed {
                 self.retryMode = false
-                self.update { $0.status = .collectFailed }
+                self.update { state in
+                    state.status = .collectFailed
+                    state.statusNote = "collectFailed"
+                }
                 return
             }
             self.searchState = state
