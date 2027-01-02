@@ -1,4 +1,5 @@
 import RGSimpleSettings
+import RGChannelRepeatUI // MARK: Regram
 import Foundation
 import UIKit
 import Display
@@ -112,6 +113,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
         
         super.init(mode: .automaticMasterDetail, theme: NavigationControllerTheme(presentationTheme: self.presentationData.theme))
+        // MARK: Regram — restore an unfinished channel-repeat task banner after relaunch.
+        RGChannelRepeatManager.shared.configure(context: context)
         
         self.presentationDataDisposable = (context.sharedContext.presentationData
         |> deliverOnMainQueue).startStrict(next: { [weak self] presentationData in
