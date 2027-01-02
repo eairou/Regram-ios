@@ -1880,6 +1880,7 @@ Matching is case-insensitive.";
 "ChannelRepeat.Reason.Timeout" = "Send timed out";
 "ChannelRepeat.Reason.SourceMissing" = "Original message missing";
 "ChannelRepeat.OpenOriginal" = "Open Original";
+"ChannelRepeat.OpenDetail" = "View Repeat Progress";
 "ChannelRepeat.Banner" = "Repeat %1$@ → %2$@";
 "ChannelRepeat.Summary" = "Source: %1$@
 Target: %2$@";

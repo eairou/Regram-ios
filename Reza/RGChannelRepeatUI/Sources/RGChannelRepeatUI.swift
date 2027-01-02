@@ -94,13 +94,19 @@ private final class RGChannelRepeatSetupController: ViewController, UITableViewD
         self.displayNodeDidLoad()
     }
 
+    // mycode 返回设置页时刷新，任务开始后进度入口行要出现。
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.table.reloadData()
+    }
+
     override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
         self.table.frame = CGRect(origin: .zero, size: layout.size)
         self.table.contentInset = UIEdgeInsets(top: self.navigationLayout(layout: layout).navigationFrame.maxY, left: 0.0, bottom: layout.insets(options: [.input]).bottom, right: 0.0)
     }
 
-    func numberOfSections(in tableView: UITableView) -> Int { return 3 }
+    func numberOfSections(in tableView: UITableView) -> Int { return RGChannelRepeatManager.shared.task == nil ? 3 : 4 }
 
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
         switch section {
@@ -163,6 +169,12 @@ private final class RGChannelRepeatSetupController: ViewController, UITableViewD
             toggle.addTarget(self, action: #selector(self.incrementalChanged(_:)), for: .valueChanged)
             cell.accessoryView = toggle
             cell.selectionStyle = .none
+        case (3, 0):
+            // mycode 已有任务时设置页留进度入口，退出开始页也能从资料页回来进详情。
+            cell.textLabel?.text = "ChannelRepeat.OpenDetail".i18n(lang)
+            cell.textLabel?.textAlignment = .center
+            cell.textLabel?.textColor = self.presentationData.theme.list.itemAccentColor
+            cell.accessoryType = .disclosureIndicator
         default:
             cell.textLabel?.text = "ChannelRepeat.Start".i18n(lang)
             cell.textLabel?.textAlignment = .center
@@ -209,6 +221,9 @@ private final class RGChannelRepeatSetupController: ViewController, UITableViewD
                 self.table.reloadData()
             }
             (self.navigationController as? NavigationController)?.pushViewController(selector)
+        } else if indexPath.section == 3 {
+            let detail = RGChannelRepeatDetailController(context: self.context)
+            (self.navigationController as? NavigationController)?.pushViewController(detail)
         } else if indexPath.section == 2 {
             guard let targetPeer = self.targetPeer, !self.protectedBlocked else { return }
             let targetTitle = targetPeer.displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder)
@@ -406,7 +421,8 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
 
 // MARK: - 横幅
 
-private final class RGChannelRepeatBannerView: UIView {
+// mycode 横幅本身是 UIControl 整块可点，关闭键独立按钮，避免手势和按钮抢触摸导致点不到。
+private final class RGChannelRepeatBannerView: UIControl {
     let titleLabel = UILabel()
     let progressLabel = UILabel()
     let closeButton = UIButton(type: .system)
@@ -439,11 +455,14 @@ private final class RGChannelRepeatBannerView: UIView {
             self.progressLabel.bottomAnchor.constraint(equalTo: self.bottomAnchor, constant: -8.0),
             self.closeButton.trailingAnchor.constraint(equalTo: self.trailingAnchor, constant: -8.0),
             self.closeButton.centerYAnchor.constraint(equalTo: self.centerYAnchor),
-            self.closeButton.widthAnchor.constraint(equalToConstant: 32.0),
-            self.closeButton.heightAnchor.constraint(equalToConstant: 32.0)
+            self.closeButton.widthAnchor.constraint(equalToConstant: 44.0),
+            self.closeButton.heightAnchor.constraint(equalToConstant: 44.0)
         ])
-        let tap = UITapGestureRecognizer(target: self, action: #selector(self.tapped))
-        self.addGestureRecognizer(tap)
+        self.isUserInteractionEnabled = true
+        self.titleLabel.isUserInteractionEnabled = false
+        self.progressLabel.isUserInteractionEnabled = false
+        self.layer.zPosition = 999.0
+        self.addTarget(self, action: #selector(self.tapped), for: .touchUpInside)
         self.closeButton.addTarget(self, action: #selector(self.closed), for: .touchUpInside)
     }
 
@@ -451,12 +470,24 @@ private final class RGChannelRepeatBannerView: UIView {
 
     @objc private func tapped() { self.onTap?() }
     @objc private func closed() { self.onClose?() }
+
+    // mycode 关闭键热区外扩，手指粗也点得到；其余区域整块进详情。
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        if !self.closeButton.isHidden {
+            let closeFrame = self.closeButton.frame.insetBy(dx: -8.0, dy: -8.0)
+            if closeFrame.contains(point) {
+                return self.closeButton
+            }
+        }
+        return super.hitTest(point, with: event)
+    }
 }
 
 private var rgChannelRepeatBanner: RGChannelRepeatBannerView?
 private var rgChannelRepeatBannerDismissedTaskId: String?
 
 // mycode 横幅常驻顶部，切出频道做别的操作也能看进度，点开详情。
+// mycode 宿主必须是根控制器 view：主窗口 hitTest 只认白名单，挂 UIWindow 的普通子视图看得见点不到。
 func rgChannelRepeatBannerUpdate(manager: RGChannelRepeatManager) {
     DispatchQueue.main.async {
         guard let task = manager.task else {
@@ -467,28 +498,26 @@ func rgChannelRepeatBannerUpdate(manager: RGChannelRepeatManager) {
             rgChannelRepeatBannerHide()
             return
         }
-        guard let window = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .flatMap({ $0.windows })
-            .first(where: { $0.isKeyWindow }) else {
+        guard let hostView = manager.rgContext?.sharedContext.mainWindow?.viewController?.view else {
             return
         }
         let banner: RGChannelRepeatBannerView
-        if let existing = rgChannelRepeatBanner, existing.superview === window {
+        if let existing = rgChannelRepeatBanner, existing.superview === hostView {
             banner = existing
         } else {
             rgChannelRepeatBanner?.removeFromSuperview()
             banner = RGChannelRepeatBannerView()
             banner.translatesAutoresizingMaskIntoConstraints = false
-            window.addSubview(banner)
+            hostView.addSubview(banner)
             NSLayoutConstraint.activate([
-                banner.leadingAnchor.constraint(equalTo: window.safeAreaLayoutGuide.leadingAnchor, constant: 12.0),
-                banner.trailingAnchor.constraint(equalTo: window.safeAreaLayoutGuide.trailingAnchor, constant: -12.0),
-                banner.topAnchor.constraint(equalTo: window.safeAreaLayoutGuide.topAnchor, constant: 6.0)
+                banner.leadingAnchor.constraint(equalTo: hostView.safeAreaLayoutGuide.leadingAnchor, constant: 12.0),
+                banner.trailingAnchor.constraint(equalTo: hostView.safeAreaLayoutGuide.trailingAnchor, constant: -12.0),
+                banner.topAnchor.constraint(equalTo: hostView.safeAreaLayoutGuide.topAnchor, constant: 6.0)
             ])
             rgChannelRepeatBanner = banner
         }
-        window.bringSubviewToFront(banner)
+        banner.isUserInteractionEnabled = true
+        hostView.bringSubviewToFront(banner)
         // mycode 横幅配色跟随当前主题。
         banner.backgroundColor = UIColor.secondarySystemBackground
         banner.titleLabel.textColor = UIColor.label
@@ -515,27 +544,16 @@ func rgChannelRepeatBannerHide() {
     }
 }
 
-// mycode 横幅点开详情：找顶层控制器推入或模态呈现。
+// mycode 横幅点开详情：走根导航控制器推入，和设置页推详情同一条路。
 private func rgChannelRepeatBannerOpenDetail() {
-    guard let window = UIApplication.shared.connectedScenes
-        .compactMap({ $0 as? UIWindowScene })
-        .flatMap({ $0.windows })
-        .first(where: { $0.isKeyWindow }),
-        var top = window.rootViewController else {
+    guard let context = RGChannelRepeatManager.shared.rgContext,
+          let navigation = context.sharedContext.mainWindow?.viewController as? NavigationController else {
         return
     }
-    while let presented = top.presentedViewController {
-        top = presented
+    // mycode 已在详情页时横幅点击不重复推一层。
+    if navigation.topViewController is RGChannelRepeatDetailController {
+        return
     }
-    // mycode 详情页需要 context，从管理器已绑定账号取不到时不打开。
-    guard let context = RGChannelRepeatManager.shared.rgContext else { return }
     let detail = RGChannelRepeatDetailController(context: context)
-    if let navigation = top as? UINavigationController {
-        navigation.pushViewController(detail, animated: true)
-    } else if let navigation = top.navigationController {
-        navigation.pushViewController(detail, animated: true)
-    } else {
-        let navigation = UINavigationController(rootViewController: detail)
-        top.present(navigation, animated: true)
-    }
+    navigation.pushViewController(detail)
 }

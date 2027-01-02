@@ -1867,6 +1867,7 @@
 "ChannelRepeat.Reason.Timeout" = "傳送逾時";
 "ChannelRepeat.Reason.SourceMissing" = "原訊息已不存在";
 "ChannelRepeat.OpenOriginal" = "開啟原訊息";
+"ChannelRepeat.OpenDetail" = "查看複讀進度";
 "ChannelRepeat.Banner" = "複讀 %1$@ → %2$@";
 "ChannelRepeat.Summary" = "源：%1$@
 目標：%2$@";
