@@ -58,6 +58,10 @@ public struct RGChannelRepeatTaskState: Codable, Equatable {
     public var failedItems: [RGChannelRepeatItemRecord]
     public var skippedItems: [RGChannelRepeatItemRecord]
     public var retryRounds: [RGChannelRepeatRetryRound]
+    // mycode 本轮最后一条原消息 id，收尾链接指向它；旧记录没有此字段解码为 nil。
+    public var lastSourceMessageId: Int32?
+    // mycode 收尾链接已为哪个快照顶发送过，同一轮只发一次，重启恢复和失败重试完成都不重发。
+    public var trailingLinkSentSnapshotTopId: Int32?
     public var createdAt: Double
     public var updatedAt: Double
 
@@ -277,6 +281,8 @@ public final class RGChannelRepeatManager {
             failedItems: [],
             skippedItems: [],
             retryRounds: [],
+            lastSourceMessageId: nil,
+            trailingLinkSentSnapshotTopId: nil,
             createdAt: now,
             updatedAt: now
         )
@@ -375,6 +381,8 @@ public final class RGChannelRepeatManager {
         let alreadyProcessed = allUnits.count - self.units.count
         self.update {
             $0.total = allUnits.count
+            // mycode 收尾链接指向本轮最后一条真实原消息，服务消息已在收集时排除；增量无新消息时为空、不发。
+            $0.lastSourceMessageId = sorted.last?.id.id
             $0.processed = alreadyProcessed
             $0.failedItems = rgNormalizeChannelRepeatRecords($0.failedItems)
             $0.skippedItems = rgNormalizeChannelRepeatRecords($0.skippedItems)
@@ -465,6 +473,8 @@ public final class RGChannelRepeatManager {
                 state.status = .finished
                 state.cursorId = max(state.cursorId, state.snapshotTopId)
             }
+            // mycode 本轮全部处理完后，在目标频道最后一条复读消息后面再发一条原消息链接。
+            self.sendTrailingLinkIfNeeded()
             return
         }
         let unit = self.units[self.unitIndex]
@@ -598,6 +608,46 @@ public final class RGChannelRepeatManager {
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
     }
 
+    // mycode 收尾链接：本轮完成时在目标频道最后一条复读消息后面发一条原消息 t.me 链接。
+    // mycode 每轮（每次开始/增量续接）完成发一次；有失败项未清、取消、收集失败不发，等失败重试全成功再发；增量无新消息不发。跳过项是永久不支持，不挡收尾链接。
+    // mycode 发送前先存盘标记本快照已发，同一轮重试完成、重启恢复都不会重发；入队全失败才清标记等下次重试完成再补。
+    private func sendTrailingLinkIfNeeded() {
+        guard let context = self.context, let task = self.task, task.status == .finished, task.failedItems.isEmpty,
+              task.snapshotTopId > 0, task.trailingLinkSentSnapshotTopId != task.snapshotTopId,
+              let lastSourceMessageId = task.lastSourceMessageId, lastSourceMessageId > 0 else {
+            return
+        }
+        let taskId = task.id
+        let snapshotTopId = task.snapshotTopId
+        let sourcePeerId = task.sourcePeerId
+        let targetPeerId = task.targetPeerId
+        self.update { $0.trailingLinkSentSnapshotTopId = snapshotTopId }
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: sourcePeerId))
+            |> deliverOnMainQueue).start(next: { [weak self] peer in
+            guard let self, let current = self.task, current.id == taskId, current.status == .finished,
+                  current.trailingLinkSentSnapshotTopId == snapshotTopId, let peer else {
+                return
+            }
+            // mycode 拼法同明细链接：公开频道 t.me/用户名/消息id，私密频道 t.me/c/内部id/消息id；基本群没有 t.me 消息链接，不发。
+            let link: String
+            if let addressName = peer.addressName {
+                link = "https://t.me/\(addressName)/\(lastSourceMessageId)"
+            } else if case .channel = peer {
+                link = "https://t.me/c/\(sourcePeerId.id._internalGetInt64Value())/\(lastSourceMessageId)"
+            } else {
+                return
+            }
+            rgSendRepeatTrailingLink(context: context, peerId: targetPeerId, link: link, failed: { [weak self] in
+                guard let self, let current = self.task, current.id == taskId,
+                      current.trailingLinkSentSnapshotTopId == snapshotTopId else {
+                    return
+                }
+                // mycode 入队全失败清标记，之后失败重试完成时会再补发一次。
+                self.update { $0.trailingLinkSentSnapshotTopId = nil }
+            })
+        })
+    }
+
     // mycode 失败一键全部重试，每轮单独统计，还失败留清单可再重试。
     public func retryFailed() {
         guard let task = self.task, !task.failedItems.isEmpty, task.status != .running, task.status != .collecting else { return }
@@ -653,6 +703,8 @@ public final class RGChannelRepeatManager {
         guard !self.retryQueue.isEmpty else {
             self.retryMode = false
             self.update { $0.status = .finished }
+            // mycode 重试轮完成也走收尾链接，但同一快照已发过会被标记挡住，不重发。
+            self.sendTrailingLinkIfNeeded()
             return
         }
         // mycode 同相册失败项整组重试。

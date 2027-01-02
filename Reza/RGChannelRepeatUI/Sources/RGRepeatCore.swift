@@ -219,6 +219,18 @@ private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id,
     rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: completion, failed: failed, enqueuedIds: enqueuedIds)
 }
 
+// mycode 一键复读收尾链接：单独发一条纯链接文本，Url entity 可点击，不带链接预览卡片。
+public func rgSendRepeatTrailingLink(context: AccountContext, peerId: EnginePeer.Id, link: String, failed: @escaping () -> Void) {
+    let attributes: [EngineMessage.Attribute] = [
+        TextEntitiesMessageAttribute(entities: [MessageTextEntity(range: 0 ..< link.utf16.count, type: .Url)]),
+        OutgoingContentInfoMessageAttribute(flags: [.disableLinkPreviews])
+    ]
+    let enqueued: [EnqueueMessage] = [
+        .message(text: link, attributes: attributes, inlineStickers: [:], mediaReference: nil, threadId: nil, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: nil, correlationId: nil, bubbleUpEmojiOrStickersets: [])
+    ]
+    rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: {}, failed: failed)
+}
+
 /// 复读: a plain forward straight back into `peerId`, attribution intact.
 public func rgSendRepeatForward(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, messageIds: [EngineMessage.Id], enqueued completion: @escaping () -> Void) {
     // mycode 诊断日志：真转发复读也开会话，和抄内容复读分开看。
