@@ -60,11 +60,11 @@ private func cellularLinesDescription() -> String {
     let info = CTTelephonyNetworkInfo()
     let radios = info.serviceCurrentRadioAccessTechnology ?? [:]
     if radios.isEmpty {
-        return "no line with service"
+        return rgDebugText("no line with service", "无有服务的线路")
     }
     return radios.keys.sorted().map { key -> String in
         let radio = radios[key].map { $0.replacingOccurrences(of: "CTRadioAccessTechnology", with: "") } ?? "?"
-        return key == info.dataServiceIdentifier ? "\(radio) (data)" : radio
+        return key == info.dataServiceIdentifier ? rgDebugText("\(radio) (data)", "\(radio)（data）") : radio
     }.joined(separator: ", ")
 }
 
@@ -77,15 +77,15 @@ private func errorDescription(_ error: Error) -> String {
 private func authorizationName(_ value: CTCellularPlanStatusAuthorization) -> String {
     switch value {
     case .notAuthorized:
-        return "notAuthorized"
+        return rgDebugText("notAuthorized", "notAuthorized（未授权）")
     case .authorized:
-        return "authorized"
+        return rgDebugText("authorized", "authorized（已授权）")
     case .restricted:
-        return "restricted"
+        return rgDebugText("restricted", "restricted（受限）")
     case .notSupported:
-        return "notSupported"
+        return rgDebugText("notSupported", "notSupported（不支持）")
     @unknown default:
-        return "unknown (\(value.rawValue))"
+        return rgDebugText("unknown (\(value.rawValue))", "unknown（未知）（\(value.rawValue)）")
     }
 }
 
@@ -106,10 +106,10 @@ private func runSimPlanStatusCheck(phoneNumber: String) async -> SimPlanStatusCh
     do {
         let value = try await CTCellularPlanStatus.authorizationStatus(forPhoneNumber: phoneNumber)
         authorization = value
-        steps.append("Status: \(authorizationName(value)) (\(milliseconds(since: start)) ms)")
+        steps.append(rgDebugText("Status: \(authorizationName(value)) (\(milliseconds(since: start)) ms)", "状态：\(authorizationName(value))（\(milliseconds(since: start)) ms）"))
     } catch let error {
         failure = errorDescription(error)
-        steps.append("Status: error \(errorDescription(error))")
+        steps.append(rgDebugText("Status: error \(errorDescription(error))", "状态：错误 \(errorDescription(error))"))
     }
 
     if authorization == .notAuthorized {
@@ -117,10 +117,10 @@ private func runSimPlanStatusCheck(phoneNumber: String) async -> SimPlanStatusCh
         do {
             let value = try await CTCellularPlanStatus.requestAuthorization(forPhoneNumber: phoneNumber)
             authorization = value
-            steps.append("Request: \(authorizationName(value)) (\(milliseconds(since: start)) ms)")
+            steps.append(rgDebugText("Request: \(authorizationName(value)) (\(milliseconds(since: start)) ms)", "请求：\(authorizationName(value))（\(milliseconds(since: start)) ms）"))
         } catch let error {
             failure = errorDescription(error)
-            steps.append("Request: error \(errorDescription(error))")
+            steps.append(rgDebugText("Request: error \(errorDescription(error))", "请求：错误 \(errorDescription(error))"))
         }
     }
 
@@ -130,12 +130,12 @@ private func runSimPlanStatusCheck(phoneNumber: String) async -> SimPlanStatusCh
         do {
             let value = try await CTCellularPlanStatus.hint(forPhoneNumber: phoneNumber)
             hint = value
-            let availability = value.0 == .available ? "available" : "unavailable"
-            let confidence = value.1 == .high ? "high" : "low"
-            steps.append("Hint: \(availability), \(confidence) confidence (\(milliseconds(since: start)) ms)")
+            let availability = value.0 == .available ? rgDebugText("available", "available（可用）") : "unavailable（不可用）"
+            let confidence = value.1 == .high ? rgDebugText("high", "high（高）") : "low（低）"
+            steps.append(rgDebugText("Hint: \(availability), \(confidence) confidence (\(milliseconds(since: start)) ms)", "提示：\(availability)，\(confidence) 置信度（\(milliseconds(since: start)) ms）"))
         } catch let error {
             failure = errorDescription(error)
-            steps.append("Hint: error \(errorDescription(error))")
+            steps.append(rgDebugText("Hint: error \(errorDescription(error))", "提示：错误 \(errorDescription(error))"))
         }
     }
 
@@ -143,35 +143,35 @@ private func runSimPlanStatusCheck(phoneNumber: String) async -> SimPlanStatusCh
     if let hint {
         switch (hint.0, hint.1) {
         case (.available, .high):
-            verdict = "PASS: iOS reports an active plan for this number on this iPhone."
+            verdict = rgDebugText("PASS: iOS reports an active plan for this number on this iPhone.", "PASS：iOS 报告此 iPhone 上有该号码的有效套餐。")
         case (.available, _):
-            verdict = "LIKELY: iOS reports a plan for this number on this iPhone, with low confidence."
+            verdict = rgDebugText("LIKELY: iOS reports a plan for this number on this iPhone, with low confidence.", "LIKELY：iOS 报告此 iPhone 上有该号码的套餐，但置信度低。")
         case (_, .high):
-            verdict = "FAIL: iOS reports no active plan for this number on this iPhone."
+            verdict = rgDebugText("FAIL: iOS reports no active plan for this number on this iPhone.", "FAIL：iOS 报告此 iPhone 上没有该号码的有效套餐。")
         default:
-            verdict = "UNKNOWN: iOS can't tell whether this number's plan is active (low confidence)."
+            verdict = rgDebugText("UNKNOWN: iOS can't tell whether this number's plan is active (low confidence).", "UNKNOWN：iOS 无法判断该号码的套餐是否有效（置信度低）。")
         }
     } else if let failure, authorization != .restricted, authorization != .notSupported {
-        verdict = "ERROR: \(failure)"
+        verdict = rgDebugText("ERROR: \(failure)", "ERROR：\(failure)")
     } else {
         switch authorization {
         case .restricted?:
-            verdict = "NOT OFFERED: iOS doesn't offer this check for this number."
+            verdict = rgDebugText("NOT OFFERED: iOS doesn't offer this check for this number.", "NOT OFFERED：iOS 不为该号码提供此检查。")
         case .notSupported?:
-            verdict = "NO MATCH: iOS couldn't match this number to a plan on this iPhone."
+            verdict = rgDebugText("NO MATCH: iOS couldn't match this number to a plan on this iPhone.", "NO MATCH：iOS 无法将该号码与此 iPhone 上的套餐匹配。")
         case .notAuthorized?:
-            verdict = "DENIED: permission to check this number was not given."
+            verdict = rgDebugText("DENIED: permission to check this number was not given.", "DENIED：未获得检查该号码的权限。")
         default:
-            verdict = "ERROR: no result."
+            verdict = rgDebugText("ERROR: no result.", "ERROR：无结果。")
         }
     }
 
     let details = [
-        "Number: \(maskedPhoneNumber(phoneNumber))"
+        rgDebugText("Number: \(maskedPhoneNumber(phoneNumber))", "号码：\(maskedPhoneNumber(phoneNumber))")
     ] + steps + [
-        "Lines: \(cellularLinesDescription())",
-        "Device: \(deviceModelIdentifier()), iOS \(UIDevice.current.systemVersion)",
-        "Time: \(ISO8601DateFormatter().string(from: Date()))"
+        rgDebugText("Lines: \(cellularLinesDescription())", "线路：\(cellularLinesDescription())"),
+        rgDebugText("Device: \(deviceModelIdentifier()), iOS \(UIDevice.current.systemVersion)", "设备：\(deviceModelIdentifier())，iOS \(UIDevice.current.systemVersion)"),
+        rgDebugText("Time: \(ISO8601DateFormatter().string(from: Date()))", "时间：\(ISO8601DateFormatter().string(from: Date()))")
     ]
     return SimPlanStatusCheckReport(verdict: verdict, details: details)
 }
@@ -183,17 +183,17 @@ private func presentSimPlanStatusResult(context: AccountContext, phoneNumber: St
         context: context,
         configuration: AlertScreen.Configuration(actionAlignment: .vertical),
         content: [
-            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
+            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: rgDebugText("SIM Plan Check", "SIM 套餐检查")))),
             AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain(report.text))))
         ],
         actions: [
-            .init(title: "Copy", action: {
+            .init(title: rgDebugText("Copy", "复制"), action: {
                 UIPasteboard.general.string = report.text
             }),
-            .init(title: "Check Again", action: {
+            .init(title: rgDebugText("Check Again", "再次检查"), action: {
                 runSimPlanStatusCheckAndPresent(context: context, phoneNumber: phoneNumber, present: present)
             }),
-            .init(title: "OK", type: .default)
+            .init(title: rgDebugText("OK", "确定"), type: .default)
         ]
     )
     present(controller)
@@ -216,8 +216,8 @@ private func presentSimPlanOtherNumberInput(context: AccountContext, present: @e
         context: context,
         configuration: AlertScreen.Configuration(allowInputInset: true),
         content: [
-            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "Other Number"))),
-            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("With the country code, for example +91 98765 43210.")))),
+            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: rgDebugText("Other Number", "其他号码")))),
+            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain(rgDebugText("With the country code, for example +91 98765 43210.", "请带国家/地区代码，例如 +91 98765 43210。"))))),
             AnyComponentWithIdentity(id: "input", component: AnyComponent(AlertInputFieldComponent(
                 context: context,
                 initialValue: "+",
@@ -234,8 +234,8 @@ private func presentSimPlanOtherNumberInput(context: AccountContext, present: @e
             )))
         ],
         actions: [
-            .init(title: "Cancel"),
-            .init(title: "Check", type: .default, action: {
+            .init(title: rgDebugText("Cancel", "取消")),
+            .init(title: rgDebugText("Check", "检查"), type: .default, action: {
                 applyImpl?()
             }, autoDismiss: false)
         ]
@@ -254,9 +254,9 @@ private func presentSimPlanOtherNumberInput(context: AccountContext, present: @e
 func presentSimPlanStatusCheck(context: AccountContext, present: @escaping (ViewController) -> Void) {
     guard #available(iOS 27.0, *) else {
         present(AlertScreen(context: context, content: [
-            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
-            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("Needs iOS 27 or later. This iPhone runs iOS \(UIDevice.current.systemVersion)."))))
-        ], actions: [.init(title: "OK", type: .default)]))
+            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: rgDebugText("SIM Plan Check", "SIM 套餐检查")))),
+            AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain(rgDebugText("Needs iOS 27 or later. This iPhone runs iOS \(UIDevice.current.systemVersion).", "需要 iOS 27 或更高版本。此 iPhone 运行的是 iOS \(UIDevice.current.systemVersion)。")))))
+        ], actions: [.init(title: rgDebugText("OK", "确定"), type: .default)]))
         return
     }
 
@@ -269,21 +269,21 @@ func presentSimPlanStatusCheck(context: AccountContext, present: @escaping (View
 
         var actions: [AlertScreen.Action] = []
         if let accountNumber {
-            actions.append(.init(title: "Account Number (…\(accountNumber.suffix(2)))", type: .default, action: {
+            actions.append(.init(title: rgDebugText("Account Number (…\(accountNumber.suffix(2)))", "账号号码（…\(accountNumber.suffix(2))）"), type: .default, action: {
                 runSimPlanStatusCheckAndPresent(context: context, phoneNumber: accountNumber, present: present)
             }))
         }
-        actions.append(.init(title: "Other Number…", action: {
+        actions.append(.init(title: rgDebugText("Other Number…", "其他号码…"), action: {
             presentSimPlanOtherNumberInput(context: context, present: present)
         }))
-        actions.append(.init(title: "Cancel"))
+        actions.append(.init(title: rgDebugText("Cancel", "取消")))
 
         present(AlertScreen(
             context: context,
             configuration: AlertScreen.Configuration(actionAlignment: .vertical),
             content: [
-                AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "SIM Plan Check"))),
-                AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain("iOS checks whether this iPhone has an active mobile plan for a phone number. The first check of a number asks for permission."))))
+                AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: rgDebugText("SIM Plan Check", "SIM 套餐检查")))),
+                AnyComponentWithIdentity(id: "text", component: AnyComponent(AlertTextComponent(content: .plain(rgDebugText("iOS checks whether this iPhone has an active mobile plan for a phone number. The first check of a number asks for permission.", "iOS 会检查此 iPhone 是否有该电话号码的有效移动套餐。首次检查某个号码时会请求权限。")))))
             ],
             actions: actions
         ))

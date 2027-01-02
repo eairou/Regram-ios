@@ -39,6 +39,17 @@ import FaceScanScreen
 import ChatInputDictation
 import ChatMessageLocalTranscription
 
+// mycode：调试设置页中文显示开关，只选显示文案，不改各开关语义和存储键；默认开，关时回原英文。
+let rgDebugChineseDefaultsKey = "rgDebugSettingsChineseDisplay"
+let rgDebugChinesePromise = ValuePromise<Bool>(UserDefaults.standard.object(forKey: rgDebugChineseDefaultsKey) as? Bool ?? true, ignoreRepeated: true)
+func rgDebugText(_ english: String, _ chinese: String) -> String {
+    return (UserDefaults.standard.object(forKey: rgDebugChineseDefaultsKey) as? Bool ?? true) ? chinese : english
+}
+func rgSetDebugChinese(_ value: Bool) {
+    UserDefaults.standard.set(value, forKey: rgDebugChineseDefaultsKey)
+    rgDebugChinesePromise.set(value)
+}
+
 @objc private final class DebugControllerMailComposeDelegate: NSObject, MFMailComposeViewControllerDelegate {
     public func mailComposeController(_ controller: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
         controller.dismiss(animated: true, completion: nil)
@@ -98,7 +109,7 @@ private func presentPasscodeMigrationTest(arguments: DebugControllerArguments) {
         let _ = (signal
         |> deliverOnMainQueue).start(error: { error in
             arguments.isTestingPasscodeMigration = false
-            let controller = textAlertController(sharedContext: arguments.sharedContext, title: "Test Passcode Migration Failed", text: "Preparation failed. Local passcode or wallet data may already have been removed.\n\n\(error.localizedDescription)", actions: [
+            let controller = textAlertController(sharedContext: arguments.sharedContext, title: rgDebugText("Test Passcode Migration Failed", "测试 Passcode 迁移失败"), text: rgDebugText("Preparation failed. Local passcode or wallet data may already have been removed.\n\n\(error.localizedDescription)", "准备失败。本地 Passcode 或钱包 data 可能已被移除。\n\n\(error.localizedDescription)"), actions: [
                 TextAlertAction(type: .genericAction, title: presentationData.strings.Common_OK, action: {})
             ])
             arguments.presentController(controller, nil)
@@ -108,17 +119,17 @@ private func presentPasscodeMigrationTest(arguments: DebugControllerArguments) {
     let controller = AlertScreen(
         configuration: AlertScreen.Configuration(actionAlignment: .vertical),
         content: [
-            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "test passcode migration"))),
-            AnyComponentWithIdentity(id: "lock", component: AnyComponent(AlertCheckComponent(title: "Lock on next launch", initialValue: true, externalState: checkState)))
+            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: rgDebugText("test passcode migration", "测试 Passcode 迁移")))),
+            AnyComponentWithIdentity(id: "lock", component: AnyComponent(AlertCheckComponent(title: rgDebugText("Lock on next launch", "下次启动时锁定"), initialValue: true, externalState: checkState)))
         ],
         actions: [
-            .init(title: "6-digits (123456)", action: {
+            .init(title: rgDebugText("6-digits (123456)", "6 位数字 (123456)"), action: {
                 test(.numericalPassword(value: "123456"))
             }, isEnabled: actionsEnabled.get()),
-            .init(title: "4-digits (1234)", action: {
+            .init(title: rgDebugText("4-digits (1234)", "4 位数字 (1234)"), action: {
                 test(.numericalPassword(value: "1234"))
             }, isEnabled: actionsEnabled.get()),
-            .init(title: "alphanumeric (qwerty)", action: {
+            .init(title: rgDebugText("alphanumeric (qwerty)", "字母数字 (qwerty)"), action: {
                 test(.plaintextPassword(value: "qwerty"))
             }, isEnabled: actionsEnabled.get()),
             .init(title: presentationData.strings.Common_Cancel, isEnabled: actionsEnabled.get())
@@ -132,11 +143,11 @@ private extension ExperimentalUISettings.VideoMessageCameraMode {
     var debugTitle: String {
         switch self {
         case .legacy:
-            return "Legacy"
+            return rgDebugText("Legacy", "旧版")
         case .vga:
             return "VGA (640×480)"
         case .hdBilinear:
-            return "HD · Bilinear"
+            return rgDebugText("HD · Bilinear", "HD · 双线性")
         case .hdLanczos:
             return "HD · Lanczos"
         }
@@ -180,23 +191,23 @@ private enum DebugLogAction {
 
     var title: String {
         switch self {
-        case .sendLogs: return "Logs"
-        case .sendOneLog: return "Latest Logs"
-        case .sendShareLogs: return "Share Logs"
-        case .sendGroupCallLogs: return "Group Call Logs"
-        case .sendNotificationLogs: return "Notification Logs"
-        case .sendCriticalLogs: return "Critical Logs"
-        case .sendAllLogs: return "All Logs"
-        case .sendStorageStats: return "Storage Stats"
+        case .sendLogs: return rgDebugText("Logs", "日志")
+        case .sendOneLog: return rgDebugText("Latest Logs", "最新日志")
+        case .sendShareLogs: return rgDebugText("Share Logs", "分享扩展日志")
+        case .sendGroupCallLogs: return rgDebugText("Group Call Logs", "群组通话日志")
+        case .sendNotificationLogs: return rgDebugText("Notification Logs", "通知日志")
+        case .sendCriticalLogs: return rgDebugText("Critical Logs", "关键日志")
+        case .sendAllLogs: return rgDebugText("All Logs", "全部日志")
+        case .sendStorageStats: return rgDebugText("Storage Stats", "存储统计")
         }
     }
 
     var textLayout: ContextMenuActionItemTextLayout {
         switch self {
         case .sendLogs, .sendShareLogs, .sendGroupCallLogs, .sendNotificationLogs:
-            return .secondLineWithValue("Up to 40 MB")
+            return .secondLineWithValue(rgDebugText("Up to 40 MB", "最多 40 MB"))
         case .sendOneLog:
-            return .secondLineWithValue("Up to 4 MB")
+            return .secondLineWithValue(rgDebugText("Up to 4 MB", "最多 4 MB"))
         case .sendCriticalLogs, .sendAllLogs, .sendStorageStats:
             return .singleLine
         }
@@ -709,6 +720,7 @@ private enum DebugControllerSection: Int32 {
 }
 
 private enum DebugControllerEntry: ItemListNodeEntry {
+    case chineseDisplay(Bool)
     case RGDebug(PresentationTheme)
     case sendRGLogs(PresentationTheme)
     case testStickerImport(PresentationTheme)
@@ -824,7 +836,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
 
     var section: ItemListSectionId {
         switch self {
-        case .sendRGLogs, .RGDebug:
+        case .chineseDisplay, .sendRGLogs, .RGDebug:
             return DebugControllerSection.reza.rawValue
         case .testStickerImport:
             return DebugControllerSection.sticker.rawValue
@@ -862,6 +874,8 @@ private enum DebugControllerEntry: ItemListNodeEntry {
     var stableId: Int {
         switch self {
         // MARK: Regram
+        case .chineseDisplay:
+            return -120
         case .RGDebug:
             return -110
         case .sendRGLogs:
@@ -1149,15 +1163,19 @@ private enum DebugControllerEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! DebugControllerArguments
         switch self {
+        case let .chineseDisplay(value):
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "中文显示 / Chinese", value: value, sectionId: self.section, style: .blocks, updated: { value in
+                rgSetDebugChinese(value)
+            })
         case .RGDebug:
-            return ItemListDisclosureItem(presentationData: presentationData, title: "Reza Debug", label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, title: rgDebugText("Reza Debug", "Reza 调试"), label: "", sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
                 arguments.pushController(rgDebugController(context: context))
             })
         case .testStickerImport:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Simulate Stickers Import", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Simulate Stickers Import", "模拟导入贴纸"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1172,13 +1190,13 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }
             })
         case .logsHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: "LOGS", sectionId: self.section)
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: rgDebugText("LOGS", "日志"), sectionId: self.section)
         case .logsInfo:
-            return ItemListTextItem(presentationData: presentationData, text: .plain("When enabled, your message text and other sensitive information are excluded from logs."), sectionId: self.section)
+            return ItemListTextItem(presentationData: presentationData, text: .plain(rgDebugText("When enabled, your message text and other sensitive information are excluded from logs.", "开启后，消息文本和其他敏感信息不会写入日志。")), sectionId: self.section)
         case .simBindingHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: "SIM BINDING", sectionId: self.section)
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: rgDebugText("SIM BINDING", "SIM 绑定"), sectionId: self.section)
         case .simPlanStatusCheck:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "SIM Plan Check", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("SIM Plan Check", "SIM 套餐检查"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1187,23 +1205,23 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 })
             })
         case .simPlanStatusInfo:
-            return ItemListTextItem(presentationData: presentationData, text: .plain("Asks iOS whether this iPhone has an active mobile plan for your number, as India's SIM binding requires. iOS 27 or later."), sectionId: self.section)
+            return ItemListTextItem(presentationData: presentationData, text: .plain(rgDebugText("Asks iOS whether this iPhone has an active mobile plan for your number, as India's SIM binding requires. iOS 27 or later.", "按印度 SIM 绑定要求，向 iOS 查询此 iPhone 是否有你号码的有效移动套餐。需要 iOS 27 或更高版本。")), sectionId: self.section)
         case .resetAppHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: "RESET APP", sectionId: self.section)
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: rgDebugText("RESET APP", "重置应用"), sectionId: self.section)
         case .experimentsHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: "EXPERIMENTAL SETTINGS", sectionId: self.section)
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: rgDebugText("EXPERIMENTAL SETTINGS", "实验设置"), sectionId: self.section)
         case .sendLogs:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Send Logs", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Send Logs", "发送日志"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.openLogs()
             }, tag: DebugControllerItemTag.sendLogs)
         // MARK: Regram
         case .sendRGLogs:
-            var title = "Send Latest Logs (Up to 4 MB)"
+            var title = rgDebugText("Send Latest Logs (Up to 4 MB)", "发送最新日志（最多 4 MB）")
             var logCollectionSignal: Signal<[(String, String)], NoError> = Logger.shared.collectLogs()
             var fileName = "Log-iOS-Short.txt"
             var appName = "Telegram"
             if case .sendRGLogs(_) = self {
-                title = "Send Reza Logs"
+                title = rgDebugText("Send Reza Logs", "发送 Reza 日志")
                 logCollectionSignal = RGLogger.shared.collectLogs()
                 fileName = "Log-iOS-Reza.txt"
                 appName = "Reza"
@@ -1217,7 +1235,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                         var items: [ActionSheetButtonItem] = []
                         
                         if let context = arguments.context, context.sharedContext.applicationBindings.isMainApp {
-                            items.append(ActionSheetButtonItem(title: "Via Telegram", color: .accent, action: { [weak actionSheet] in
+                            items.append(ActionSheetButtonItem(title: rgDebugText("Via Telegram", "通过 Telegram"), color: .accent, action: { [weak actionSheet] in
                                 actionSheet?.dismissAnimated()
                                 
                                 let controller = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled]))
@@ -1266,7 +1284,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                             }))
                         }
                         
-                        items.append(ActionSheetButtonItem(title: "Via Email", color: .accent, action: { [weak actionSheet] in
+                        items.append(ActionSheetButtonItem(title: rgDebugText("Via Email", "通过电子邮件"), color: .accent, action: { [weak actionSheet] in
                             actionSheet?.dismissAnimated()
                             
                             let composeController = MFMailComposeViewController()
@@ -1290,36 +1308,36 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                     })
             })
         case .accounts:
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Accounts", label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Accounts", "账号"), label: "", sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
                 arguments.pushController(debugAccountsController(context: context, accountManager: arguments.sharedContext.accountManager))
             })
         case let .logToFile(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Log to File", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Log to File", "记录到文件"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateLoggingSettings(accountManager: arguments.sharedContext.accountManager, {
                     $0.withUpdatedLogToFile(value)
                 }).start()
             })
         case let .logToConsole(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Log to Console", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Log to Console", "记录到控制台"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateLoggingSettings(accountManager: arguments.sharedContext.accountManager, {
                     $0.withUpdatedLogToConsole(value)
                 }).start()
             })
         case .crashReports:
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Crash Logs", label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Crash Logs", "崩溃日志"), label: "", sectionId: self.section, style: .blocks, action: {
                 arguments.pushController(crashReportsController(sharedContext: arguments.sharedContext, context: arguments.context))
             })
         case let .redactSensitiveData(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Remove Sensitive Data", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Remove Sensitive Data", "移除敏感 data"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateLoggingSettings(accountManager: arguments.sharedContext.accountManager, {
                     $0.withUpdatedRedactSensitiveData(value)
                 }).start()
             })
         case let .keepChatNavigationStack(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Keep Chat Stack", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Keep Chat Stack", "保留聊天导航栈"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.keepChatNavigationStack = value
@@ -1327,7 +1345,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .skipReadHistory(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Skip read history", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Skip read history", "跳过已读历史"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.skipReadHistory = value
@@ -1335,7 +1353,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .alwaysDisplayTyping(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Show Typing", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Show Typing", "显示正在输入"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.alwaysDisplayTyping = value
@@ -1343,7 +1361,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .debugRatingLayout(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Rating Debug", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Rating Debug", "评分调试"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.debugRatingLayout = value
@@ -1351,7 +1369,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .crashOnSlowQueries(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Crash when slow", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Crash when slow", "慢时崩溃"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.crashOnLongQueries = value
@@ -1359,7 +1377,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .crashOnMemoryPressure(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Crash on memory pressure", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Crash on memory pressure", "内存压力时崩溃"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.crashOnMemoryPressure = value
@@ -1367,7 +1385,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case .clearTips:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Clear Tips", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Clear Tips", "清除提示"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 let _ = (arguments.sharedContext.accountManager.transaction { transaction -> Void in
                     transaction.clearNotices()
                 }).start()
@@ -1381,7 +1399,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }
             })
         case let .logTranslationRecognition(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Log Language Recognition", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Log Language Recognition", "记录语言识别"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.logLanguageRecognition = value
@@ -1389,7 +1407,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case .resetTranslationStates:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reset Translation States", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reset Translation States", "重置翻译状态"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 if let context = arguments.context {
                     let _ = context.engine.itemCache.clear(collectionIds: [
                         ApplicationSpecificItemCacheCollectionId.translationState
@@ -1397,24 +1415,24 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }
             })
         case .resetNotifications:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reset Notifications", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reset Notifications", "重置通知"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 UIApplication.shared.unregisterForRemoteNotifications()
                 
                 if let context = arguments.context {
-                    let controller = textAlertController(context: context, title: nil, text: "Now restart the app", actions: [TextAlertAction(type: .genericAction, title: "OK", action: {})])
+                    let controller = textAlertController(context: context, title: nil, text: rgDebugText("Now restart the app", "现在重启应用"), actions: [TextAlertAction(type: .genericAction, title: rgDebugText("OK", "确定"), action: {})])
                     arguments.presentController(controller, nil)
                 }
             })
         case .crash:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Crash", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Crash", "崩溃"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 preconditionFailure()
             })
         case .testPasscodeMigration:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Test Passcode Migration", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Test Passcode Migration", "测试 Passcode 迁移"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 presentPasscodeMigrationTest(arguments: arguments)
             })
         case .fillLocalSavedMessageCache:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reload Saved Messages", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reload Saved Messages", "重新加载收藏消息"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1427,16 +1445,16 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 })
             })
         case .resetDatabase:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Clear Database", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Clear Database", "清理 database"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
                 let presentationData = arguments.sharedContext.currentPresentationData.with { $0 }
                 let controller = AlertScreen(
                     configuration: AlertScreen.Configuration(actionAlignment: .vertical),
-                    text: "All secret chats will be lost.",
+                    text: rgDebugText("All secret chats will be lost.", "所有私密聊天都会丢失。"),
                     actions: [
-                        .init(title: "Clear Database", type: .defaultDestructive, action: {
+                        .init(title: rgDebugText("Clear Database", "清理 database"), type: .defaultDestructive, action: {
                             let databasePath = context.account.basePath + "/postbox/db"
                             let _ = try? FileManager.default.removeItem(atPath: databasePath)
                             exit(0)
@@ -1448,16 +1466,16 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 arguments.presentController(controller, nil)
             })
         case .resetDatabaseAndCache:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Clear Database and Cache", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Clear Database and Cache", "清理 database 和 cache"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
                 let presentationData = arguments.sharedContext.currentPresentationData.with { $0 }
                 let controller = AlertScreen(
                     configuration: AlertScreen.Configuration(actionAlignment: .vertical),
-                    text: "All secret chats will be lost.",
+                    text: rgDebugText("All secret chats will be lost.", "所有私密聊天都会丢失。"),
                     actions: [
-                        .init(title: "Clear Database", type: .defaultDestructive, action: {
+                        .init(title: rgDebugText("Clear Database", "清理 database"), type: .defaultDestructive, action: {
                             let databasePath = context.account.basePath + "/postbox"
                             let _ = try? FileManager.default.removeItem(atPath: databasePath)
                             exit(0)
@@ -1469,7 +1487,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 arguments.presentController(controller, nil)
             })
         case .resetHoles:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reset Holes", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reset Holes", "重置 Holes"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1482,7 +1500,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 })
             })
         case .resetTagHoles:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reset Tag Holes", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reset Tag Holes", "重置 Tag Holes"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1495,7 +1513,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 })
             })
         case .reindexUnread:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reindex Unread Counters", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reindex Unread Counters", "重建未读计数索引"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1508,7 +1526,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 })
             })
         case .resetCacheIndex:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reset Cache Index [!]", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reset Cache Index [!]", "重置 cache 索引 [!]"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1516,7 +1534,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 context.engine.resources.resetStorageIndex()
             })
         case .reindexCache:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reindex Cache", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reindex Cache", "重建 cache 索引"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1556,13 +1574,13 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }))
             })
         case .resetBiometricsData:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Reset Biometrics Data", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Reset Biometrics Data", "重置生物识别 data"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 let _ = updatePresentationPasscodeSettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     return settings.withUpdatedBiometricsDomainState(nil).withUpdatedShareBiometricsDomainState(nil)
                 }).start()
             })
         case .resetWebViewCache:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Clear Web View Cache", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Clear Web View Cache", "清理 WebView cache"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 WKWebsiteDataStore.default().removeData(ofTypes: [
                     WKWebsiteDataTypeDiskCache,
                     WKWebsiteDataTypeOfflineWebApplicationCache,
@@ -1577,7 +1595,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 ], modifiedSince: Date(timeIntervalSince1970: 0), completionHandler:{ })
             })
         case .removeDownloadedModels:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Remove Downloaded Models", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Remove Downloaded Models", "删除已下载模型"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 removeDownloadedCutoutModel()
                 removeDownloadedImageInpaintingModel()
                 removeDownloadedAgeVerificationModels()
@@ -1585,7 +1603,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 arguments.presentController(OverlayStatusController(theme: presentationData.theme, type: .success), nil)
             })
         case .optimizeDatabase:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Optimize Database", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Optimize Database", "优化 database"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -1601,7 +1619,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 })
             })
         case let .photoPreview(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Media Preview (Updated)", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Media Preview (Updated)", "媒体预览（新版）"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1611,7 +1629,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .knockoutWallpaper(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Knockout Wallpaper", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Knockout Wallpaper", "Knockout 壁纸"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1621,7 +1639,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .experimentalCompatibility(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Experimental Compatibility", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Experimental Compatibility", "实验兼容性"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1631,7 +1649,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .enableDebugDataDisplay(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Debug Data Display", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Debug Data Display", "调试 data 显示"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1641,7 +1659,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .fakeGlass(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Fake glass", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Fake glass", "假 glass"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1651,7 +1669,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .forceClearGlass(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Force clear glass", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Force clear glass", "强制透明 glass"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1661,7 +1679,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .debugRipple(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Debug Ripple", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Debug Ripple", "调试 Ripple"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1673,7 +1691,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
         case let .widgetsInExtension(value):
             // The message widget runtime extension (design 2026-11-12, M4): widgets booted from now on run in it, for
             // comparison with the in-app path on one device. iOS 26 and later, a build that embeds it.
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Widgets in the runtime extension", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Widgets in the runtime extension", "运行时扩展中的 Widget"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1688,8 +1706,8 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             // JSC cannot run (its private functions missing) a widget on it fails to start, and the row says so.
             // Widgets in the runtime extension always run QuickJS. A tap moves to the next.
             let choices: Int32 = 3
-            let titles = ["Server", "QuickJS", MessageWidgetEngine.jscAvailable ? "JSC" : "JSC (unavailable here)"]
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Widget engine", label: titles[Int(max(0, min(2, value)))], sectionId: self.section, style: .blocks, action: {
+            let titles = [rgDebugText("Server", "服务器"), "QuickJS", MessageWidgetEngine.jscAvailable ? "JSC" : rgDebugText("JSC (unavailable here)", "JSC（此处不可用）")]
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Widget engine", "Widget 引擎"), label: titles[Int(max(0, min(2, value)))], sectionId: self.section, style: .blocks, action: {
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1709,7 +1727,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .inputDecTextBackend(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Text Field v2: InputDec backend", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Text Field v2: InputDec backend", "文本框 v2：InputDec 后端"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1719,7 +1737,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .coreListChatBackend(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Chat: CoreList backend (PoC)", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Chat: CoreList backend (PoC)", "聊天：CoreList 后端 (PoC)"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1729,7 +1747,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .coreListScrollTrace(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Chat: CoreList scroll trace", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Chat: CoreList scroll trace", "聊天：CoreList 滚动跟踪"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1739,7 +1757,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .chatMediaEditorLegacy(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Chat: legacy media editor", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Chat: legacy media editor", "聊天：旧版媒体编辑器"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1749,7 +1767,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .mediaGridLegacy(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Media picker: legacy grid", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Media picker: legacy grid", "媒体选择器：旧版网格"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1759,7 +1777,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .sharedMediaGridLegacy(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Shared media: legacy grid", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Shared media: legacy grid", "共享媒体：旧版网格"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1769,7 +1787,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .storyLegacyVideoWriter(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Stories: legacy video writer", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Stories: legacy video writer", "Stories：旧版视频写入器"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1779,7 +1797,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .chatLegacyVideoWriter(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Chat videos: legacy video writer", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Chat videos: legacy video writer", "聊天视频：旧版视频写入器"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1789,7 +1807,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .chatSideListLegacy(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Chat side list: legacy strip", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Chat side list: legacy strip", "聊天侧边列表：旧版条带"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1799,7 +1817,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .chatListLegacy(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Chat list: legacy screen [Restart App]", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Chat list: legacy screen [Restart App]", "聊天列表：旧版页面 [重启应用]"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1809,7 +1827,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .settingsV2(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Settings v2 [Restart App]", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Settings v2 [Restart App]", "设置 v2 [重启应用]"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1819,7 +1837,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .profileV2(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Profile v2", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Profile v2", "资料页 v2"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1829,7 +1847,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .springSendAnimation(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Chat: spring send animation", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Chat: spring send animation", "聊天：弹簧发送动画"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1839,7 +1857,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .chatCompanion(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Chat: companion", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Chat: companion", "聊天：companion"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1849,7 +1867,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .fakeWalletTransfers(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Wallet: fake transfers", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Wallet: fake transfers", "钱包：假转账"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -1863,10 +1881,10 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             let posts: () -> [EngineLocalWidgetPost]
             switch self {
             case .insertWidgetConformanceSet:
-                title = "Insert widget conformance set"
+                title = rgDebugText("Insert widget conformance set", "插入 Widget 一致性测试集")
                 posts = widgetConformanceDebugPosts
             default:
-                title = "Insert widget games"
+                title = rgDebugText("Insert widget games", "插入 Widget 游戏")
                 posts = widgetGamesDebugPosts
             }
             return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
@@ -1890,7 +1908,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             // widget-sandbox v0.3.0's renderer stress kit (packages/stress CLIENTS.md): run on a device, with no debugger
             // attached, low power mode off and the device cool; the run file is offered to share at the end. DEBUG builds
             // carry the kit; elsewhere the item does nothing.
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: production ? "Run widget stress kit (production)" : "Run widget stress kit (measure)", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: production ? rgDebugText("Run widget stress kit (production)", "运行 Widget 压力测试套件（正式）") : rgDebugText("Run widget stress kit (measure)", "运行 Widget 压力测试套件（测量）"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let root = widgetStressDebugKitRoot(), let kit = try? MessageWidgetStressKit(root: root), let presenter = arguments.getRootController() else {
                     return
                 }
@@ -1908,36 +1926,36 @@ private enum DebugControllerEntry: ItemListNodeEntry {
         case .openWidgetProfilePage:
             // The bot-profile widget design's debug path (§6.8): a conformance case on a page (`auto/46`–`48`, whose
             // header says `"surface": "profile"`) shows on the next bot profile opened, in place of the server's widget.
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Open widget profile page", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Open widget profile page", "打开 Widget 资料页"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 let cases = widgetProfilePageDebugCases()
                 let present: (String) -> Void = { text in
-                    let controller = textAlertController(sharedContext: arguments.sharedContext, title: "Widget profile page", text: text, actions: [TextAlertAction(type: .genericAction, title: "OK", action: {})])
+                    let controller = textAlertController(sharedContext: arguments.sharedContext, title: rgDebugText("Widget profile page", "Widget 资料页"), text: text, actions: [TextAlertAction(type: .genericAction, title: rgDebugText("OK", "确定"), action: {})])
                     arguments.presentController(controller, nil)
                 }
                 if cases.isEmpty {
-                    present("No profile cases in this build (WidgetConformance.bundle)")
+                    present(rgDebugText("No profile cases in this build (WidgetConformance.bundle)", "此构建没有资料页用例 (WidgetConformance.bundle)"))
                     return
                 }
                 var actions = cases.map { item -> TextAlertAction in
                     return TextAlertAction(type: .genericAction, title: item.name, action: {
                         MessageWidgetProfilePageDebug.setNextOpen(html: item.html)
-                        present("Open a bot's profile: it shows \(item.name) before Start, its button inert, once.")
+                        present(rgDebugText("Open a bot's profile: it shows \(item.name) before Start, its button inert, once.", "打开一个机器人的资料页：它会在 Start 前显示 \(item.name)，按钮无效，仅一次。"))
                     })
                 }
-                actions.append(TextAlertAction(type: .defaultAction, title: "Cancel", action: {}))
-                let controller = textAlertController(sharedContext: arguments.sharedContext, title: "Widget profile page", text: "Show on the next bot profile opened", actions: actions, actionLayout: .vertical)
+                actions.append(TextAlertAction(type: .defaultAction, title: rgDebugText("Cancel", "取消"), action: {}))
+                let controller = textAlertController(sharedContext: arguments.sharedContext, title: rgDebugText("Widget profile page", "Widget 资料页"), text: rgDebugText("Show on the next bot profile opened", "在下次打开的机器人资料页显示"), actions: actions, actionLayout: .vertical)
                 arguments.presentController(controller, nil)
             })
         case .widgetExtensionSelfTest:
             // The message widget runtime extension (design 2026-11-12, M1): launches it, boots the widget games in it and
             // in this process, and shows whether they match. iOS 26 and later, and only in a build that embeds it.
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Widget extension self-test", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Widget extension self-test", "Widget 扩展自检"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 let present: (String) -> Void = { text in
-                    let controller = textAlertController(sharedContext: arguments.sharedContext, title: "Widget extension", text: text, actions: [TextAlertAction(type: .genericAction, title: "OK", action: {})])
+                    let controller = textAlertController(sharedContext: arguments.sharedContext, title: rgDebugText("Widget extension", "Widget 扩展"), text: text, actions: [TextAlertAction(type: .genericAction, title: rgDebugText("OK", "确定"), action: {})])
                     arguments.presentController(controller, nil)
                 }
                 guard #available(iOS 26.0, *) else {
-                    present("Needs iOS 26 or later")
+                    present(rgDebugText("Needs iOS 26 or later", "需要 iOS 26 或更高版本"))
                     return
                 }
                 Task {
@@ -1951,7 +1969,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             // widget-sandbox v0.5.0: the wallet window a message widget opens, with a bot of the account's in its header
             // and its touch shield (0.8 s, as MessageWidgetWalletWindow's), to look at on a device or the simulator.
             // Confirm only closes it: nothing is sent.
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Show widget wallet window (nothing is sent)", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Show widget wallet window (nothing is sent)", "显示 Widget 钱包窗口（不会发送任何内容）"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context, let walletContext = context.walletContext else {
                     return
                 }
@@ -1991,7 +2009,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 })
             })
         case let .respectSystemMicrophone(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Recording: respect system microphone", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Recording: respect system microphone", "录制：遵循系统麦克风"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2001,7 +2019,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .useModernVideoMessagePipeline(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Use Modern Video Message Pipeline", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Use Modern Video Message Pipeline", "使用 Modern Video Message Pipeline"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2014,7 +2032,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .videoMessageCameraMode(value):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Video Message Camera", label: value.debugTitle, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Video Message Camera", "视频消息相机"), label: value.debugTitle, sectionId: self.section, style: .blocks, action: {
                 let presentationData = arguments.sharedContext.currentPresentationData.with { $0 }
                 var actions: [AlertScreen.Action] = []
                 for mode in ExperimentalUISettings.VideoMessageCameraMode.allCases {
@@ -2030,14 +2048,14 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 actions.append(.init(title: presentationData.strings.Common_Cancel))
                 let controller = AlertScreen(
                     configuration: AlertScreen.Configuration(actionAlignment: .vertical),
-                    text: "Reopen the camera to apply. VGA and HD use the Modern Video Message Pipeline and record 480×480 at 30 FPS.",
+                    text: rgDebugText("Reopen the camera to apply. VGA and HD use the Modern Video Message Pipeline and record 480×480 at 30 FPS.", "重新打开相机后生效。VGA 和 HD 使用 Modern Video Message Pipeline，以 30 FPS 录制 480×480。"),
                     actions: actions,
                     updatedPresentationData: (presentationData, arguments.sharedContext.presentationData)
                 )
                 arguments.presentController(controller, nil)
             })
         case let .browserExperiment(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Inline UI", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Inline UI", "Inline UI"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2047,7 +2065,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .allForumsHaveTabs(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Forum Tabs Debug", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Forum Tabs Debug", "论坛标签调试"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2057,7 +2075,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .enableReactionOverrides(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Effect Overrides", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Effect Overrides", "特效覆盖"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2071,7 +2089,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .compressedEmojiCache(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Compressed Emoji Cache", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Compressed Emoji Cache", "压缩 Emoji cache"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2091,7 +2109,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .checkSerializedData(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Check Serialized Data", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Check Serialized Data", "检查序列化 data"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2101,7 +2119,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .enableQuickReactionSwitch(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Enable Quick Reaction", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Enable Quick Reaction", "启用快捷回应"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2111,7 +2129,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .experimentalCallMute(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "[WIP] OS mic mute", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("[WIP] OS mic mute", "[WIP] 系统麦克风静音"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2121,7 +2139,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .groupCallCustomEngine(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Group calls: custom engine", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Group calls: custom engine", "群组通话：自定义引擎"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2131,7 +2149,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .callVideoDebugControls(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Call video debug controls", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Call video debug controls", "通话视频调试控件"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2141,7 +2159,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .groupCallScreenShareAsCamera(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Group calls: screen share as camera", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Group calls: screen share as camera", "群组通话：屏幕共享作相机"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2151,7 +2169,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .groupCallAv1ScreenSharing(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Group calls: AV1 screen sharing", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Group calls: AV1 screen sharing", "群组通话：AV1 屏幕共享"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2165,11 +2183,11 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             // Opus DRED with, in place of the server's group_call_dred_loss.
             func title(_ value: Int32?) -> String {
                 guard let value else {
-                    return "Server"
+                    return rgDebugText("Server", "服务器")
                 }
-                return value == 0 ? "Off" : "\(value)%"
+                return value == 0 ? rgDebugText("Off", "关") : "\(value)%"
             }
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Group calls: DRED loss", label: title(value), sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Group calls: DRED loss", "群组通话：DRED 丢包"), label: title(value), sectionId: self.section, style: .blocks, action: {
                 let presentationData = arguments.sharedContext.currentPresentationData.with { $0 }
                 var actions: [AlertScreen.Action] = []
                 // With in-band FEC off, DRED's share of the bitrate grows with the figure up to 25% and no further
@@ -2186,7 +2204,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 actions.append(.init(title: presentationData.strings.Common_Cancel))
                 let controller = AlertScreen(
                     configuration: AlertScreen.Configuration(actionAlignment: .vertical),
-                    text: "The loss figure the next group call sends Opus DRED with (1 s of DRED at 40 kbit/s, no in-band FEC), in place of the server's group_call_dred_loss. Off sends none. Receiving is unchanged.",
+                    text: rgDebugText("The loss figure the next group call sends Opus DRED with (1 s of DRED at 40 kbit/s, no in-band FEC), in place of the server's group_call_dred_loss. Off sends none. Receiving is unchanged.", "下次群组通话发送 Opus DRED 时用的丢包数值（1 秒 DRED，40 kbit/s，无带内 FEC），替代服务器的 group_call_dred_loss。关则不发送。接收不变。"),
                     actions: actions,
                     updatedPresentationData: (presentationData, arguments.sharedContext.presentationData)
                 )
@@ -2196,11 +2214,11 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             // Opus DRED in 1:1 calls (TelegramCallsUI CallDredSettings), in place of the server's audio_dred.
             func title(_ value: Bool?) -> String {
                 guard let value else {
-                    return "Server"
+                    return rgDebugText("Server", "服务器")
                 }
-                return value ? "On" : "Off"
+                return value ? rgDebugText("On", "开") : rgDebugText("Off", "关")
             }
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Calls: DRED", label: title(value), sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Calls: DRED", "通话：DRED"), label: title(value), sectionId: self.section, style: .blocks, action: {
                 let presentationData = arguments.sharedContext.currentPresentationData.with { $0 }
                 var actions: [AlertScreen.Action] = []
                 for option: Bool? in [nil, true, false] {
@@ -2215,7 +2233,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 actions.append(.init(title: presentationData.strings.Common_Cancel))
                 let controller = AlertScreen(
                     configuration: AlertScreen.Configuration(actionAlignment: .vertical),
-                    text: "Opus DRED in the next 1:1 call (call versions 10.0.0 and 11.0.0), in place of the server's audio_dred: the amount follows the loss the other side reports, at 48–64 kbit/s. Both sides decide for themselves.",
+                    text: rgDebugText("Opus DRED in the next 1:1 call (call versions 10.0.0 and 11.0.0), in place of the server's audio_dred: the amount follows the loss the other side reports, at 48–64 kbit/s. Both sides decide for themselves.", "下次一对一通话的 Opus DRED（通话版本 10.0.0 和 11.0.0），替代服务器的 audio_dred：量随对方报告的丢包走，48–64 kbit/s。双方各自决定。"),
                     actions: actions,
                     updatedPresentationData: (presentationData, arguments.sharedContext.presentationData)
                 )
@@ -2242,7 +2260,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .enableUpdates(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Enable Updates", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Enable Updates", "启用更新"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2252,7 +2270,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .concurrentAudioSession(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Concurrent Audio Session [Restart App]", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Concurrent Audio Session [Restart App]", "并发音频会话 [重启应用]"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 UserDefaults.standard.set(value, forKey: ExperimentalUISettings.concurrentAudioSessionDefaultsKey)
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
@@ -2273,7 +2291,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .enableLocalTranslation(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Local Translation", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Local Translation", "本地翻译"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2284,7 +2302,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             })
         case .speechModels:
             // The speech models from messages.getTranscriptionModels: what the server lists, what is downloaded.
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Speech Models", label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Speech Models", "语音模型"), label: "", sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -2293,26 +2311,26 @@ private enum DebugControllerEntry: ItemListNodeEntry {
         case .deleteLocalTranscriptions:
             // The transcriptions this phone made of voice and video messages (the guide's beta-only tool; the user,
             // 2026-11-25: in Debug Settings, not Dictation's screen).
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Delete Local Transcriptions", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Delete Local Transcriptions", "删除本地转写"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
                 let _ = (LocalMessageTranscription.deleteAllMadeOnDevice(context: context)
                 |> deliverOnMainQueue).startStandalone(next: { count in
-                    arguments.presentController(textAlertController(sharedContext: arguments.sharedContext, title: nil, text: "Deleted the transcriptions of \(count) messages made on this phone.", actions: [
-                        TextAlertAction(type: .defaultAction, title: "OK", action: {})
+                    arguments.presentController(textAlertController(sharedContext: arguments.sharedContext, title: nil, text: rgDebugText("Deleted the transcriptions of \(count) messages made on this phone.", "已删除此手机上 \(count) 条消息的转写。"), actions: [
+                        TextAlertAction(type: .defaultAction, title: rgDebugText("OK", "确定"), action: {})
                     ]), nil)
                 })
             })
         case let .recordDictationAudio(value):
             // The full audio of the last 3 dictations into the text field, rotating, each with a note of what the session
             // did (the user, 2026-11-26): `ChatInputDictationAudioArchive`. Off, nothing more is kept; what was kept stays.
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Record Dictation Audio (Last 3)", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Record Dictation Audio (Last 3)", "录制听写音频（最近 3 条）"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 ChatInputDictationAudioArchive.shared.isEnabled = value
             })
         case let .sendDictationAudio(count):
             // The kept dictations (WAVs and notes) in one zip, sent to a chat as the logs are.
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Send Dictation Audio (\(count))", kind: count == 0 ? .disabled : .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Send Dictation Audio (\(count))", "发送听写音频 (\(count))"), kind: count == 0 ? .disabled : .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard count != 0, let context = arguments.context, context.sharedContext.applicationBindings.isMainApp else {
                     return
                 }
@@ -2342,7 +2360,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 arguments.pushController(controller)
             })
         case let .disableVideoAspectScaling(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Video Cropping Optimization", value: !value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Video Cropping Optimization", "视频裁剪优化"), value: !value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = arguments.sharedContext.accountManager.transaction ({ transaction in
                     transaction.updateSharedData(ApplicationSpecificSharedDataKeys.experimentalUISettings, { settings in
                         var settings = settings?.get(ExperimentalUISettings.self) ?? ExperimentalUISettings.defaultSettings
@@ -2352,7 +2370,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }).start()
             })
         case let .enableNetworkFramework(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Network X [Restart App]", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Network X [Restart App]", "Network X [重启应用]"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 if let context = arguments.context {
                     let _ = updateNetworkSettingsInteractively(postbox: context.account.postbox, network: context.account.network, { settings in
                         var settings = settings
@@ -2362,7 +2380,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }
             })
         case let .enableNetworkExperiments(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Download X [Restart App]", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Download X [Restart App]", "Download X [重启应用]"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 if let context = arguments.context {
                     let _ = updateNetworkSettingsInteractively(postbox: context.account.postbox, network: context.account.network, { settings in
                         var settings = settings
@@ -2372,7 +2390,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 }
             })
         case let .rustMTProtoEngine(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Rust MTProto [Restart App]", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Rust MTProto [Restart App]", "Rust MTProto [重启应用]"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateNetworkEngineSettings(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.engine = value ? .rust : .mtProtoKit
@@ -2384,22 +2402,22 @@ private enum DebugControllerEntry: ItemListNodeEntry {
         case let .ptsTotalLimitOverride(value):
             let label: String
             if let value {
-                label = value >= 1 ? "\(value)" : "No limit"
+                label = value >= 1 ? "\(value)" : rgDebugText("No limit", "无限制")
             } else {
-                label = "App config"
+                label = rgDebugText("App config", "应用配置")
             }
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Difference limit", label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Difference limit", "Difference 上限"), label: label, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
                 let presentationData = arguments.sharedContext.currentPresentationData.with { $0 }
                 var actions: [AlertScreen.Action] = []
                 let options: [(title: String, value: Int32?)] = [
-                    ("App config", nil),
+                    (rgDebugText("App config", "应用配置"), nil),
                     ("10", 10),
                     ("100", 100),
                     ("1000", 1000),
-                    ("No limit", 0)
+                    (rgDebugText("No limit", "无限制"), 0)
                 ]
                 for option in options {
                     actions.append(.init(title: option.title, action: {
@@ -2413,7 +2431,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 actions.append(.init(title: presentationData.strings.Common_Cancel))
                 let controller = AlertScreen(
                     configuration: AlertScreen.Configuration(actionAlignment: .vertical),
-                    text: "The pts total limit sent with updates.getDifference, from the next poll on (debug builds only). A small value makes a short offline gap answer differenceTooLong, so the account goes through a real reset.",
+                    text: rgDebugText("The pts total limit sent with updates.getDifference, from the next poll on (debug builds only). A small value makes a short offline gap answer differenceTooLong, so the account goes through a real reset.", "随 updates.getDifference 发送的 pts 总上限，下次轮询起生效（仅调试构建）。数值小会让短暂离线也返回 differenceTooLong，账号走真正的重置。"),
                     actions: actions,
                     updatedPresentationData: (presentationData, arguments.sharedContext.presentationData)
                 )
@@ -2423,22 +2441,22 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             let label: String
             switch value {
             case .none:
-                label = "Server key"
+                label = rgDebugText("Server key", "服务器键")
             case .some(true):
-                label = "On"
+                label = rgDebugText("On", "开")
             case .some(false):
-                label = "Off"
+                label = rgDebugText("Off", "关")
             }
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Lean sync core [Restart App]", label: label, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Lean sync core [Restart App]", "Lean sync core [重启应用]"), label: label, sectionId: self.section, style: .blocks, action: {
                 let presentationData = arguments.sharedContext.currentPresentationData.with { $0 }
                 let actionSheet = ActionSheetController(presentationData: presentationData)
                 var items: [ActionSheetItem] = [
-                    ActionSheetTextItem(title: "Every account's state sync on the Lean sync core, from the next launch. Kept by the app, so Clear Database keeps it. Server key: each account's app configuration (ios_lean_sync_core) decides.", parseMarkdown: false)
+                    ActionSheetTextItem(title: rgDebugText("Every account's state sync on the Lean sync core, from the next launch. Kept by the app, so Clear Database keeps it. Server key: each account's app configuration (ios_lean_sync_core) decides.", "所有账号的状态同步走 Lean sync core，下次启动起生效。由应用保存，清理 database 不会删。服务器键：由各账号应用配置 (ios_lean_sync_core) 决定。"), parseMarkdown: false)
                 ]
                 let options: [(title: String, value: Bool?)] = [
-                    ("Server key", nil),
-                    ("On", true),
-                    ("Off", false)
+                    (rgDebugText("Server key", "服务器键"), nil),
+                    (rgDebugText("On", "开"), true),
+                    (rgDebugText("Off", "关"), false)
                 ]
                 for option in options {
                     items.append(ActionSheetButtonItem(title: option.title, color: .accent, action: { [weak actionSheet] in
@@ -2461,7 +2479,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 arguments.presentController(actionSheet, nil)
             })
         case .exportSyncRecording:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Export sync recording", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Export sync recording", "导出同步记录"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 guard let context = arguments.context else {
                     return
                 }
@@ -2481,23 +2499,23 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                 })
             })
         case .restorePurchases:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Restore Purchases", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Restore Purchases", "恢复购买"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.context?.inAppPurchaseManager?.restorePurchases(completion: { state in
                     let text: String
                     switch state {
                         case .succeed:
-                            text = "Done"
+                            text = rgDebugText("Done", "完成")
                         case .failed:
-                            text = "Failed"
+                            text = rgDebugText("Failed", "失败")
                     }
                     if let context = arguments.context {
-                        let controller = textAlertController(context: context, title: nil, text: text, actions: [TextAlertAction(type: .genericAction, title: "OK", action: {})])
+                        let controller = textAlertController(context: context, title: nil, text: text, actions: [TextAlertAction(type: .genericAction, title: rgDebugText("OK", "确定"), action: {})])
                         arguments.presentController(controller, nil)
                     }
                 })
             })
         case let .disableReloginTokens(value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Disable Relogin Tokens", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Disable Relogin Tokens", "禁用重新登录 Token"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 let _ = updateExperimentalUISettingsInteractively(accountManager: arguments.sharedContext.accountManager, { settings in
                     var settings = settings
                     settings.disableReloginTokens = value
@@ -2513,7 +2531,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
             let bundleBuild = bundle.infoDictionary?[kCFBundleVersionKey as String] ?? ""
             return ItemListTextItem(presentationData: presentationData, text: .plain("Telegram for iOS \(bundleVersion) (\(bundleBuild))\n\(bundleId)"), sectionId: self.section, textAlignment: .center)
         case .collectCpuProfile:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Collect CPU Profile (10s)", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Collect CPU Profile (10s)", "采集 CPU Profile (10s)"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 let presentationData = arguments.sharedContext.currentPresentationData.with { $0 }
                 let statusController = OverlayStatusController(theme: presentationData.theme, type: .loading(cancelled: nil))
                 arguments.presentController(statusController, nil)
@@ -2523,7 +2541,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                     statusController.dismiss()
 
                     guard let report = report else {
-                        arguments.presentController(OverlayStatusController(theme: presentationData.theme, type: .genericSuccess("A profile is already running", false)), nil)
+                        arguments.presentController(OverlayStatusController(theme: presentationData.theme, type: .genericSuccess(rgDebugText("A profile is already running", "已有 Profile 在运行"), false)), nil)
                         return
                     }
 
@@ -2538,14 +2556,14 @@ private enum DebugControllerEntry: ItemListNodeEntry {
 
                     do {
                         try report.write(toFile: logsPath + "/" + fileName, atomically: true, encoding: .utf8)
-                        arguments.presentController(OverlayStatusController(theme: presentationData.theme, type: .genericSuccess("Saved \(fileName). Send it with Send Profile Logs.", false)), nil)
+                        arguments.presentController(OverlayStatusController(theme: presentationData.theme, type: .genericSuccess(rgDebugText("Saved \(fileName). Send it with Send Profile Logs.", "已保存 \(fileName)。用“发送 Profile 日志”发送。"), false)), nil)
                     } catch let error {
-                        arguments.presentController(OverlayStatusController(theme: presentationData.theme, type: .genericSuccess("Could not save the profile: \(error.localizedDescription)", false)), nil)
+                        arguments.presentController(OverlayStatusController(theme: presentationData.theme, type: .genericSuccess(rgDebugText("Could not save the profile: \(error.localizedDescription)", "无法保存 Profile：\(error.localizedDescription)"), false)), nil)
                     }
                 })
             })
         case .sendProfileLogs:
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "Send Profile Logs", label: "", sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Send Profile Logs", "发送 Profile 日志"), label: "", sectionId: self.section, style: .blocks, action: {
                 let logsPath = arguments.sharedContext.basePath + "/logs/profile-logs"
                 let _ = (Logger(rootPath: logsPath, basePath: logsPath).collectLogs()
                     |> deliverOnMainQueue).start(next: { logs in
@@ -2553,7 +2571,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                     var actions: [AlertScreen.Action] = []
 
                     if let context = arguments.context, context.sharedContext.applicationBindings.isMainApp {
-                        actions.append(.init(title: "Via Telegram", action: {
+                        actions.append(.init(title: rgDebugText("Via Telegram", "通过 Telegram"), action: {
                             let controller = context.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled]))
                             controller.peerSelected = { [weak controller] peer, _ in
                                 let peerId = peer.id
@@ -2603,7 +2621,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                             arguments.pushController(controller)
                         }))
                     }
-                    actions.append(.init(title: "Via Email", action: {
+                    actions.append(.init(title: rgDebugText("Via Email", "通过电子邮件"), action: {
                         let composeController = MFMailComposeViewController()
                         composeController.mailComposeDelegate = arguments.mailComposeDelegate
                         composeController.setSubject("Telegram CPU Profiles")
@@ -2619,7 +2637,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
                     let controller = AlertScreen(
                         configuration: AlertScreen.Configuration(actionAlignment: .vertical),
                         content: [
-                            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: "Send Profile Logs")))
+                            AnyComponentWithIdentity(id: "title", component: AnyComponent(AlertTitleComponent(title: rgDebugText("Send Profile Logs", "发送 Profile 日志"))))
                         ],
                         actions: actions,
                         updatedPresentationData: (presentationData, arguments.sharedContext.presentationData)
@@ -2632,7 +2650,7 @@ private enum DebugControllerEntry: ItemListNodeEntry {
 }
 
 private func debugControllerEntries(context: AccountContext?, sharedContext: SharedAccountContext, presentationData: PresentationData, loggingSettings: LoggingSettings, mediaInputSettings: MediaInputSettings, experimentalSettings: ExperimentalUISettings, networkSettings: NetworkSettings?, networkEngineSettings: NetworkEngineSettings, hasLegacyAppData: Bool, useBetaFeatures: Bool, stateSyncDebugSettings: StateSyncDebugSettings, leanSyncCoreSettings: LeanSyncCoreSettings, dictationAudio: ChatInputDictationAudioArchive.State) -> [DebugControllerEntry] {
-    var entries: [DebugControllerEntry] = [.versionInfo(presentationData.theme)]
+    var entries: [DebugControllerEntry] = [.chineseDisplay(UserDefaults.standard.object(forKey: rgDebugChineseDefaultsKey) as? Bool ?? true), .versionInfo(presentationData.theme)]
 
     let isMainApp = sharedContext.applicationBindings.isMainApp
     
@@ -2813,7 +2831,7 @@ private func debugControllerEntries(context: AccountContext?, sharedContext: Sha
             // The engine this account actually runs. The switch alone does not say: the factory
             // still declines (WEB proxy, DC address overrides) and mtproto_engine_rust_disabled
             // forces MtProtoKit.
-            entries.append(.networkEngineInfo("Engine: \(context.account.network.engineKind.rawValue)"))
+            entries.append(.networkEngineInfo(rgDebugText("Engine: \(context.account.network.engineKind.rawValue)", "引擎：\(context.account.network.engineKind.rawValue)")))
             // The account's `pts_total_limit` override (`currentPtsTotalLimit`), in every build.
             entries.append(.ptsTotalLimitOverride(stateSyncDebugSettings.ptsTotalLimitOverride))
             // Overrides `ios_lean_sync_core` for every account when it is opened (`storedUseLeanSyncCore`), in every
@@ -2831,7 +2849,7 @@ private func debugControllerEntries(context: AccountContext?, sharedContext: Sha
     }
 
     if let backupHostOverride = networkSettings?.backupHostOverride {
-        entries.append(.hostInfo(presentationData.theme, "Host: \(backupHostOverride)"))
+        entries.append(.hostInfo(presentationData.theme, rgDebugText("Host: \(backupHostOverride)", "主机：\(backupHostOverride)")))
     }
     
     entries.append(.collectCpuProfile)
@@ -2876,8 +2894,8 @@ public func debugController(sharedContext: SharedAccountContext, context: Accoun
         preferencesSignal = .single((nil, nil))
     }
     
-    let signal = combineLatest(sharedContext.presentationData, sharedContext.accountManager.sharedData(keys: Set([SharedDataKeys.loggingSettings, ApplicationSpecificSharedDataKeys.mediaInputSettings, ApplicationSpecificSharedDataKeys.experimentalUISettings, SharedDataKeys.networkEngineSettings, SharedDataKeys.leanSyncCoreSettings])), preferencesSignal, ChatInputDictationAudioArchive.shared.state)
-    |> map { presentationData, sharedData, preferences, dictationAudio -> (ItemListControllerState, (ItemListNodeState, Any)) in
+    let signal = combineLatest(sharedContext.presentationData, sharedContext.accountManager.sharedData(keys: Set([SharedDataKeys.loggingSettings, ApplicationSpecificSharedDataKeys.mediaInputSettings, ApplicationSpecificSharedDataKeys.experimentalUISettings, SharedDataKeys.networkEngineSettings, SharedDataKeys.leanSyncCoreSettings])), preferencesSignal, ChatInputDictationAudioArchive.shared.state, rgDebugChinesePromise.get())
+    |> map { presentationData, sharedData, preferences, dictationAudio, chineseDisplay -> (ItemListControllerState, (ItemListNodeState, Any)) in
         let loggingSettings: LoggingSettings
         if let value = sharedData.entries[SharedDataKeys.loggingSettings]?.get(LoggingSettings.self) {
             loggingSettings = value
@@ -2911,8 +2929,8 @@ public func debugController(sharedContext: SharedAccountContext, context: Accoun
             useBetaFeatures = context.account.network.useBetaFeatures
         }
         
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Debug Settings"), leftNavigationButton: leftNavigationButton, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: debugControllerEntries(context: context, sharedContext: sharedContext, presentationData: presentationData, loggingSettings: loggingSettings, mediaInputSettings: mediaInputSettings, experimentalSettings: experimentalSettings, networkSettings: networkSettings, networkEngineSettings: networkEngineSettings, hasLegacyAppData: hasLegacyAppData, useBetaFeatures: useBetaFeatures, stateSyncDebugSettings: stateSyncDebugSettings, leanSyncCoreSettings: leanSyncCoreSettings, dictationAudio: dictationAudio), style: .blocks)
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(rgDebugText("Debug Settings", "调试设置")), leftNavigationButton: leftNavigationButton, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: debugControllerEntries(context: context, sharedContext: sharedContext, presentationData: presentationData, loggingSettings: loggingSettings, mediaInputSettings: mediaInputSettings, experimentalSettings: experimentalSettings, networkSettings: networkSettings, networkEngineSettings: networkEngineSettings, hasLegacyAppData: hasLegacyAppData, useBetaFeatures: useBetaFeatures, stateSyncDebugSettings: stateSyncDebugSettings, leanSyncCoreSettings: leanSyncCoreSettings, dictationAudio: dictationAudio), style: .blocks, entriesVersion: chineseDisplay ? 1 : 0)
         
         return (controllerState, (listState, arguments))
     }
@@ -2940,7 +2958,7 @@ public func debugController(sharedContext: SharedAccountContext, context: Accoun
                     .separator
                 ]
                 if let context = arguments.context, context.sharedContext.applicationBindings.isMainApp {
-                    subItems.append(.action(ContextMenuActionItem(text: "Via Telegram", icon: { theme in
+                    subItems.append(.action(ContextMenuActionItem(text: rgDebugText("Via Telegram", "通过 Telegram"), icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Telegram"), color: theme.contextMenu.primaryColor)
                     }, action: { menu, _ in
                         menu?.dismiss(completion: {
@@ -2949,7 +2967,7 @@ public func debugController(sharedContext: SharedAccountContext, context: Accoun
                     })))
                 }
                 if option != .sendAllLogs && option != .sendStorageStats {
-                    subItems.append(.action(ContextMenuActionItem(text: "Via Email", icon: { theme in
+                    subItems.append(.action(ContextMenuActionItem(text: rgDebugText("Via Email", "通过电子邮件"), icon: { theme in
                         return generateTintedImage(image: UIImage(bundleImageName: "Item List/Icons/Email"), color: theme.contextMenu.primaryColor)
                     }, action: { menu, _ in
                         menu?.dismiss(completion: {

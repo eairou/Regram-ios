@@ -4395,9 +4395,10 @@ func settingsSearchableItems(
 
         allItems.append(SettingsSearchableItem(
             id: "debug/crash_reports",
-            title: "Crash Logs",
+            // mycode：跟随调试设置页中文显示开关，默认中文。
+            title: (UserDefaults.standard.object(forKey: "rgDebugSettingsChineseDisplay") as? Bool ?? true) ? "崩溃日志" : "Crash Logs",
             icon: .support,
-            breadcrumbs: ["Debug Settings"],
+            breadcrumbs: [(UserDefaults.standard.object(forKey: "rgDebugSettingsChineseDisplay") as? Bool ?? true) ? "调试设置" : "Debug Settings"],
             present: { context, _, present in
                 present(.push, crashReportsController(sharedContext: context.sharedContext, context: context))
             }

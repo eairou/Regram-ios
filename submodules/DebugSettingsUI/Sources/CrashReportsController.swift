@@ -134,8 +134,8 @@ private final class CrashReportActions {
         let deviceType = UIDevice.current.model
         #endif
         let metadata = CrashReportMetadata(
-            applicationVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "Unknown",
-            buildVersion: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "Unknown",
+            applicationVersion: bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? rgDebugText("Unknown", "未知"),
+            buildVersion: bundle.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? rgDebugText("Unknown", "未知"),
             osVersion: ProcessInfo.processInfo.operatingSystemVersionString,
             deviceType: deviceType,
             architecture: architecture
@@ -145,7 +145,7 @@ private final class CrashReportActions {
                 abort()
             })
         } catch {
-            self.alert("Could Not Save Test Log", "The app was not crashed because the test log could not be saved.\n\n\(error.localizedDescription)")
+            self.alert(rgDebugText("Could Not Save Test Log", "无法保存测试日志"), rgDebugText("The app was not crashed because the test log could not be saved.\n\n\(error.localizedDescription)", "由于无法保存测试日志，应用未崩溃。\n\n\(error.localizedDescription)"))
         }
     }
     #endif
@@ -154,39 +154,39 @@ private final class CrashReportActions {
         guard self.canPresent, let sourceNode = self.reportNode(report.id) else { return }
         let data = self.sharedContext.currentPresentationData.with { $0 }
         let items: [ContextMenuItem] = [
-            .action(ContextMenuActionItem(text: "Send to Telegram Team", icon: { theme in
+            .action(ContextMenuActionItem(text: rgDebugText("Send to Telegram Team", "发送给 Telegram 团队"), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Forward"), color: theme.contextMenu.primaryColor)
             }, action: { controller, _ in
                 controller?.dismiss(completion: {
                     self.confirmSend(report)
                 })
             })),
-            .action(ContextMenuActionItem(text: "Share Log", icon: { theme in
+            .action(ContextMenuActionItem(text: rgDebugText("Share Log", "分享日志"), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Share"), color: theme.contextMenu.primaryColor)
             }, action: { controller, _ in
                 controller?.dismiss(completion: {
                     self.share(report)
                 })
             })),
-            .action(ContextMenuActionItem(text: "View Log", icon: { theme in
+            .action(ContextMenuActionItem(text: rgDebugText("View Log", "查看日志"), icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/File"), color: theme.contextMenu.primaryColor)
             }, action: { controller, _ in
                 controller?.dismiss(completion: {
                     self.view(report)
                 })
             })),
-            .action(ContextMenuActionItem(text: "Delete Log", textColor: .destructive, icon: { theme in
+            .action(ContextMenuActionItem(text: rgDebugText("Delete Log", "删除日志"), textColor: .destructive, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Delete"), color: theme.contextMenu.destructiveColor)
             }, action: { controller, _ in
                 controller?.dismiss(completion: {
-                    self.show(textAlertController(sharedContext: self.sharedContext, title: "Delete Crash Log?", text: "This removes the saved log from this device.", actions: [
+                    self.show(textAlertController(sharedContext: self.sharedContext, title: rgDebugText("Delete Crash Log?", "删除崩溃日志？"), text: rgDebugText("This removes the saved log from this device.", "这会从此设备上删除已保存的日志。"), actions: [
                         TextAlertAction(type: .genericAction, title: data.strings.Common_Cancel, action: {}),
-                        TextAlertAction(type: .destructiveAction, title: "Delete", action: {
+                        TextAlertAction(type: .destructiveAction, title: rgDebugText("Delete", "删除"), action: {
                             crashReportWorkQueue.async {
                                 do {
                                     try CrashReportStore.shared.remove(id: report.id)
                                 } catch {
-                                    DispatchQueue.main.async { self.alert("Could Not Delete Log", "Please try again.") }
+                                    DispatchQueue.main.async { self.alert(rgDebugText("Could Not Delete Log", "无法删除日志"), rgDebugText("Please try again.", "请重试。")) }
                                 }
                             }
                         })
@@ -220,7 +220,7 @@ private final class CrashReportActions {
     private func share(_ report: CrashReport) {
         guard self.canPresent, !self.busy else { return }
         guard let context = self.context else {
-            self.alert("Sign In Required", "Sign in to a Telegram account to share this log.")
+            self.alert(rgDebugText("Sign In Required", "需要登录"), rgDebugText("Sign in to a Telegram account to share this log.", "登录 Telegram 账号后才能分享此日志。"))
             return
         }
         let controller = self.sharedContext.makePeerSelectionController(PeerSelectionControllerParams(context: context, filter: [.onlyWriteable, .excludeDisabled, .excludeSecretChats]))
@@ -239,7 +239,7 @@ private final class CrashReportActions {
     func confirmSend(_ report: CrashReport) {
         guard self.canPresent, !self.busy else { return }
         guard let context = self.context else {
-            self.alert("Sign In Required", "Sign in to a Telegram account to send this log.")
+            self.alert("需要登录", rgDebugText("Sign in to a Telegram account to send this log.", "登录 Telegram 账号后才能发送此日志。"))
             return
         }
         self.busy = true
@@ -248,7 +248,7 @@ private final class CrashReportActions {
             guard let self else { return }
             self.busy = false
             guard let peer else {
-                self.alert("Could Not Load Account", "Please try again.")
+                self.alert(rgDebugText("Could Not Load Account", "无法加载账号"), "请重试。")
                 return
             }
             var sender = peer.debugDisplayTitle
@@ -256,9 +256,9 @@ private final class CrashReportActions {
                 sender += " (@\(username))"
             }
             // Reset before showing the confirmation so dismissing it by tapping outside is harmless.
-            self.show(textAlertController(sharedContext: self.sharedContext, title: "Send Crash Log?", text: "From: \(sender)\n\nThe archive includes the crash diagnostic and stack addresses. You can review it in View Log.", actions: [
+            self.show(textAlertController(sharedContext: self.sharedContext, title: rgDebugText("Send Crash Log?", "发送崩溃日志？"), text: rgDebugText("From: \(sender)\n\nThe archive includes the crash diagnostic and stack addresses. You can review it in View Log.", "发送者：\(sender)\n\n压缩包包含崩溃诊断信息和堆栈地址。你可以在“查看日志”中查看。"), actions: [
                 TextAlertAction(type: .genericAction, title: self.sharedContext.currentPresentationData.with { $0 }.strings.Common_Cancel, action: {}),
-                TextAlertAction(type: .defaultAction, title: "Send", action: { self.send(report, context: context) })
+                TextAlertAction(type: .defaultAction, title: rgDebugText("Send", "发送"), action: { self.send(report, context: context) })
             ]))
         }))
     }
@@ -281,7 +281,7 @@ private final class CrashReportActions {
             guard let self else { return }
             guard let peer, case let .user(user) = peer, user.botInfo != nil else {
                 self.finishSending()
-                self.alert("Could Not Find Crash Log Bot", "Check your connection and try again. The log remains saved on this device.")
+                self.alert(rgDebugText("Could Not Find Crash Log Bot", "找不到崩溃日志机器人"), rgDebugText("Check your connection and try again. The log remains saved on this device.", "检查网络连接后重试。日志仍保存在此设备上。"))
                 return
             }
             // Cached resolution can complete synchronously. Install the next phase after
@@ -299,7 +299,7 @@ private final class CrashReportActions {
             guard let self else { return }
             if case .known(true) = blocked {
                 self.finishSending()
-                self.alert("Crash Log Bot Is Blocked", "Open @\(crashReportBot) and unblock it before sending the log.")
+                self.alert(rgDebugText("Crash Log Bot Is Blocked", "崩溃日志机器人已被屏蔽"), rgDebugText("Open @\(crashReportBot) and unblock it before sending the log.", "打开 @\(crashReportBot) 并解除屏蔽后再发送日志。"))
                 return
             }
             self.enqueue(report, context: context, peerId: peerId, threadId: nil, toTelegramTeam: true)
@@ -322,16 +322,16 @@ private final class CrashReportActions {
                         guard let self else { return }
                         self.finishSending()
                         guard ids.contains(where: { $0 != nil }) else {
-                            self.alert("Could Not Queue Log", "Please try again. The log remains saved on this device.")
+                            self.alert(rgDebugText("Could Not Queue Log", "无法将日志加入发送队列"), rgDebugText("Please try again. The log remains saved on this device.", "请重试。日志仍保存在此设备上。"))
                             return
                         }
-                        self.show(UndoOverlayController(presentationData: self.sharedContext.currentPresentationData.with { $0 }, content: .succeed(text: toTelegramTeam ? "Thank you for helping make Telegram better!" : "Log shared", timeout: nil, customUndoText: nil), action: { _ in
+                        self.show(UndoOverlayController(presentationData: self.sharedContext.currentPresentationData.with { $0 }, content: .succeed(text: toTelegramTeam ? rgDebugText("Thank you for helping make Telegram better!", "感谢你帮助改进 Telegram！") : rgDebugText("Log shared", "日志已分享"), timeout: nil, customUndoText: nil), action: { _ in
                             return false
                         }))
                     }))
                 case .failure:
                     self.finishSending()
-                    self.alert("Could Not Prepare Log", "Please try again. The log remains saved on this device.")
+                    self.alert(rgDebugText("Could Not Prepare Log", "无法准备日志"), "请重试。日志仍保存在此设备上。")
                 }
             }
         }
@@ -373,7 +373,7 @@ private enum CrashReportEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         switch self {
         case let .showAlerts(_, value):
-            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: "Ask to Send Crash Logs", value: value, sectionId: self.section, style: .blocks, updated: { value in
+            return ItemListSwitchItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Ask to Send Crash Logs", "询问是否发送崩溃日志"), value: value, sectionId: self.section, style: .blocks, updated: { value in
                 guard let actions = arguments as? CrashReportActions else { return }
                 let _ = updateExperimentalUISettingsInteractively(accountManager: actions.sharedContext.accountManager, { settings in
                     var settings = settings
@@ -382,9 +382,9 @@ private enum CrashReportEntry: ItemListNodeEntry {
                 }).start()
             })
         case .alertsInfo:
-            return ItemListTextItem(presentationData: presentationData, text: .plain("Show a prompt after the app crashes so you can send a log to help us fix the issue."), sectionId: self.section)
+            return ItemListTextItem(presentationData: presentationData, text: .plain(rgDebugText("Show a prompt after the app crashes so you can send a log to help us fix the issue.", "应用崩溃后显示提示，以便你发送日志帮助我们修复问题。")), sectionId: self.section)
         case .reportsHeader:
-            return ItemListSectionHeaderItem(presentationData: presentationData, text: "RECENT CRASHES", sectionId: self.section)
+            return ItemListSectionHeaderItem(presentationData: presentationData, text: rgDebugText("RECENT CRASHES", "最近的崩溃"), sectionId: self.section)
         case let .report(_, _, report):
             let date = DateFormatter.localizedString(from: report.receivedAt, dateStyle: .short, timeStyle: .short)
             let version = "\(report.metadata.applicationVersion) (\(report.metadata.buildVersion))"
@@ -413,19 +413,19 @@ public func crashReportsController(sharedContext: SharedAccountContext, context:
                 entries.append(.reportsHeader(presentationData.theme))
             }
             entries.append(contentsOf: reports.enumerated().map { .report($0.offset, presentationData.theme, $0.element) })
-            entries.append(.information(presentationData.theme, reports.isEmpty ? "No recent crash logs yet." : "The 10 most recent crash logs are displayed here."))
+            entries.append(.information(presentationData.theme, reports.isEmpty ? rgDebugText("No recent crash logs yet.", "暂无最近的崩溃日志。") : rgDebugText("The 10 most recent crash logs are displayed here.", "这里显示最近的 10 条崩溃日志。")))
         case .failure:
-            entries.append(.information(presentationData.theme, "Unknown Error Occured."))
+            entries.append(.information(presentationData.theme, rgDebugText("Unknown Error Occured.", "发生未知错误。")))
         }
         let rightNavigationButton: ItemListNavigationButton?
         #if DEBUG
-        rightNavigationButton = ItemListNavigationButton(content: .text("Test"), style: .regular, enabled: true, action: {
+        rightNavigationButton = ItemListNavigationButton(content: .text(rgDebugText("Test", "测试")), style: .regular, enabled: true, action: {
             actions.testCrash()
         })
         #else
         rightNavigationButton = nil
         #endif
-        let state = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Crash Logs"), leftNavigationButton: nil, rightNavigationButton: rightNavigationButton, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let state = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(rgDebugText("Crash Logs", "崩溃日志")), leftNavigationButton: nil, rightNavigationButton: rightNavigationButton, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         return (state, (ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks), actions))
     }
     let controller = ItemListController(sharedContext: sharedContext, state: signal)
@@ -446,7 +446,7 @@ private final class CrashReportTextController: ViewController {
         self.presentationData = presentationData
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: presentationData))
                 
-        self.title = "Crash Log"
+        self.title = rgDebugText("Crash Log", "崩溃日志")
         self.textView.text = text
     }
     required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
@@ -489,9 +489,9 @@ public func setupCrashReportPrompt(context: AccountContext, isInternalBuild: Boo
         let pending = reports.filter { !$0.wasPresented }
         guard !pending.isEmpty else { return }
         didPresent = true
-        let controller = textAlertController(sharedContext: context.sharedContext, title: "New Crash Log Available", text: "The app closed unexpectedly.\n\nWould you like to send a crash log to help us fix the issue?", actions: [
-            TextAlertAction(type: .genericAction, title: "Not Now", action: {}),
-            TextAlertAction(type: .defaultAction, title: "Send Log", action: {
+        let controller = textAlertController(sharedContext: context.sharedContext, title: rgDebugText("New Crash Log Available", "有新的崩溃日志"), text: rgDebugText("The app closed unexpectedly.\n\nWould you like to send a crash log to help us fix the issue?", "应用意外关闭。\n\n是否发送崩溃日志，帮助我们修复问题？"), actions: [
+            TextAlertAction(type: .genericAction, title: rgDebugText("Not Now", "暂不"), action: {}),
+            TextAlertAction(type: .defaultAction, title: rgDebugText("Send Log", "发送日志"), action: {
                 actions.send(pending[0], context: context)
             })
         ])

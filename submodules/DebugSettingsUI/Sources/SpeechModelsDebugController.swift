@@ -71,13 +71,13 @@ private enum SpeechModelsDebugEntry: ItemListNodeEntry {
         case let .record(_, title, label):
             return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, label: label, sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
         case .empty:
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: "No records", label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("No records", "无记录"), label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: nil)
         case .deleteDownloaded:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Delete Downloaded", kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Delete Downloaded", "删除已下载的模型"), kind: .destructive, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.deleteDownloaded()
             })
         case .refreshList:
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: "Refresh List", kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: rgDebugText("Refresh List", "刷新列表"), kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
                 arguments.refreshList()
             })
         }
@@ -86,18 +86,18 @@ private enum SpeechModelsDebugEntry: ItemListNodeEntry {
 
 private func speechModelsDebugEntries(catalog: SpeechModelCatalog, library: SpeechModelLibrary) -> [SpeechModelsDebugEntry] {
     var entries: [SpeechModelsDebugEntry] = []
-    entries.append(.header("SERVER RECORDS (CLIENT VERSION \(transcriptionModelsClientVersion()))"))
+    entries.append(.header(rgDebugText("SERVER RECORDS (CLIENT VERSION \(transcriptionModelsClientVersion()))", "服务器记录（客户端版本 \(transcriptionModelsClientVersion())）")))
     if catalog.records.isEmpty {
         entries.append(.empty)
     }
     for (index, record) in catalog.records.enumerated() {
         let state: String
         if library.isDownloaded(record) {
-            state = "downloaded"
+            state = rgDebugText("downloaded", "已下载")
         } else if library.localURL(for: record) != nil {
-            state = "older file"
+            state = rgDebugText("older file", "旧文件")
         } else {
-            state = "not downloaded"
+            state = rgDebugText("not downloaded", "未下载")
         }
         let megabytes = String(format: "%.1f MB", Double(record.size) / 1_000_000.0)
         entries.append(.record(index: index, title: "\(record.languages.joined(separator: ", ")) v\(record.version)", label: "\(megabytes), \(state)"))
@@ -119,7 +119,7 @@ public func speechModelsDebugController(context: AccountContext) -> ViewControll
     let signal = combineLatest(context.sharedContext.presentationData, context.engine.messages.cachedTranscriptionModels(), ticks)
     |> deliverOnMainQueue
     |> map { presentationData, _, _ -> (ItemListControllerState, (ItemListNodeState, Any)) in
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Speech Models"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(rgDebugText("Speech Models", "语音模型")), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: speechModelsDebugEntries(catalog: ChatInputDictationModels.catalog, library: library), style: .blocks)
         return (controllerState, (listState, arguments))
     }

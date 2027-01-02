@@ -24,6 +24,11 @@ import FLEX
 #endif
 
 
+// mycode：与调试设置页中文显示开关共用存储键，只选显示文案，默认开。
+private func rgDebugUIText(_ english: String, _ chinese: String) -> String {
+    return (UserDefaults.standard.object(forKey: "rgDebugSettingsChineseDisplay") as? Bool ?? true) ? chinese : english
+}
+
 private enum RGDebugControllerSection: Int32, RGItemListSection {
     case base
 }
@@ -67,10 +72,10 @@ private func RGDebugControllerEntries(presentationData: PresentationData) -> [RG
     entries.append(.action(id: id.count, section: .base, actionType: .fileManager, text: "FileManager", kind: .generic))
     #endif
 
-    entries.append(.action(id: id.count, section: .base, actionType: .clearRegDateCache, text: "Clear Regdate cache", kind: .generic))
-    entries.append(.action(id: id.count, section: .base, actionType: .clearOutgoingTranslationLanguageCache, text: "Clear Outgoing Translation cache", kind: .generic))
+    entries.append(.action(id: id.count, section: .base, actionType: .clearRegDateCache, text: rgDebugUIText("Clear Regdate cache", "清理 Regdate cache"), kind: .generic))
+    entries.append(.action(id: id.count, section: .base, actionType: .clearOutgoingTranslationLanguageCache, text: rgDebugUIText("Clear Outgoing Translation cache", "清理发出翻译语言 cache"), kind: .generic))
     entries.append(.action(id: id.count, section: .base, actionType: .clearCache, text: "Debug.ClearCache".i18n(language), kind: .generic))
-    entries.append(.toggle(id: id.count, section: .base, settingName: .forceImmediateShareSheet, value: RGSimpleSettings.shared.forceSystemSharing, text: "Force System Share Sheet", enabled: true))
+    entries.append(.toggle(id: id.count, section: .base, settingName: .forceImmediateShareSheet, value: RGSimpleSettings.shared.forceSystemSharing, text: rgDebugUIText("Force System Share Sheet", "强制使用系统分享面板"), enabled: true))
     
     #if DEBUG
     #endif
@@ -175,7 +180,7 @@ public func rgDebugController(context: AccountContext) -> ViewController {
                 */
                 RGSimpleSettings.shared.regDateCache.drop()
                 RGLogger.shared.log("RGDebug", "Regdate cache cleanup succesfull")
-                presentControllerImpl?(okUndoController("OK: Regdate cache cleaned", presentationData), nil)
+                presentControllerImpl?(okUndoController(rgDebugUIText("OK: Regdate cache cleaned", "完成：Regdate cache 已清理"), presentationData), nil)
                 /*
                 Queue.mainQueue().async() { [weak spinner] in
                     spinner?.dismiss()
@@ -185,7 +190,7 @@ public func rgDebugController(context: AccountContext) -> ViewController {
                 RGLogger.shared.log("RGDebug", "Outgoing translation language cache cleanup init")
                 RGSimpleSettings.shared.outgoingLanguageTranslation.drop()
                 RGLogger.shared.log("RGDebug", "Outgoing translation language cache cleanup succesfull")
-                presentControllerImpl?(okUndoController("OK: Outgoing translation language cache cleaned", presentationData), nil)
+                presentControllerImpl?(okUndoController(rgDebugUIText("OK: Outgoing translation language cache cleaned", "完成：发出翻译语言 cache 已清理"), presentationData), nil)
         case .flexing:
             #if DEBUG
             FLEXManager.shared.toggleExplorer()
@@ -201,7 +206,7 @@ public func rgDebugController(context: AccountContext) -> ViewController {
             } else {
                 presentControllerImpl?(UndoOverlayController(
                     presentationData: presentationData,
-                    content: .info(title: nil, text: "Empty path", timeout: nil, customUndoText: nil),
+                    content: .info(title: nil, text: rgDebugUIText("Empty path", "路径为空"), timeout: nil, customUndoText: nil),
                     elevatedLayout: false,
                     action: { _ in return false }
                 ),
@@ -217,7 +222,7 @@ public func rgDebugController(context: AccountContext) -> ViewController {
         
         let entries = RGDebugControllerEntries(presentationData: presentationData)
         
-        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text("Reza Debug"), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
+        let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(rgDebugUIText("Reza Debug", "Reza 调试")), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, ensureVisibleItemTag: /*focusOnItemTag*/ nil, initialScrollToItem: nil /* scrollToItem*/ )
         

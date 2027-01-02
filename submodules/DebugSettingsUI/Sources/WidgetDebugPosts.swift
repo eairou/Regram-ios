@@ -81,10 +81,10 @@ public func widgetExtensionDebugSelfTest() async -> String {
     do {
         ping = try await host.send(.ping)
     } catch {
-        return "The extension did not answer: \(error)"
+        return rgDebugText("The extension did not answer: \(error)", "扩展未响应：\(error)")
     }
     guard let root = widgetDebugBundleRoot("WidgetGames"), let names = try? FileManager.default.contentsOfDirectory(atPath: root.path) else {
-        return "pid \(ping.pid): no WidgetGames.bundle to compare"
+        return rgDebugText("pid \(ping.pid): no WidgetGames.bundle to compare", "pid \(ping.pid)：没有可供对比的 WidgetGames.bundle")
     }
     let documents = names.filter { $0.hasSuffix(".html") }.sorted()
     let local = WidgetExtensionService()
@@ -100,12 +100,12 @@ public func widgetExtensionDebugSelfTest() async -> String {
             if remote.failure == nil, remote.width == expected.width, remote.height == expected.height, remote.treeDumpHash == expected.treeDumpHash {
                 matches += 1
             } else {
-                lines.append("\(name): \(remote.failure ?? "differs")")
+                lines.append("\(name): \(remote.failure ?? rgDebugText("differs", "不一致"))")
             }
         } catch {
             lines.append("\(name): \(error)")
         }
     }
     let ms = Int(Date().timeIntervalSince(started) * 1000.0)
-    return (["\(matches)/\(documents.count) match, pid \(ping.pid), \(ms) ms"] + lines).joined(separator: "\n")
+    return ([rgDebugText("\(matches)/\(documents.count) match, pid \(ping.pid), \(ms) ms", "\(matches)/\(documents.count) 一致，pid \(ping.pid)，\(ms) ms")] + lines).joined(separator: "\n")
 }
