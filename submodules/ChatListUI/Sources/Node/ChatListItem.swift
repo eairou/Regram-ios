@@ -2130,7 +2130,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         self.contextContainer.activated = { [weak self] gesture, location in
             // mycode 长按总开关关掉时不建菜单不预览
             guard RGSimpleSettings.shared.chatListLongPressEnabled else {
-                gesture?.cancel()
+                gesture.cancel()
                 return
             }
             guard let strongSelf = self, let item = strongSelf.item else {
