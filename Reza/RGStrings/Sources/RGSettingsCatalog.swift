@@ -102,6 +102,7 @@ public enum RGSettingsCatalog {
         .init("settings.folders", "allChatsTitleLengthOverride", "Settings.Folders.AllChatsTitle"),
         .init("settings.folders", "chooseFolderAfterJoining", "JoinFolder.Setting"),
         .init("settings.chatList", "compactChatList", "Settings.CompactChatList"),
+        .init("settings.chatList", "chatListLongPressEnabled", "Settings.ChatList.LongPress", keywords: "long press 长按 長按 菜单 選單 preview 预览 預覽"), // mycode 聊天列表长按总开关可搜
         .init("settings.chatList", "chatListLines", "Settings.ChatList.Lines"),
         .init("settings.chatList", "disableDeleteChatSwipeOption", "Settings.DeleteChatSwipeOption"),
         .init("settings.chatList", "hideChatListSeparators", "Settings.ChatList.HideSeparators"),

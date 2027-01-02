@@ -27,6 +27,7 @@
 
 "Settings.ChatList.Header" = "对话列表";
 "Settings.CompactChatList" = "紧凑型对话列表";
+"Settings.ChatList.LongPress" = "聊天列表长按菜单";
 "Settings.ChatList.Lines" = "消息预览行数";
 "Settings.ChatList.Lines.1" = "1 行";
 "Settings.ChatList.Lines.2" = "2 行";

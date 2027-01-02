@@ -2101,6 +2101,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         })
         
         self.contextContainer.shouldBegin = { [weak self] location in
+            // mycode 长按总开关关掉时手势不开始，不弹菜单不预览
+            guard RGSimpleSettings.shared.chatListLongPressEnabled else {
+                return false
+            }
             guard let strongSelf = self, let item = strongSelf.item else {
                 return false
             }
@@ -2124,6 +2128,11 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         }
         
         self.contextContainer.activated = { [weak self] gesture, location in
+            // mycode 长按总开关关掉时不建菜单不预览
+            guard RGSimpleSettings.shared.chatListLongPressEnabled else {
+                gesture?.cancel()
+                return
+            }
             guard let strongSelf = self, let item = strongSelf.item else {
                 return
             }
@@ -2152,6 +2161,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
     }
     
     override public func secondaryAction(at point: CGPoint) {
+        // mycode 长按总开关关掉时右键/辅助操作也不开菜单
+        guard RGSimpleSettings.shared.chatListLongPressEnabled else {
+            return
+        }
         guard let item = self.item else {
             return
         }
@@ -2221,6 +2234,10 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
         }
         
         if item.interaction.activateChatPreview == nil || item.peerSelection != nil {
+            enablePreview = false
+        }
+        // mycode 长按总开关关掉时整行手势禁用
+        if !RGSimpleSettings.shared.chatListLongPressEnabled {
             enablePreview = false
         }
         if case let .peer(peerData) = item.content, peerData.isSideListAllThreadsItem, case .savedMessagesChats = item.chatListLocation {
@@ -6278,7 +6295,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                             // The long-press menu (pin, mute, ...), as `secondaryAction` opens it: no gesture, so the menu
                             // shows without peeking into the chat. Off in edit mode, as the gesture is (`setupItem`).
                             accessibilityCustomActions.append(UIAccessibilityCustomAction(name: item.presentationData.strings.Common_More, actionHandler: { [weak strongSelf] _ in
-                                guard let strongSelf, let item = strongSelf.item, let activateChatPreview = item.interaction.activateChatPreview else {
+                                // mycode 长按总开关关掉时辅助功能更多也不开菜单
+                                guard RGSimpleSettings.shared.chatListLongPressEnabled, let strongSelf, let item = strongSelf.item, let activateChatPreview = item.interaction.activateChatPreview else {
                                     return false
                                 }
                                 activateChatPreview(item, nil, strongSelf.contextContainer, nil, nil)

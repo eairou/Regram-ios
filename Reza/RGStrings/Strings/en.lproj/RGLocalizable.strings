@@ -30,6 +30,7 @@
 
 "Settings.ChatList.Header" = "CHAT LIST";
 "Settings.CompactChatList" = "Compact Chat List";
+"Settings.ChatList.LongPress" = "Chat List Long-Press Menu";
 "Settings.CompactMessagePreview" = "Compact Message Preview";
 "Settings.ChatList.Lines" = "Message Preview Lines";
 "Settings.ChatList.Lines.1" = "1 Line";

@@ -1792,6 +1792,11 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         }
         
         self.chatListDisplayNode.mainContainerNode.activateChatPreview = { [weak self] item, threadId, node, gesture, location in
+            // mycode 长按总开关关掉时不建菜单不预览，归档行论坛行子聊天一并切断
+            guard RGSimpleSettings.shared.chatListLongPressEnabled else {
+                gesture?.cancel()
+                return
+            }
             guard let strongSelf = self else {
                 gesture?.cancel()
                 return
@@ -1947,6 +1952,11 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         }
         
         self.chatListDisplayNode.peerContextAction = { [weak self] peer, source, node, gesture, location in
+            // mycode 长按总开关关掉时搜索结果长按也不弹菜单不预览
+            guard RGSimpleSettings.shared.chatListLongPressEnabled else {
+                gesture?.cancel()
+                return
+            }
             guard let strongSelf = self else {
                 gesture?.cancel()
                 return

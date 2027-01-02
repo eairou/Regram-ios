@@ -13,6 +13,7 @@ import AsyncDisplayKit
 import ContextUI
 import StoryContainerScreen
 import ArchiveInfoScreen
+import RGSimpleSettings // MARK: Regram
 
 // The row actions, copied from `ChatListControllerImpl.loadDisplayNode` (design section 4): opening chats
 // (CLC:1502-1664), the archive row, the inline forum and the side list; the action flows are in
@@ -281,6 +282,11 @@ extension ChatListV2Screen {
             }
         }
         host.activateChatPreview = { [weak self] item, threadId, node, gesture, location in
+            // mycode 长按总开关关掉时不建菜单不预览，归档行论坛行子聊天一并切断
+            guard RGSimpleSettings.shared.chatListLongPressEnabled else {
+                gesture?.cancel()
+                return
+            }
             guard let strongSelf = self else {
                 gesture?.cancel()
                 return

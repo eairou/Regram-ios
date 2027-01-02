@@ -134,6 +134,7 @@ private enum RGBoolSetting: String {
     case showCreationDate
     case showRegDate
     case compactChatList
+    case chatListLongPressEnabled // mycode 聊天列表长按总开关
     case hideChatListSeparators
     case unlimitedPinnedChats
     case showMessageId
@@ -249,6 +250,7 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     
     entries.append(.header(id: id.count, section: .chatList, text: i18n("Settings.ChatList.Header", lang), badge: nil))
     entries.append(.toggle(id: id.count, section: .chatList, settingName: .compactChatList, value: RGSimpleSettings.shared.compactChatList, text: i18n("Settings.CompactChatList", lang), enabled: true))
+    entries.append(.toggle(id: id.count, section: .chatList, settingName: .chatListLongPressEnabled, value: RGSimpleSettings.shared.chatListLongPressEnabled, text: i18n("Settings.ChatList.LongPress", lang), enabled: true)) // mycode 聊天列表长按总开关
     entries.append(.oneFromManySelector(id: id.count, section: .chatList, settingName: .chatListLines, text: "Settings.ChatList.Lines".i18n(lang), value: "Settings.ChatList.Lines.\(RGSimpleSettings.shared.chatListLines)".i18n(lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .chatList, settingName: .disableDeleteChatSwipeOption, value: !RGSimpleSettings.shared.disableDeleteChatSwipeOption, text: i18n("Settings.DeleteChatSwipeOption", lang), enabled: RGSimpleSettings.shared.chatListSwipeActionMode.allowsQuickActions))
     entries.append(.toggle(id: id.count, section: .chatList, settingName: .hideChatListSeparators, value: RGSimpleSettings.shared.hideChatListSeparators, text: "Settings.ChatList.HideSeparators".i18n(lang), enabled: true))
@@ -697,6 +699,8 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
         case .compactChatList:
             RGSimpleSettings.shared.compactChatList = value
             askForRestart?()
+        case .chatListLongPressEnabled: // mycode 聊天列表长按总开关，即时生效不重启
+            RGSimpleSettings.shared.chatListLongPressEnabled = value
         case .unlimitedPinnedChats:
             RGSimpleSettings.shared.unlimitedPinnedChats = value
         case .showMessageId:

@@ -16,6 +16,7 @@ import SearchUI
 import AdsInfoScreen
 import AdsReportScreen
 import TelegramCallsUI
+import RGSimpleSettings // MARK: Regram
 
 // Search (reference 13): the old screen's hosting of `ChatListSearchContainerNode` through a `SearchDisplayController`
 // (CLC:4612-4754, CLCN:2199-2335), and its callbacks into the screen, copied from CLC (opening a message CLC:1578-1612,
@@ -288,6 +289,11 @@ extension ChatListV2Screen {
     }
 
     func searchPeerContextAction(peer: EnginePeer, source: ChatListSearchContextActionSource, node: ASDisplayNode, gesture: ContextGesture?, location: CGPoint?) {
+        // mycode 长按总开关关掉时搜索结果长按也不弹菜单不预览
+        guard RGSimpleSettings.shared.chatListLongPressEnabled else {
+            gesture?.cancel()
+            return
+        }
         let strongSelf = self
 
         if case let .savedMessagesChats(parentPeerId) = strongSelf.location, case let .search(messageId) = source {

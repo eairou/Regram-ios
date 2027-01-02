@@ -345,6 +345,7 @@ public class RGSimpleSettings {
         case showRegDate
         case regDateCache
         case compactChatList
+        case chatListLongPressEnabled // mycode 聊天列表长按总开关
         case hideChatListSeparators
         case chatListLines
         case compactFolderNames
@@ -618,6 +619,7 @@ public class RGSimpleSettings {
         Keys.regDateCache.rawValue: [:],
         Keys.hideChatListSeparators.rawValue: false,
         Keys.compactChatList.rawValue: false,
+        Keys.chatListLongPressEnabled.rawValue: true, // mycode 默认开，保持现状
         Keys.chatListLines.rawValue: ChatListLines.defaultValue.rawValue,
         Keys.compactFolderNames.rawValue: false,
         Keys.allChatsTitleLengthOverride.rawValue: AllChatsTitleLengthOverride.none.rawValue,
@@ -1319,7 +1321,7 @@ public class RGSimpleSettings {
         if keys.contains(where: { $0.hasPrefix("font") }) { center.post(name: RGFontConfiguration.settingsChanged, object: nil) }
         if touches("bottomBarLayout", "showTabNames", "hideTabBar", "tabBarWidthPercent", "native.showContactsTab", "native.showCallsTab") { center.post(name: RGTabBarLayoutPolicy.settingsChanged, object: nil) }
         if touches("hideStories") { center.post(name: Self.hideStoriesDidChangeNotification, object: nil) }
-        if touches("hideChatListSeparators", "compactChatList", "chatListLines", "disableChatSwipeOptions", "disableDeleteChatSwipeOption") { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
+        if touches("hideChatListSeparators", "compactChatList", "chatListLines", "disableChatSwipeOptions", "disableDeleteChatSwipeOption", Keys.chatListLongPressEnabled.rawValue) // mycode 备份恢复后刷新聊天列表行 { center.post(name: Self.chatListSeparatorSettingsDidChange, object: nil) }
         if touches("allChatsHidden") { center.post(name: Self.allChatsHiddenDidChange, object: nil) }
         if touches("disableAllAds", "messageFilterRules", "blockedPeerIds", "messageFilterDisabledPeerIds", "groupHiddenSenders", "groupNotificationSenders", "chatPreferences") { center.post(name: Self.contentFiltersDidChangeNotification, object: nil) }
         if touches("defaultVideoQuality") { center.post(name: RGVideoQualityPreference.settingsChanged, object: nil) }
@@ -1754,6 +1756,16 @@ public class RGSimpleSettings {
     public var compactChatList: Bool {
         didSet {
             if self.compactChatList != oldValue {
+                NotificationCenter.default.post(name: Self.chatListSeparatorSettingsDidChange, object: nil)
+            }
+        }
+    }
+
+    // mycode 聊天列表长按总开关，默认开；关掉后行长按不弹菜单不预览
+    @UserDefault(key: Keys.chatListLongPressEnabled.rawValue)
+    public var chatListLongPressEnabled: Bool {
+        didSet {
+            if self.chatListLongPressEnabled != oldValue {
                 NotificationCenter.default.post(name: Self.chatListSeparatorSettingsDidChange, object: nil)
             }
         }
