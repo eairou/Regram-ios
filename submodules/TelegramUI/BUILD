@@ -19,6 +19,7 @@ rgdeps = [
     "//Reza/RGSimpleSettings:RGSimpleSettings",
     "//Reza/RGTranscription:RGTranscription",
     "//Reza/RGChatHistoryProcessing:RGChatHistoryProcessing", # MARK: Regram
+    "//Reza/RGChannelRepeatUI:RGChannelRepeatUI", # MARK: Regram
     "//Reza/SFSafariViewControllerPlus:SFSafariViewControllerPlus",
     "//Reza/RGLogging:RGLogging",
     "//Reza/RGStrings:RGStrings",

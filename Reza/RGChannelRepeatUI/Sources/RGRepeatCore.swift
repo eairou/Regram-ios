@@ -34,7 +34,7 @@ private func rgRepeatableMedia(of message: EngineRawMessage) -> [EngineRawMedia]
 
 /// What 无引用复读 would send for `messages` (an album when several are given), or nil when one of
 /// them can only be forwarded.
-func rgRepeatCopyItems(_ messages: [EngineRawMessage]) -> [(message: EngineRawMessage, media: EngineRawMedia?)]? {
+public func rgRepeatCopyItems(_ messages: [EngineRawMessage]) -> [(message: EngineRawMessage, media: EngineRawMedia?)]? {
     if messages.isEmpty {
         return nil
     }
@@ -103,7 +103,7 @@ private func rgDiagMediaDesc(_ media: EngineRawMedia?) -> String {
     return "type=\(String(describing: type(of: media)))"
 }
 
-func rgSendRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], sourceLink: String? = nil, enqueued: @escaping () -> Void, failed: @escaping () -> Void) {
+public func rgSendRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], sourceLink: String? = nil, enqueued: @escaping () -> Void, failed: @escaping () -> Void, enqueuedIds: @escaping ([EngineMessage.Id]) -> Void = { _ in }) {
     guard !items.isEmpty else { return }
     // mycode 诊断日志：菜单已开会话就沿用，没有（无引用复读等）就新开。
     if !rgDiagRepeatActive() {
@@ -126,11 +126,11 @@ func rgSendRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: 
             guard let rich = pages[index], (rich.fullInstantPage ?? rich.instantPage).isComplete else { rgDiagRepeatLog("send-copy failed reason=richTextIncomplete index=\(index)"); failed(); return }
             resolved[item.message.id] = rich
         }
-        rgEnqueueRepeatCopy(context: context, peerId: peerId, threadId: threadId, items: items, richPages: resolved, sourceLink: sourceLink, completion: enqueued, failed: failed)
+        rgEnqueueRepeatCopy(context: context, peerId: peerId, threadId: threadId, items: items, richPages: resolved, sourceLink: sourceLink, completion: enqueued, failed: failed, enqueuedIds: enqueuedIds)
     })
 }
 
-private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], richPages: [EngineMessage.Id: RichTextMessageAttribute], sourceLink: String?, completion: @escaping () -> Void, failed: @escaping () -> Void) {
+private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, items: [(message: EngineRawMessage, media: EngineRawMedia?)], richPages: [EngineMessage.Id: RichTextMessageAttribute], sourceLink: String?, completion: @escaping () -> Void, failed: @escaping () -> Void, enqueuedIds: @escaping ([EngineMessage.Id]) -> Void) {
     var enqueued: [EnqueueMessage] = []
     // mycode 只有整组都是媒体才当相册分组，混纯文本分组会整组发送失败。
     let groupingKey: Int64? = items.count > 1 && items.allSatisfy({ $0.media != nil }) ? Int64.random(in: Int64.min ... Int64.max) : nil
@@ -216,11 +216,11 @@ private func rgEnqueueRepeatCopy(context: AccountContext, peerId: EnginePeer.Id,
         let mediaReference: AnyMediaReference? = item.media.flatMap { AnyMediaReference.message(message: MessageReference(item.message), media: $0) }
         enqueued.append(.message(text: text, attributes: attributes, inlineStickers: inlineStickers, mediaReference: mediaReference, threadId: threadId, replyToMessageId: nil, replyToStoryId: nil, localGroupingKey: groupingKey, correlationId: nil, bubbleUpEmojiOrStickersets: []))
     }
-    rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: completion, failed: failed)
+    rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: completion, failed: failed, enqueuedIds: enqueuedIds)
 }
 
 /// 复读: a plain forward straight back into `peerId`, attribution intact.
-func rgSendRepeatForward(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, messageIds: [EngineMessage.Id], enqueued completion: @escaping () -> Void) {
+public func rgSendRepeatForward(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64?, messageIds: [EngineMessage.Id], enqueued completion: @escaping () -> Void) {
     // mycode 诊断日志：真转发复读也开会话，和抄内容复读分开看。
     let _ = rgDiagBeginRepeatSession()
     rgDiagRepeatLog("send-forward start count=\(messageIds.count)")
@@ -230,7 +230,7 @@ func rgSendRepeatForward(context: AccountContext, peerId: EnginePeer.Id, threadI
     rgEnqueueRepeatedMessages(context: context, peerId: peerId, messages: enqueued, completion: completion)
 }
 
-private func rgEnqueueRepeatedMessages(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage], completion: @escaping () -> Void, failed: @escaping () -> Void = {}) {
+private func rgEnqueueRepeatedMessages(context: AccountContext, peerId: EnginePeer.Id, messages: [EnqueueMessage], completion: @escaping () -> Void, failed: @escaping () -> Void = {}, enqueuedIds: @escaping ([EngineMessage.Id]) -> Void = { _ in }) {
     guard !messages.isEmpty else {
         failed()
         return
@@ -243,22 +243,11 @@ private func rgEnqueueRepeatedMessages(context: AccountContext, peerId: EnginePe
     |> deliverOnMainQueue).startStandalone(next: { ids in
         rgDiagRepeatLog("enqueue-call done ok=\(ids.filter({ $0 != nil }).count)/\(ids.count) elapsedMs=\(rgDiagMs(since: rgDiagEnqueueStart))")
         if ids.contains(where: { $0 != nil }) {
+            // mycode 一键复读要追踪发送结果，把入队本地 id 回给调用方。
+            enqueuedIds(ids.compactMap { $0 })
             completion()
         } else {
             failed()
         }
     })
-}
-
-extension ChatControllerImpl {
-    func rgScrollAfterRepeat(peerId: EnginePeer.Id, threadId: Int64?) {
-        guard self.isNodeLoaded, self.chatLocation.peerId == peerId, self.chatLocation.threadId == threadId else {
-            return
-        }
-        if case .known = self.chatDisplayNode.historyNode.visibleContentOffset() {
-            self.chatDisplayNode.historyNode.scrollToEndOfHistory()
-        } else {
-            self.scrollToEndOfHistory()
-        }
-    }
 }
