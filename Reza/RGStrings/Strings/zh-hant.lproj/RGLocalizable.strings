@@ -1886,3 +1886,10 @@
 "ChannelRepeat.Banner" = "複讀 %1$@ → %2$@";
 "ChannelRepeat.Summary" = "源：%1$@
 目標：%2$@";
+"ChannelRepeat.SettingsTitle" = "頻道內容免流複刻";
+"ChannelRepeat.SettingsNote" = "已複讀過的頻道、上次完成日期和計數都在這裡，點開看進度詳情，可重試失敗、可增量續接只補新訊息。";
+"ChannelRepeat.ListEmpty" = "還沒有複讀過的頻道";
+"ChannelRepeat.ListEmptyNote" = "到頻道資料頁點一鍵無引用複讀開始，複讀過的會出現在這裡。";
+"ChannelRepeat.ListFinishedAt" = "上次完成：%1$@";
+"ChannelRepeat.ListUpdatedAt" = "上次更新：%1$@";
+"ChannelRepeat.IncrementalResume" = "增量續接（只補新訊息）";

@@ -64,6 +64,8 @@ public struct RGChannelRepeatTaskState: Codable, Equatable {
     public var trailingLinkSentSnapshotTopId: Int32?
     // mycode 当前状态原因提示码，如 peerFlood/sendingTooFast/slowmodeWait:60/networkWaiting/longWait；旧记录解码为 nil。
     public var statusNote: String?
+    // mycode 上次复读完成时间，设置列表显示完成日期；旧记录没有此字段解码为 nil，显示时退回 updatedAt。
+    public var finishedAt: Double?
     public var createdAt: Double
     public var updatedAt: Double
 
@@ -112,6 +114,30 @@ public func rgChannelRepeatLastCursor(accountPeerId: PeerId, sourcePeerId: PeerI
         $0.accountPeerId == accountPeerId && $0.sourcePeerId == sourcePeerId && $0.targetPeerId == targetPeerId && $0.status == .finished
     }
     return tasks.max(by: { $0.updatedAt < $1.updatedAt })?.cursorId
+}
+
+// mycode 全部已存任务按最近更新排，设置里已复读列表靠它；同源同目标只留最近一次，旧轮次不重复列。
+public func rgChannelRepeatAllTasks(accountPeerId: PeerId) -> [RGChannelRepeatTaskState] {
+    let sorted = rgLoadChannelRepeatTasks()
+        .filter { $0.accountPeerId == accountPeerId }
+        .sorted(by: { $0.updatedAt > $1.updatedAt })
+    // mycode 增量无新消息的空轮次不盖掉上一轮有计数的记录。
+    let keysWithCounts: Set<String> = Set(sorted.filter { $0.total > 0 }.map { "\($0.sourcePeerId.id._internalGetInt64Value())_\($0.targetPeerId.id._internalGetInt64Value())" })
+    var seen: Set<String> = []
+    var result: [RGChannelRepeatTaskState] = []
+    for task in sorted {
+        let key = "\(task.sourcePeerId.id._internalGetInt64Value())_\(task.targetPeerId.id._internalGetInt64Value())"
+        if task.total == 0 && task.status == .finished && keysWithCounts.contains(key) { continue }
+        if seen.contains(key) { continue }
+        seen.insert(key)
+        result.append(task)
+    }
+    return result
+}
+
+// mycode 按任务 id 取已存任务，列表点开非当前任务详情靠它。
+public func rgChannelRepeatTask(accountPeerId: PeerId, taskId: String) -> RGChannelRepeatTaskState? {
+    return rgLoadChannelRepeatTasks().first(where: { $0.accountPeerId == accountPeerId && $0.id == taskId })
 }
 
 // mycode 某源最近一次任务，设置页预选上次目标、进上次详情靠它。
@@ -222,6 +248,39 @@ public final class RGChannelRepeatManager {
         self.notify()
     }
 
+    // mycode 列表点开某个已存任务：当前有任务在跑且不是它时不切换，详情页只读显示那条记录。
+    @discardableResult
+    public func activateTask(context: AccountContext, taskId: String) -> Bool {
+        self.context = context
+        if let task = self.task, task.id == taskId {
+            return true
+        }
+        if let task = self.task, task.status == .running || task.status == .collecting {
+            return false
+        }
+        guard var stored = rgChannelRepeatTask(accountPeerId: context.account.peerId, taskId: taskId) else {
+            return false
+        }
+        if stored.status != .finished && stored.status != .cancelled {
+            stored.status = .paused
+            self.bannerSuppressedTaskId = nil
+        } else {
+            self.bannerSuppressedTaskId = stored.id
+        }
+        stored.failedItems = rgNormalizeChannelRepeatRecords(stored.failedItems)
+        stored.skippedItems = rgNormalizeChannelRepeatRecords(stored.skippedItems)
+        self.stopWork()
+        self.collected = [:]
+        self.units = []
+        self.unitIndex = 0
+        self.retryMode = false
+        self.retryQueue = []
+        self.task = stored
+        self.persist()
+        self.notify()
+        return true
+    }
+
     public func addObserver(_ observer: @escaping (RGChannelRepeatTaskState?) -> Void) -> UUID {
         let id = UUID()
         self.observers[id] = observer
@@ -254,7 +313,12 @@ public final class RGChannelRepeatManager {
 
     private func update(_ mutate: (inout RGChannelRepeatTaskState) -> Void) {
         guard var task = self.task else { return }
+        let wasFinished = task.status == .finished
         mutate(&task)
+        // mycode 刚变完成时记完成时间，设置列表显示上次完成日期。
+        if task.status == .finished && !wasFinished {
+            task.finishedAt = Date().timeIntervalSince1970
+        }
         self.task = task
         self.persist()
         self.notify()
@@ -293,6 +357,7 @@ public final class RGChannelRepeatManager {
             lastSourceMessageId: nil,
             trailingLinkSentSnapshotTopId: nil,
             statusNote: nil,
+            finishedAt: nil,
             createdAt: now,
             updatedAt: now
         )
@@ -469,6 +534,17 @@ public final class RGChannelRepeatManager {
         let sorted = self.collected.values.sorted(by: { $0.id.id < $1.id.id })
         // mycode 总数以实际拉到为准且按消息单元计，相册整组算一条，不按媒体数。
         let allUnits = self.groupUnits(sorted)
+        if allUnits.isEmpty {
+            // mycode 增量续接无新消息：保留原计数直接完成，不把总数成功清零。
+            self.units = []
+            self.unitIndex = 0
+            self.update { state in
+                state.status = .finished
+                state.statusNote = nil
+                state.cursorId = max(state.cursorId, state.snapshotTopId)
+            }
+            return
+        }
         self.units = allUnits.filter { unit in (unit.map { $0.id.id }.max() ?? 0) > task.cursorId }
         self.unitIndex = 0
         let alreadyProcessed = allUnits.count - self.units.count

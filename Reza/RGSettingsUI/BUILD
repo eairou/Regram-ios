@@ -30,6 +30,7 @@ swift_library(
         "//Reza/RGStrings:RGStrings",
 #        "//Reza/RGAPI:RGAPI",
         "//Reza/RGAPIToken:RGAPIToken",
+        "//Reza/RGChannelRepeatUI:RGChannelRepeatUI", # mycode 频道内容免流复刻列表
         "//submodules/SSignalKit/SwiftSignalKit:SwiftSignalKit",
         "//submodules/Display:Display",
         "//submodules/SearchBarNode", # MARK: Regram

@@ -1899,3 +1899,10 @@ Matching is case-insensitive.";
 "ChannelRepeat.Banner" = "Repeat %1$@ → %2$@";
 "ChannelRepeat.Summary" = "Source: %1$@
 Target: %2$@";
+"ChannelRepeat.SettingsTitle" = "Channel Content Data-Free Repeat";
+"ChannelRepeat.SettingsNote" = "Channels you have repeated, with last finished date and counts. Tap one for progress details, failure retry and incremental resume.";
+"ChannelRepeat.ListEmpty" = "No repeated channels yet";
+"ChannelRepeat.ListEmptyNote" = "Open a channel profile and use One-Tap Repeat Without Attribution to start.";
+"ChannelRepeat.ListFinishedAt" = "Last finished: %1$@";
+"ChannelRepeat.ListUpdatedAt" = "Last updated: %1$@";
+"ChannelRepeat.IncrementalResume" = "Incremental Resume (only new)";

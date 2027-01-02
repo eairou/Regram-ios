@@ -309,6 +309,12 @@ public func rgChannelRepeatDetailController(context: AccountContext) -> ViewCont
     return RGChannelRepeatDetailController(context: context)
 }
 
+// mycode 设置里“频道内容免流复刻”列表工厂，列全部已复读频道。
+public func rgChannelRepeatListController(context: AccountContext) -> ViewController {
+    RGChannelRepeatManager.shared.configure(context: context)
+    return RGChannelRepeatListController(context: context)
+}
+
 private final class RGChannelRepeatDetailController: ViewController, UITableViewDataSource, UITableViewDelegate {
     private let context: AccountContext
     private var presentationData: PresentationData
@@ -317,9 +323,12 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
     // mycode 源频道链接前缀：公开频道 t.me/用户名，私密频道 t.me/c/内部id，拉到源 peer 后填。
     private var sourceLinkBase: String?
     private var sourceLinkPeerId: PeerId?
+    // mycode 从已复读列表点进来时指定任务，当前有别的任务在跑时只读显示这条记录。
+    private var storedTaskId: String?
 
-    init(context: AccountContext) {
+    init(context: AccountContext, storedTaskId: String? = nil) {
         self.context = context
+        self.storedTaskId = storedTaskId
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
         super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationTheme: self.presentationData.theme, presentationStrings: self.presentationData.strings, glassStyle: .default))
         self._hasGlassStyle = true
@@ -381,7 +390,18 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
     }
 
     private var task: RGChannelRepeatTaskState? {
+        if let storedTaskId = self.storedTaskId,
+           RGChannelRepeatManager.shared.task?.id != storedTaskId,
+           let stored = rgChannelRepeatTask(accountPeerId: self.context.account.peerId, taskId: storedTaskId) {
+            return stored
+        }
         return RGChannelRepeatManager.shared.task
+    }
+
+    // mycode 这条记录是不是当前活动任务；不是时操作先尝试载入，载入不了（别的任务在跑）操作置灰。
+    private var isActiveTask: Bool {
+        guard let task = self.task else { return false }
+        return RGChannelRepeatManager.shared.task?.id == task.id
     }
 
     // mycode 分区：0 概要 1 操作 2 重试记录 3 失败 4 跳过。
@@ -391,7 +411,7 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
         guard let task = self.task else { return section == 0 ? 1 : 0 }
         switch section {
         case 0: return 3
-        case 1: return 3
+        case 1: return 4
         case 2: return task.retryRounds.count
         case 3: return task.failedItems.count
         default: return task.skippedItems.count
@@ -444,9 +464,9 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
         case 1:
             let titles: [String]
             if task.status == .running || task.status == .collecting {
-                titles = ["ChannelRepeat.Pause".i18n(lang), "ChannelRepeat.Cancel".i18n(lang), "ChannelRepeat.RetryFailed".i18n(lang, args: String(task.failedCount))]
+                titles = ["ChannelRepeat.Pause".i18n(lang), "ChannelRepeat.Cancel".i18n(lang), "ChannelRepeat.RetryFailed".i18n(lang, args: String(task.failedCount)), "ChannelRepeat.IncrementalResume".i18n(lang)]
             } else {
-                titles = ["ChannelRepeat.Resume".i18n(lang), "ChannelRepeat.Cancel".i18n(lang), "ChannelRepeat.RetryFailed".i18n(lang, args: String(task.failedCount))]
+                titles = ["ChannelRepeat.Resume".i18n(lang), "ChannelRepeat.Cancel".i18n(lang), "ChannelRepeat.RetryFailed".i18n(lang, args: String(task.failedCount)), "ChannelRepeat.IncrementalResume".i18n(lang)]
             }
             cell.textLabel?.text = titles[indexPath.row]
             cell.textLabel?.textAlignment = .center
@@ -454,8 +474,16 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
             if indexPath.row == 2 && task.failedItems.isEmpty {
                 cell.textLabel?.alpha = 0.4
             }
-            // mycode 已完成详情只留失败重试，继续/取消置灰，增量续复读回设置页开始。
-            if task.status == .finished && indexPath.row != 2 {
+            // mycode 已完成详情留失败重试和增量续接，继续/取消置灰。
+            if task.status == .finished && indexPath.row < 2 {
+                cell.textLabel?.alpha = 0.4
+            }
+            // mycode 增量续接只在完成/取消后可用，运行中置灰。
+            if indexPath.row == 3 && task.status != .finished && task.status != .cancelled {
+                cell.textLabel?.alpha = 0.4
+            }
+            // mycode 非当前任务且别的任务在跑时操作置灰，只读看明细。
+            if !self.isActiveTask, let active = RGChannelRepeatManager.shared.task, active.status == .running || active.status == .collecting {
                 cell.textLabel?.alpha = 0.4
             }
         case 2:
@@ -492,6 +520,16 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
         tableView.deselectRow(at: indexPath, animated: true)
         guard let task = self.task else { return }
         if indexPath.section == 1 {
+            if indexPath.row == 3 {
+                // mycode 增量续接：接上次游标只补原频道新消息，目标和随机等待沿用上次。
+                guard task.status == .finished || task.status == .cancelled else { return }
+                self.startIncremental(task: task)
+                return
+            }
+            // mycode 非当前任务先载入再操作，别的任务在跑载入不了就不动。
+            if !self.isActiveTask && !RGChannelRepeatManager.shared.activateTask(context: self.context, taskId: task.id) {
+                return
+            }
             switch indexPath.row {
             case 0:
                 if task.status == .running || task.status == .collecting {
@@ -527,6 +565,35 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
         })
     }
 
+    // mycode 增量续接开始：拉源/目标 peer 后用上次游标启动新一轮，详情页原地刷新看新进度。
+    private func startIncremental(task: RGChannelRepeatTaskState) {
+        if let active = RGChannelRepeatManager.shared.task, active.id != task.id, active.status == .running || active.status == .collecting {
+            return
+        }
+        let context = self.context
+        let sourcePeerId = task.sourcePeerId
+        let targetPeerId = task.targetPeerId
+        let _ = (combineLatest(
+            context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: sourcePeerId)),
+            context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: targetPeerId))
+        ) |> deliverOnMainQueue).start(next: { [weak self] sourcePeer, targetPeer in
+            guard let self, let sourcePeer, let targetPeer else { return }
+            // mycode 新一轮开始后详情跟随新任务，不再显示列表点进来的旧记录。
+            self.storedTaskId = nil
+            RGChannelRepeatManager.shared.start(
+                context: context,
+                sourcePeer: sourcePeer,
+                sourceTitle: task.sourceTitle,
+                targetPeer: targetPeer,
+                targetTitle: task.targetTitle,
+                delayMin: task.delayMin,
+                delayMax: task.delayMax,
+                baseId: task.cursorId
+            )
+            self.table.reloadData()
+        })
+    }
+
     // mycode 明细链接文字点击直达原消息。
     @objc private func openOriginalLinkTapped(_ sender: UIButton) {
         guard let task = self.task else { return }
@@ -553,6 +620,109 @@ private final class RGChannelRepeatDetailController: ViewController, UITableView
                 useExisting: false
             ))
         })
+    }
+}
+
+// MARK: - 已复读列表
+
+// mycode 设置里“频道内容免流复刻”列表：每行一个已复读频道，点开进进度详情，可增量续接。
+private final class RGChannelRepeatListController: ViewController, UITableViewDataSource, UITableViewDelegate {
+    private let context: AccountContext
+    private var presentationData: PresentationData
+    private let table = UITableView(frame: .zero, style: .insetGrouped)
+    private var tasks: [RGChannelRepeatTaskState] = []
+    private var observerId: UUID?
+
+    init(context: AccountContext) {
+        self.context = context
+        self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationTheme: self.presentationData.theme, presentationStrings: self.presentationData.strings, glassStyle: .default))
+        self._hasGlassStyle = true
+        self.title = "ChannelRepeat.SettingsTitle".i18n(rgLang(context))
+    }
+
+    required init(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }
+
+    deinit {
+        if let observerId = self.observerId {
+            RGChannelRepeatManager.shared.removeObserver(observerId)
+        }
+    }
+
+    override func loadDisplayNode() {
+        self.displayNode = ASDisplayNode()
+        self.displayNode.backgroundColor = self.presentationData.theme.list.blocksBackgroundColor
+        self.table.dataSource = self
+        self.table.delegate = self
+        self.table.backgroundColor = .clear
+        self.displayNode.view.addSubview(self.table)
+        self.displayNodeDidLoad()
+        self.observerId = RGChannelRepeatManager.shared.addObserver { [weak self] _ in
+            self?.reloadTasks()
+        }
+        self.reloadTasks()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        self.reloadTasks()
+    }
+
+    private func reloadTasks() {
+        self.tasks = rgChannelRepeatAllTasks(accountPeerId: self.context.account.peerId)
+        self.table.reloadData()
+    }
+
+    override func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
+        super.containerLayoutUpdated(layout, transition: transition)
+        self.table.frame = CGRect(origin: .zero, size: layout.size)
+        self.table.contentInset = UIEdgeInsets(top: self.navigationLayout(layout: layout).navigationFrame.maxY, left: 0.0, bottom: layout.insets(options: [.input]).bottom, right: 0.0)
+    }
+
+    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return max(1, self.tasks.count)
+    }
+
+    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let lang = rgLang(self.context)
+        let cell = UITableViewCell(style: .subtitle, reuseIdentifier: nil)
+        cell.backgroundColor = self.presentationData.theme.list.itemBlocksBackgroundColor
+        cell.textLabel?.textColor = self.presentationData.theme.list.itemPrimaryTextColor
+        cell.detailTextLabel?.textColor = self.presentationData.theme.list.itemSecondaryTextColor
+        cell.textLabel?.numberOfLines = 0
+        cell.detailTextLabel?.numberOfLines = 0
+        if self.tasks.isEmpty {
+            cell.textLabel?.text = "ChannelRepeat.ListEmpty".i18n(lang)
+            cell.detailTextLabel?.text = "ChannelRepeat.ListEmptyNote".i18n(lang)
+            cell.selectionStyle = .none
+            return cell
+        }
+        let task = self.tasks[indexPath.row]
+        cell.textLabel?.text = task.sourceTitle
+        // mycode 每行显示目标频道、上次完成日期、状态和计数，点开看详情明细。
+        let dateValue = task.finishedAt ?? task.updatedAt
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        let dateText = formatter.string(from: Date(timeIntervalSince1970: dateValue))
+        let dateLine = task.status == .finished
+            ? "ChannelRepeat.ListFinishedAt".i18n(lang, args: dateText)
+            : "ChannelRepeat.ListUpdatedAt".i18n(lang, args: dateText)
+        cell.detailTextLabel?.text = "ChannelRepeat.Summary".i18n(lang, args: task.sourceTitle, task.targetTitle)
+            + "\n" + dateLine
+            + "\n" + rgStatusText(task.status, lang: lang) + " · " + rgProgressText(task, lang: lang)
+        cell.accessoryType = .disclosureIndicator
+        return cell
+    }
+
+    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard indexPath.row >= 0 && indexPath.row < self.tasks.count else { return }
+        let task = self.tasks[indexPath.row]
+        // mycode 能载入就载入成当前任务，别的任务在跑时详情只读显示这条。
+        RGChannelRepeatManager.shared.activateTask(context: self.context, taskId: task.id)
+        let detail = RGChannelRepeatDetailController(context: self.context, storedTaskId: task.id)
+        (self.navigationController as? NavigationController)?.pushViewController(detail)
     }
 }
 

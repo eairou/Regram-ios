@@ -1892,3 +1892,10 @@
 "ChannelRepeat.Banner" = "复读 %1$@ → %2$@";
 "ChannelRepeat.Summary" = "源：%1$@
 目标：%2$@";
+"ChannelRepeat.SettingsTitle" = "频道内容免流复刻";
+"ChannelRepeat.SettingsNote" = "已复读过的频道、上次完成日期和计数都在这里，点开看进度详情，可重试失败、可增量续接只补新消息。";
+"ChannelRepeat.ListEmpty" = "还没有复读过的频道";
+"ChannelRepeat.ListEmptyNote" = "到频道资料页点一键无引用复读开始，复读过的会出现在这里。";
+"ChannelRepeat.ListFinishedAt" = "上次完成：%1$@";
+"ChannelRepeat.ListUpdatedAt" = "上次更新：%1$@";
+"ChannelRepeat.IncrementalResume" = "增量续接（只补新消息）";

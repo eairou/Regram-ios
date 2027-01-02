@@ -154,6 +154,7 @@ public enum RGSettingsCatalog {
         .init("settings.messageActions", "showMessageEmojiSourceTip", "Settings.MessageEmojiSourceTip", keywords: "emoji source pack tip context menu 表情 来源 表情包 长按 菜单 提示 表情 來源 貼圖包 長按 選單 提示"), // mycode 长按菜单表情来源提示
         .init("settings.media", "uploadSpeedBoost", "Settings.UploadsBoost"),
         .init("settings.media", "downloadSpeedBoost", "Settings.DownloadsBoost"),
+        .init("settings.transfer", "channelRepeatList", "ChannelRepeat.SettingsTitle", keywords: "channel repeat copy data-free incremental 频道 复读 复刻 免流 增量 续接 已复读 頻道 複讀 複刻 增量 續接"), // mycode 频道内容免流复刻可搜
         .init("settings.media", "mediaLoadingExperiment", "Settings.MediaLoadingExperiment"),
         .init("settings.media", "defaultVideoQuality", "Settings.DefaultVideoQuality"),
         .init("settings.media", "photoAutoDownloadRoute", "Settings.PhotoAutoDownloadRoute", keywords: "photo route resolution data unlimited 图片路线 按分辨率 按数据量 不限制 圖片路線 按解析度 按資料量 不限制"), // mycode 图片下载路线

@@ -4,6 +4,7 @@ import RGLogging
 import RGSimpleSettings
 import RGStrings
 import RGAPIToken
+import RGChannelRepeatUI // mycode 频道内容免流复刻列表
 
 import RGItemListUI
 import Foundation
@@ -192,6 +193,7 @@ private enum RGDisclosureLink: String {
     // MARK: Regram
     case contextMenuOrder
     case bottomBarLayout
+    case channelRepeatList // mycode 频道内容免流复刻已复读列表
 }
 
 private struct PeerNameColorScreenState: Equatable {
@@ -388,6 +390,9 @@ private func RGControllerEntries(presentationData: PresentationData, callListSet
     entries.append(.toggle(id: id.count, section: .transfer, settingName: .uploadSpeedBoost, value: RGSimpleSettings.shared.uploadSpeedBoost, text: i18n("Settings.UploadsBoost", lang), enabled: true))
     entries.append(.toggle(id: id.count, section: .transfer, settingName: .downloadSpeedBoost, value: RGSimpleSettings.shared.downloadSpeedBoost != RGSimpleSettings.DownloadSpeedBoostValues.none.rawValue, text: i18n("Settings.DownloadsBoost", lang), enabled: true))
     entries.append(.notice(id: id.count, section: .transfer, text: i18n("Settings.DownloadsBoost.Notice", lang)))
+    // mycode 频道内容免流复刻放传输与连接组，点进已复读列表看完成日期计数和详情。
+    entries.append(.disclosure(id: id.count, section: .transfer, link: .channelRepeatList, text: i18n("ChannelRepeat.SettingsTitle", lang)))
+    entries.append(.notice(id: id.count, section: .transfer, text: i18n("ChannelRepeat.SettingsNote", lang)))
     // mycode 媒体标签按功能分四组小标题：视频、图片自动下载、画廊与显示、实验；
     // 每组只在组后放一条说明，组内设置项挨在一起，不再逐行插说明隔开
     entries.append(.header(id: id.count, section: .media, text: i18n("Settings.MediaGroup.Video", lang), badge: nil))
@@ -1002,6 +1007,8 @@ public func rgSettingsController(context: AccountContext, page: RGSettingsPage =
             case .bottomBarLayout:
                 UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 pushControllerImpl?(rgBottomBarSettingsController(context: context))
+            case .channelRepeatList: // mycode 频道内容免流复刻列表
+                pushControllerImpl?(rgChannelRepeatListController(context: context))
         }
     }, settingsPage: "settings." + page.rawValue, disclosureIcon: { link in
         switch link {
